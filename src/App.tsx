@@ -14,7 +14,7 @@ import { DailyAuditModal } from './components/DailyAuditPage';
 import { CorporatePrintModal } from './components/CorporatePrintModal';
 import { DEFAULT_MENU, displayName } from './data';
 import { LoginPage } from './components/LoginPage';
-import { isReviewMode, setReviewMode } from './store/review';
+import { isReviewMode, setReviewMode, REVIEW_ACCOUNT_DISABLED } from './store/review';
 import { FeatureListPage } from './components/FeatureListPage';
 import { LegalPage } from './components/LegalPage';
 import { FlowMapPage } from './components/FlowMapPage';
@@ -87,6 +87,11 @@ export default function App() {
   // ログイン状態（プロトタイプ：タブを閉じるまで保持）。すべての画面・確認用ページはログイン必須
   const [loggedIn, setLoggedIn] = useState<boolean>(() => {
     if (boot?.open === 'ログイン') {
+      try { sessionStorage.removeItem('proto-logged-in'); } catch { /* ignore */ }
+      return false;
+    }
+    // 確認用アカウントを止めているときは、そのアカウントでログイン中のタブもログアウトする
+    if (REVIEW_ACCOUNT_DISABLED && review) {
       try { sessionStorage.removeItem('proto-logged-in'); } catch { /* ignore */ }
       return false;
     }

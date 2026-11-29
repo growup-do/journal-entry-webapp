@@ -7,7 +7,7 @@ import type { CSSProperties, KeyboardEvent } from 'react';
 import { Modal } from './Modal';
 import { ToastView, useToast } from './Toast';
 import { Notice, Steps } from './ui';
-import { matchAccount } from '../store/review';
+import { isDisabledAccount, matchAccount } from '../store/review';
 
 const GREEN = '#1f7a52';
 const RESET_STEPS = ['メールアドレス', '確認コード', '新しいパスワード', '完了'];
@@ -27,6 +27,7 @@ export function LoginPage({ onLogin }: { onLogin: (kind: 'standard' | 'review', 
     if (!email.trim() || !pw) return toast.show('メールアドレスとパスワードを入力してください');
     // 登録済みのアカウント（通常／確認用／機能制限のあるアカウント）に一致したときだけ入れる
     const hit = matchAccount(email, pw);
+    if (!hit && isDisabledAccount(email)) return toast.show('このアカウントは現在ご利用いただけません');
     if (!hit) return toast.show('メールアドレスまたはパスワードが違います');
     setBusy(true);
     setTimeout(() => { setBusy(false); onLogin(hit.kind, hit.id); }, 500);
