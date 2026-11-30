@@ -59,8 +59,8 @@ export function PrintCenterPage({ variant, accent, onNavigate, initialCat }: { v
     </>}>
       <ToastView msg={toast.msg} />
       {/* 中区分 */}
-      {/* 中区分はタブ（減価償却ページのタブと同じ形）。幅が足りないときは横にスクロール */}
-      <TabStrip aria-label="帳票の分類" data-print-cats accent={accent} style={{ flexWrap: 'nowrap', overflowX: 'auto', scrollbarWidth: 'thin' }}>
+      {/* 中区分はタブ（減価償却ページのタブと同じ形）。スクロールバーは出さず、幅が足りないときは折り返す（確認メモ #502） */}
+      <TabStrip aria-label="帳票の分類" data-print-cats accent={accent} style={{ flexWrap: 'wrap' }}>
         {CATS.map((c) => {
           const on = c === cat;
           return (
@@ -80,7 +80,7 @@ export function PrintCenterPage({ variant, accent, onNavigate, initialCat }: { v
               // 小区分の間に区切り線を入れて、見出しのまとまりを分かりやすくする
               return (
                 <div key={g} data-print-sub={g} style={{ borderTop: gi > 0 ? '1px solid #e2e8ee' : 'none', marginTop: gi > 0 ? 8 : 0, paddingTop: gi > 0 ? 8 : 0 }}>
-                  <div style={{ fontSize: 12, fontWeight: 800, color: '#8290a0', padding: '6px 8px 4px', letterSpacing: '0.04em' }}>{g}</div>
+                  <div data-print-subhead style={{ fontSize: 12, fontWeight: 800, color: '#55636f', background: '#eef3f6', borderRadius: 6, padding: '5px 8px', margin: '2px 0 4px', letterSpacing: '0.04em' }}>{g}</div>
                   {items.map((r) => {
                     const on = r.id === cur?.id;
                     const fine = ok(r);

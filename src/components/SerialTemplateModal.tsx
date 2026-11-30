@@ -3,6 +3,7 @@
 //   ページは仕訳辞書の連続定型仕訳ウィザードで作る。ここで「定型に保存」すると、選んでいる定型のページと有効／無効を上書きする。
 //   以前の「定型仕訳」（右上のボタン）と「仕訳登録」（入力補助）はここに統合した。定型の追加・保存もこのダイアログで行う。
 //   EntryExtras から呼ぶので、EntryExtras は import しない（循環を避ける）。
+//   入力中の伝票（後ろの伝票画面）や、伝票の訂正で開いている伝票を、連続定型のページとして登録できる（確認メモ #506・#507）。
 
 import { useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
@@ -81,7 +82,91 @@ const th: CSSProperties = { padding: '6px 8px', fontSize: 12, fontWeight: 700, c
 const td: CSSProperties = { padding: '4px 4px', borderBottom: '1px solid #eef2f5', verticalAlign: 'top' };
 const dateBox: CSSProperties = { ...numInput, width: 46, padding: '7px 8px', textAlign: 'center' };
 
-export function SerialTemplateModal({ open, onClose, accent, format, service, year, month, day, toast, onRegistered }: {
+/** 伝票の行（入力中・訂正中）から、定型のページにする行を取り出す（何も入っていない行は除く） */
+const usableLines = (lines: TemplateLine[]) => lines.filter((l) => l.kari || l.kashi || l.tekiyo.trim() || toNum(l.amount) > 0);
+
+/** 伝票の内容を連続定型に登録する（新しい定型を作るか、既存の定型にページとして足す。確認メモ #506・#507） */
+export function SaveAsTemplateModal({ open, onClose, accent, format, lines, onSaved }: {
+  open: boolean; onClose: () => void; accent: string; format: EntryFormat;
+  /** 登録する伝票の行 */
+  lines: TemplateLine[];
+  /** 登録したあと（登録した定型と、結果の案内） */
+  onSaved: (t: JournalTemplate, message: string) => void;
+}) {
+  const sess = useSession();
+  const mine = sess.templates.filter((t) => t.form === TEMPLATE_FORM[format]);
+  const [mode, setMode] = useState<'new' | 'add'>('new');
+  const [name, setName] = useState('');
+  const [target, setTarget] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    setMode('new'); setName(''); setTarget(mine[0]?.id ?? ''); setErr('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const use = usableLines(lines);
+  // 単一仕訳形式は 1 行＝1 ページ
+  const pagesOf = (): TemplatePage[] => (format === '単一入力' ? use.map((l) => ({ lines: [l] })) : [{ lines: use }]);
+  const run = () => {
+    if (!use.length) { setErr('登録する伝票の内容がありません。'); return; }
+    if (mode === 'new') {
+      const n = name.trim();
+      if (!n) { setErr('定型の名前を入力してください。'); focusId('sat-name'); return; }
+      const t = withPages({ id: `s${Date.now()}`, name: n, form: TEMPLATE_FORM[format], lines: [] }, pagesOf());
+      setSession({ templates: [...sess.templates, t] });
+      onSaved(t, `連続定型「${n}」を登録しました（${templatePages(t).length}ページ）`);
+    } else {
+      const base = mine.find((t) => t.id === target);
+      if (!base) { setErr('ページを足す定型を選んでください。'); return; }
+      const now = templatePages(base);
+      if (now.length + pagesOf().length > MAX_PAGES) { setErr(`連続定型は ${MAX_PAGES} ページまでです。`); return; }
+      const t = withPages(base, [...now, ...pagesOf()]);
+      setSession({ templates: sess.templates.map((x) => (x.id === base.id ? t : x)) });
+      onSaved(t, `連続定型「${base.name}」に ${now.length + 1} ページ目として登録しました`);
+    }
+    onClose();
+  };
+  const radio: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 700, cursor: 'pointer' };
+  return (
+    <Modal open={open} onClose={onClose} width={620} title={<>連続定型に登録 <span style={{ fontSize: 13, fontWeight: 500, color: '#8290a0', marginLeft: 8 }}>{FORMAT_LABEL[format]}</span></>}>
+      <div data-save-template style={{ padding: '14px 22px 18px', display: 'grid', gap: 12 }}>
+        <div style={{ border: '1px solid #dfe6ec', borderRadius: 8, overflow: 'hidden' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) 110px', ...th }}><span>借方科目</span><span>貸方科目</span><span>摘要</span><span style={{ textAlign: 'right' }}>金額</span></div>
+          <div style={{ maxHeight: 180, overflowY: 'auto' }}>
+            {use.map((l, i) => (
+              <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) 110px', padding: '6px 8px', gap: 6, borderBottom: '1px solid #eef2f5', fontSize: 14 }}>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.kari}</span>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.kashi}</span>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.tekiyo}</span>
+                <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{toNum(l.amount).toLocaleString('ja-JP')}</span>
+              </div>
+            ))}
+            {!use.length && <div style={{ padding: 12, fontSize: 14, color: '#8290a0' }}>伝票の内容がありません。</div>}
+          </div>
+        </div>
+        <div role="radiogroup" aria-label="登録先" style={{ display: 'grid', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '210px minmax(0,1fr)', gap: 8, alignItems: 'center' }}>
+            <label style={radio}><input type="radio" name="sat-mode" checked={mode === 'new'} onChange={() => { setMode('new'); setErr(''); }} />新しい定型を作る</label>
+            <input id="sat-name" aria-label="定型の名前" disabled={mode !== 'new'} value={name} onChange={(e) => { setName(e.target.value.slice(0, 20)); setErr(''); }} placeholder="定型の名前" style={{ ...input, padding: '7px 10px', opacity: mode === 'new' ? 1 : 0.5 }} />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '210px minmax(0,1fr)', gap: 8, alignItems: 'center' }}>
+            <label style={{ ...radio, opacity: mine.length ? 1 : 0.5 }}><input type="radio" name="sat-mode" disabled={!mine.length} checked={mode === 'add'} onChange={() => { setMode('add'); setErr(''); }} />既存の定型にページを足す</label>
+            <select aria-label="ページを足す定型" disabled={mode !== 'add'} value={target} onChange={(e) => setTarget(e.target.value)} style={{ ...input, padding: '7px 8px', opacity: mode === 'add' ? 1 : 0.5 }}>
+              {mine.map((t) => <option key={t.id} value={t.id}>{t.name}（{templatePages(t).length}ページ）</option>)}
+            </select>
+          </div>
+        </div>
+        {err && <div role="alert" style={{ padding: '8px 12px', borderRadius: 8, background: '#fdecea', border: '1px solid #f1c4bd', color: '#c0392b', fontSize: 14 }}>{err}</div>}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <button type="button" className="ef-act" onClick={onClose} style={btn()}>キャンセル</button>
+          <button type="button" className="ef-act" data-save-template-ok onClick={run} style={btn(accent, true)}>登録</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+export function SerialTemplateModal({ open, onClose, accent, format, service, year, month, day, toast, onRegistered, current }: {
   open: boolean; onClose: () => void; accent: string; format: EntryFormat;
   /** 入力区分（登録先） */
   service: string;
@@ -89,8 +174,11 @@ export function SerialTemplateModal({ open, onClose, accent, format, service, ye
   year: string; month: string; day: string;
   toast: (m: string) => void;
   onRegistered?: (ids: number[]) => void;
+  /** 後ろの伝票画面で入力中の内容（新しい定型として登録できる。確認メモ #506） */
+  current?: TemplateLine[];
 }) {
   const sess = useSession();
+  const [saveAs, setSaveAs] = useState(false);
   const perLine = isPerLine(format);
   const multi = isMulti(format);
   const mine = sess.templates.filter((t) => t.form === TEMPLATE_FORM[format]);
@@ -240,6 +328,7 @@ export function SerialTemplateModal({ open, onClose, accent, format, service, ye
             <EntryMonthNote month={m} year={y} />
           </span>
           <span style={{ color: '#5b6773', fontSize: 13 }}>有効にしたページを、1 ページにつき伝票 1 枚として登録します（最大 {MAX_PAGES} ページ）。</span>
+          {current && <button type="button" className="ef-act" data-serial-from-entry disabled={!usableLines(current).length} title={usableLines(current).length ? '後ろの伝票画面で入力している内容を、連続定型に登録します' : '後ろの伝票画面に入力している内容がありません'} onClick={() => setSaveAs(true)} style={{ ...btn(accent, false, true), marginLeft: 'auto' }}>入力中の伝票を定型に登録</button>}
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '310px minmax(0,1fr)', gap: 14, alignItems: 'start' }}>
@@ -339,6 +428,7 @@ export function SerialTemplateModal({ open, onClose, accent, format, service, ye
           <button type="button" className="ef-act" data-serial-register onClick={register} style={btn(accent, true)}>有効な {active.length} ページを登録する</button>
         </div>
       </div>
+      {current && <SaveAsTemplateModal open={saveAs} onClose={() => setSaveAs(false)} accent={accent} format={format} lines={current} onSaved={(t, message) => { toast(message); setErr(''); setTplId(t.id); setNewName(''); const ps = toPages(t, format); setPages(ps); setSel(Math.max(0, ps.length - 1)); }} />}
     </Modal>
   );
 }

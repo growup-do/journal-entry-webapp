@@ -10,6 +10,7 @@
 //   金額は動作環境の金額書式（桁区切り・負数の表記と色）で表示し、0円行は「0データを表示しない」に従って省く（6.5）。
 
 import { ShushiBunsekiSetup, analysisTable, useAnalysisRows } from './ShushiBunsekiSetup';
+import { InnerGraphSetup, type InnerGraphKind } from './InnerGraphSetup';
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { FISCAL_MONTHS, FiscalMonthTabs } from './FiscalMonthTabs';
@@ -23,7 +24,7 @@ import { ExportDialog, runExport, type ExportKind, type ExportSpec } from './Exp
 import { ScreenPrintMenu } from './ScreenPrintMenu';
 import { TargetCombo } from './TargetCombo';
 import { AreaPickDialog, toAreaRows, type AreaRow, DisplaySettingDialog, FUND_GROUPS, FormatDialog, InnerFormatDialog, RemarkDialog, STD_INNER_PRINT, formatSummary, stdFormat, type FormatSpec, type InnerPrintFormat, type PrintFormat } from './PrintDetailDialogs';
-import { PrintSteps, type OutKind } from './PrintSteps';
+import { PrintSteps, type ExtraTab, type OutKind } from './PrintSteps';
 import { LoadDivisionSettings } from './DivisionSettingsLoad';
 import { ALT_TITLE, COMMON_LINK, FORM_GROUPS, LIST_SEP, MM_SPIN, usesAltTitle, REPORTS, formEnabled, omittable, type DetailItem, type DetailSection, type DetailValue, type ReportDef } from './printCatalog';
 import { goScreen } from '../lib/nav';
@@ -406,9 +407,14 @@ export interface PrintFlowProps {
   onPreview: (title: string, opts: { from: string; to: string; output: string; hideZero?: boolean }) => void;
   /** キャンセル／出力完了で閉じる（画面内パネルでは省略可） */
   onClose?: () => void;
+  /** 詳細設定の横に置くタブ（別紙の［設定・編集］。確認メモ #503） */
+  extraTab?: ExtraTab;
+  /** 開いているタブを親が持つとき */
+  tab?: string;
+  onTab?: (tab: string) => void;
 }
 
-export function PrintFlow({ report, accent, data, onPreview, onClose }: PrintFlowProps) {
+export function PrintFlow({ report, accent, data, onPreview, onClose, extraTab, tab, onTab }: PrintFlowProps) {
   const s = useSession();
   const uidFmt = useId();
   const toast = useToast();
@@ -516,7 +522,12 @@ export function PrintFlow({ report, accent, data, onPreview, onClose }: PrintFlo
         onPreview={preview}
         onRun={run}
         onClose={onClose}
-        extraTab={report.setupTab === 'shushiBunseki' ? { label: '設定・編集', summary: analysisRows.length + ' 行', node: <ShushiBunsekiSetup accent={accent} toast={toast.show} /> } : undefined}
+        extraTab={report.setupTab === 'shushiBunseki' ? { label: '設定・編集', summary: analysisRows.length + ' 行', node: <ShushiBunsekiSetup accent={accent} toast={toast.show} /> }
+          // 内訳グラフはページごとの印刷内容（確認メモ #497・#499）。1ページのグラフ数は財務分析内訳グラフが 9、推移内訳グラフは詳細設定のグラフ数
+          : report.setupTab === 'innerGraph' ? { label: '設定・編集', node: <InnerGraphSetup kind={report.name as InnerGraphKind} perPage={report.name === '財務分析内訳グラフ' ? 9 : Number(p.detail.graphs ?? 8) || 8} accent={accent} toast={toast.show} /> }
+          : extraTab}
+        tab={tab}
+        onTab={onTab}
         // 基本条件は出力先と同じ画面に置く（確認事項「「帳票の印刷」画面の構成について」）
         basic={<ScopeBlock title="基本条件">
             <div data-print-basic style={{ display: 'grid', gap: 14 }}>

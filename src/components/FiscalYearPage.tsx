@@ -260,7 +260,7 @@ function UpdateView({ variant, depOnly, go, onNavigate }: { variant: 'form' | 's
   );
 }
 
-/** 過去年度を参照中の表示に使う色（帯・枠・ヘッダーの会計期間・帳票の対象年度で共通） */
+/** 過去年度を表示中の表示に使う色（帯・枠・ヘッダーの会計期間・帳票の対象年度で共通） */
 export const PAST_YEAR_COLOR = '#d7191c';
 
 /** 過去年度／翌年度を表示中に画面上部へ出す帯 */
@@ -285,10 +285,10 @@ export function FiscalYearBanner() {
       <div role="status" data-year-banner="past" style={{ background: `repeating-linear-gradient(135deg, ${PAST_YEAR_COLOR} 0 16px, #ad1216 16px 32px)`, color: '#fff', padding: '8px 16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14, flexWrap: 'wrap', boxShadow: '0 2px 8px rgba(140,0,0,.4)' }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '3px 14px', borderRadius: 8, background: '#fff', color: PAST_YEAR_COLOR, fontSize: 16, fontWeight: 800, letterSpacing: '.04em', whiteSpace: 'nowrap' }}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z" /><path d="M12 10v5" /><path d="M12 17.5v.5" /></svg>
-          過去年度を参照中
+          過去年度を表示中
         </span>
         <span style={{ fontSize: 18, fontWeight: 800, whiteSpace: 'nowrap', textShadow: '0 1px 2px rgba(0,0,0,.35)' }}>{s.fiscalYear}</span>
-        <span style={{ fontSize: 14, fontWeight: 700, textShadow: '0 1px 2px rgba(0,0,0,.35)' }}>伝票の入力・訂正はできません（閲覧のみ）</span>
+        <span style={{ fontSize: 14, fontWeight: 700, textShadow: '0 1px 2px rgba(0,0,0,.35)' }}>入力・訂正した伝票は過去年度に登録されます</span>
         <button type="button" onClick={() => setSession({ fiscalYear: s.currentYear })} style={{ padding: '4px 14px', borderRadius: 8, border: '2px solid #fff', background: 'rgba(0,0,0,.18)', color: '#fff', fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' }}>当年度（{s.currentYear}）に戻す</button>
       </div>
     </>

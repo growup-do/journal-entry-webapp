@@ -9,6 +9,7 @@ import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { Modal } from './Modal';
 import { NUM, TD, TH } from './ReportShell';
 import { Field, HelpTip, Notice, Toggle, btn, input, numInput, toInt, yen } from './ui';
+import { ENTRY_DATE_RANGE, EntryMonthNote, focusId } from './EntryCommon';
 import { ActButton, ActionGroup, ConfirmModal, ENTRY_FORMATS, FORMAT_KIND, FUND_MODES, FUND_MODE_NOTE, INTERNAL_SIDES, ReadOnlyBanner, ShortcutHelpModal, entryDateOfKey, entryMonthKey, nextFusen, openCandidatesOfFocused, parseEntryDate, parseEntryMonth, useShortcuts, type EntryFormat, type FundMode, type FusenColor, type InternalSide, type Shortcut } from './EntryCommon';
 import { AccountBalanceModal, CalendarModal, CashBalanceModal } from './SingleEntryTools';
 import { AllocationWizardModal, blankAllocation, type AllocationWiz } from './TemplateWizards';
@@ -22,6 +23,7 @@ import { displayName } from '../data';
 import { TORIHIKI_COLOR, budgetSample, judgeTorihiki, type Torihiki7 } from '../lib/accounts';
 import { addVoucher, getVouchers, useVouchers, type Voucher } from '../store/journalStore';
 import { DONATION_KINDS, DONOR_ATTRS, addDonations, type DonationRow } from '../store/donationStore';
+import { KOKKO_KINDS, addKokko, kokkoSide, type KokkoRow } from '../store/kokkoStore';
 export { DONATION_KINDS, DONOR_ATTRS };
 import { canEnterVoucher, entryBlockReason, entryDivisionsOf, type EntryDivisionCtl } from '../lib/entryDivision';
 import { allocate, allocationPages, isTransferForm, shareText, type AllocatedVoucher, type JournalTemplate } from '../store/session';
@@ -237,12 +239,27 @@ export function BudgetGraphModal({ open, onClose, account }: { open: boolean; on
 /** 自動按分仕訳の形式から、登録する伝票の形式 */
 export const ALLOC_FORMAT: Record<JournalTemplate['form'], EntryFormat> = { 伝票式: '伝票入力', 単一式: '単一入力', 振替伝票式: '振替入力', 振替単一式: '振替単一' };
 const pageShares = (t: AllocationTemplate) => allocationPages(t).map((p) => `${p.division.split(' ')[1] ?? p.division} ${p.entries.map((e) => shareText(e.share)).join('・')}`).join('／');
-export function AllocationRunModal({ open, onClose, accent, onRegister, onNew }: { open: boolean; onClose: () => void; accent: string; onRegister: (vs: AllocatedVoucher[], date: string, t: AllocationTemplate) => void; onNew?: () => void }) {
+export function AllocationRunModal({ open, onClose, accent, onRegister, onNew }: { open: boolean; onClose: () => void; accent: string; onRegister: (vs: AllocatedVoucher[], date: string, t: AllocationTemplate, term?: '決算' | '予備') => void; onNew?: () => void }) {
   const s = useSession();
   const [step, setStep] = useState(0);
   const [tid, setTid] = useState(s.allocations[0]?.id ?? '');
   const [amount, setAmount] = useState('');
-  const [date, setDate] = useState('8/20');
+  // 年月日は他の画面と同じく年・月・日の欄に分ける（確認メモ #509）
+  const [y, setY] = useState('8');
+  const [m, setM] = useState('8');
+  const [d, setD] = useState('20');
+  const [dateErr, setDateErr] = useState('');
+  const em = parseEntryDate(y, m);
+  const dn = parseInt(d.normalize('NFKC'), 10);
+  const date = em.ok ? `${em.month}/${dn}` : '';
+  const dateText = `令和${y}年 ${m}月${d}日`;
+  /** 年月日を確かめてから次へ進む */
+  const checkDate = () => {
+    if (!em.ok) { setDateErr(`年と月を確認してください。入力できるのは、${ENTRY_DATE_RANGE}です。`); focusId('alloc-month'); return false; }
+    if (!(dn >= 1 && dn <= 31)) { setDateErr('日を 1〜31 で入力してください。'); focusId('alloc-day'); return false; }
+    setDateErr('');
+    return true;
+  };
   const [skip, setSkip] = useState(false);
   const t = s.allocations.find((x) => x.id === tid);
   const vs = t && amount ? allocate(t, toInt(amount)) : [];
@@ -250,7 +267,7 @@ export function AllocationRunModal({ open, onClose, accent, onRegister, onNew }:
   const [idx, setIdx] = useState(0);
   const v = vs[idx];
   const reset = () => { setStep(0); setAmount(''); setIdx(0); };
-  const finish = () => { if (t) onRegister(vs, date, t); reset(); onClose(); };
+  const finish = () => { if (t) onRegister(vs, date, t, em.term); reset(); onClose(); };
   const amt = (n: number, note: string, color: string) => <div style={{ textAlign: 'right' }}><div style={{ fontSize: 15, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{yen(n)}</div><div style={{ fontSize: 11.5, color, fontWeight: 700 }}>{note}</div></div>;
   return (
     <Modal open={open} onClose={() => { reset(); onClose(); }} width={step === 0 ? 660 : 820} title={step === 0 ? '自動按分仕訳 ― 按分元の金額入力' : '自動按分仕訳 ― 伝票確認画面'} strict>
@@ -260,19 +277,28 @@ export function AllocationRunModal({ open, onClose, accent, onRegister, onNew }:
             <Field label="自動按分仕訳の選択"><div style={{ display: 'flex', gap: 8 }}><select data-alloc-pick value={tid} onChange={(e) => setTid(e.target.value)} style={input}>{s.allocations.map((a) => <option key={a.id} value={a.id}>{a.name}（{a.form}・伝票 {allocationPages(a).length} 枚）</option>)}</select>{onNew && <button type="button" className="btn-outline" onClick={onNew} style={{ ...btn(accent, false, true), flex: 'none' }}>＋ 新規登録</button>}</div></Field>
             {t && <div data-alloc-summary style={{ fontSize: 13, color: '#5b6773', lineHeight: 1.7 }}>按分：{pageShares(t)}</div>}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <Field label="年月日（令和8年）"><input className="field-input" value={date} onChange={(e) => setDate(e.target.value)} style={input} /></Field>
+              <Field label="年月日">
+                <div data-alloc-date style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, flexWrap: 'wrap' }}>
+                  令和
+                  <input id="alloc-year" className="field-input" aria-label="年" inputMode="numeric" value={y} onChange={(e) => { setDateErr(''); setY(e.target.value.normalize('NFKC').replace(/\D/g, '').slice(0, 2)); }} style={{ ...numInput, width: 46, padding: '8px 6px', textAlign: 'center' }} />年
+                  <input id="alloc-month" className="field-input" aria-label="月" inputMode="numeric" value={m} onChange={(e) => { setDateErr(''); setM(e.target.value.normalize('NFKC').replace(/\D/g, '').slice(0, 2)); }} style={{ ...numInput, width: 46, padding: '8px 6px', textAlign: 'center' }} />月
+                  <input id="alloc-day" className="field-input" aria-label="日" inputMode="numeric" value={d} onChange={(e) => { setDateErr(''); setD(e.target.value.normalize('NFKC').replace(/\D/g, '').slice(0, 2)); }} style={{ ...numInput, width: 46, padding: '8px 6px', textAlign: 'center' }} />日
+                  <EntryMonthNote month={m} year={y} />
+                </div>
+              </Field>
               <Field label="按分元となる金額（総金額）"><input className="field-input ring" data-alloc-amount value={amount ? yen(toInt(amount)) : ''} onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" placeholder="0" style={{ ...numInput, fontSize: 18, fontWeight: 700 }} /></Field>
             </div>
+            {dateErr && <div data-alloc-date-error role="alert" style={{ padding: '8px 12px', borderRadius: 8, background: '#fdecea', border: '1px solid #f1c4bd', color: '#c0392b', fontSize: 14 }}>{dateErr}</div>}
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, cursor: 'pointer' }}><input type="checkbox" data-alloc-skip checked={skip} onChange={(e) => setSkip(e.target.checked)} style={{ width: 16, height: 16 }} />確認画面を表示しないで実行する</label>
             <Notice>OK を押すと、按分率に従って伝票を作成し、1 枚ずつ金額を確認してから登録します（端数処理：{t?.rounding}）。伝票は自動按分仕訳の形式（{t?.form}）で登録します。</Notice>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><button type="button" onClick={() => { reset(); onClose(); }} style={btn()}>中止</button><button type="button" className="submit-btn" data-alloc-ok disabled={!amount || !t} onClick={() => (skip ? finish() : setStep(1))} style={{ ...btn(accent, true), opacity: amount && t ? 1 : 0.5 }}>OK</button></div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><button type="button" onClick={() => { reset(); onClose(); }} style={btn()}>中止</button><button type="button" className="submit-btn" data-alloc-ok disabled={!amount || !t} onClick={() => { if (!checkDate()) return; if (skip) finish(); else setStep(1); }} style={{ ...btn(accent, true), opacity: amount && t ? 1 : 0.5 }}>OK</button></div>
           </>
         ) : (
           <>
             <div style={{ fontSize: 14, color: '#22303c' }}>自動按分により伝票 <b>{vs.length}</b> 枚を作成します。</div>
             {v && (
               <div data-alloc-confirm-page={idx + 1} style={{ border: '1px solid #e2e8ee', borderRadius: 12, padding: 16, background: '#fbfcfd' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, color: '#8290a0', marginBottom: 8 }}><span>伝票入力区分：<b style={{ color: '#22303c' }}>{v.division}</b>　{t?.form}</span><span>令和8年 {date}</span></div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, color: '#8290a0', marginBottom: 8 }}><span>伝票入力区分：<b style={{ color: '#22303c' }}>{v.division}</b>　{t?.form}</span><span>{dateText}</span></div>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead><tr><th style={{ ...TH, width: 30 }}>#</th><th style={TH}>借方科目</th>{transfer && <th style={{ ...TH, width: 130, textAlign: 'right' }}>借方金額</th>}<th style={TH}>貸方科目</th>{transfer && <th style={{ ...TH, width: 130, textAlign: 'right' }}>貸方金額</th>}<th style={TH}>摘要</th>{!transfer && <th style={{ ...TH, width: 140, textAlign: 'right' }}>金額</th>}</tr></thead>
                   <tbody>{v.rows.map((r, i) => (
@@ -350,9 +376,11 @@ export function useStatementFlow(accent: string, toast: (m: string) => void, onF
       items={items}
       accent={accent}
       onClose={() => { if (items.length) toast('明細書には登録しませんでした'); setItems([]); onFinish?.(); }}
-      onDone={(reg, rows) => {
+      onDone={(reg, rows, kokko) => {
         // 寄附金収益明細書は、別紙の明細入力に1件ずつ追加する（確認メモ #419）
         if (rows.length) addDonations(rows);
+        // 国庫補助金等特別積立金明細書も同じく追加する（確認メモ #501）
+        if (kokko.length) addKokko(kokko);
         const labels = [...new Set(items.map((x) => x.label))].join('・');
         toast(reg > 0 ? `${labels}に ${reg} 件登録しました` : '明細書には登録しませんでした');
         setItems([]);
@@ -378,7 +406,7 @@ const grantLabel = (g: Grant) => [g.org, g.purpose].filter(Boolean).join('　');
 const newEntry = (it?: StatementItem): StatementEntry => {
   const kubun = it ? hojoKubunOf(it) : '';
   const g = getHojoConf().grants.find((x) => x.kubun === kubun);
-  return { reg: true, attr: DONOR_ATTRS[0], kind: DONATION_KINDS[0], kihon: '0', purpose: '', grantAmt: it ? yen(it.amount) : '0', userAmt: '0', kubun, kokko: '0', as: '交付金額', grant: g ? grantLabel(g) : '', fund: KURII_FUNDS[0], fundOther: '' };
+  return { reg: true, attr: DONOR_ATTRS[0], kind: DONATION_KINDS[0], kihon: '0', purpose: '', grantAmt: it ? yen(it.amount) : '0', userAmt: '0', kubun: it?.label === '国庫補助金等特別積立金明細書' ? KOKKO_KINDS[0] : kubun, kokko: '0', as: '交付金額', grant: g ? grantLabel(g) : '', fund: KURII_FUNDS[0], fundOther: '' };
 };
 /** 受領年月日（会計年度の 1〜3月は翌年） */
 function receivedDate(fy: string, date: string) {
@@ -386,7 +414,7 @@ function receivedDate(fy: string, date: string) {
   const [m, d] = date.split('/').map((x) => parseInt(x, 10));
   return `令和${m <= 3 ? y + 1 : y}年${m}月${d}日`;
 }
-export function AttachedStatementModal({ items, onClose, onDone, accent }: { items: StatementItem[]; onClose: () => void; onDone: (registered: number, donations: DonationRow[]) => void; accent: string }) {
+export function AttachedStatementModal({ items, onClose, onDone, accent }: { items: StatementItem[]; onClose: () => void; onDone: (registered: number, donations: DonationRow[], kokko: KokkoRow[]) => void; accent: string }) {
   const s = useSession();
   const [idx, setIdx] = useState(0);
   // 対象が決まった状態で開くとき（伝票の訂正から。確認メモ #458）も入力欄の初期値を作る
@@ -400,6 +428,7 @@ export function AttachedStatementModal({ items, onClose, onDone, accent }: { ite
   const kifu = cur.label === '寄附金収益明細書';
   const kurii = cur.label === '事業区分間及び拠点区分間繰入金明細書';
   const hojo = cur.label === '補助金事業等収益明細書';
+  const kokkoItem = cur.label === '国庫補助金等特別積立金明細書';
   const hc = getHojoConf();
   const last = idx === items.length - 1;
   /** うち基本金組入額は 0 から寄附金額まで */
@@ -485,6 +514,15 @@ export function AttachedStatementModal({ items, onClose, onDone, accent }: { ite
               <span style={lbl}>うち国庫補助金等</span>
               <input data-stmt-kokko className="field-input" inputMode="numeric" disabled={!v.reg} value={v.kokko} onChange={(e) => set({ kokko: e.target.value.replace(/[^0-9,]/g, '') })} onBlur={() => set({ kokko: yen(toInt(v.kokko)) })} aria-invalid={!!err} style={{ ...numInput, width: 220, opacity: v.reg ? 1 : 0.5, borderColor: err ? '#c0392b' : undefined }} />
             </>
+          ) : kokkoItem ? (
+            <>
+              {/* 国庫補助金等特別積立金明細書：区分並びに積立・取崩の事由と補助金の種類。積立か取崩かは科目で決まる（確認メモ #501） */}
+              <span style={lbl}>積立・取崩</span><span data-stmt-kokko-side style={shown}>{kokkoSide(cur.kari, cur.kashi)}</span>
+              <span style={lbl}>区分並びに積立・取崩の事由</span>
+              <input data-stmt-kokko-reason className="field-input" disabled={!v.reg} value={v.purpose} onChange={(e) => set({ purpose: e.target.value })} placeholder="例：園舎建設" style={{ ...input, opacity: v.reg ? 1 : 0.5 }} />
+              <span style={lbl}>補助金の種類</span>
+              <select data-stmt-kokko-kind className="field-input" disabled={!v.reg} value={v.kubun} onChange={(e) => set({ kubun: e.target.value })} style={{ ...input, width: 220, opacity: v.reg ? 1 : 0.5 }}>{KOKKO_KINDS.map((o) => <option key={o}>{o}</option>)}</select>
+            </>
           ) : kurii ? (
             <>
               {/* 繰入金明細書：「使用目的等」と「繰入金の財源」（その他を選んだときだけ文字を入力できる。確認メモ #459） */}
@@ -514,7 +552,7 @@ export function AttachedStatementModal({ items, onClose, onDone, accent }: { ite
           )}
           <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
             <button type="button" onClick={onClose} style={btn()}>キャンセル</button>
-            <button type="button" className="submit-btn" disabled={!last || firstErr >= 0} title={!last ? '最後の金額まで進むと押せます' : firstErr >= 0 ? `${firstErr + 1}件目の金額を直してください` : undefined} onClick={() => onDone(vals.filter((x) => x.reg).length, items.flatMap((it, i) => (it.label === '寄附金収益明細書' && vals[i].reg ? [{ date: receivedDate(s.fiscalYear, it.date), attr: vals[i].attr, kind: vals[i].kind, amount: it.amount, kihon: toInt(vals[i].kihon), division: it.division }] : [])))} style={{ ...btn(accent, true), opacity: !last || firstErr >= 0 ? 0.5 : 1 }}>終了</button>
+            <button type="button" className="submit-btn" disabled={!last || firstErr >= 0} title={!last ? '最後の金額まで進むと押せます' : firstErr >= 0 ? `${firstErr + 1}件目の金額を直してください` : undefined} onClick={() => onDone(vals.filter((x) => x.reg).length, items.flatMap((it, i) => (it.label === '寄附金収益明細書' && vals[i].reg ? [{ date: receivedDate(s.fiscalYear, it.date), attr: vals[i].attr, kind: vals[i].kind, amount: it.amount, kihon: toInt(vals[i].kihon), division: it.division }] : [])), items.flatMap((it, i) => (it.label === '国庫補助金等特別積立金明細書' && vals[i].reg ? [{ reason: vals[i].purpose.trim(), kind: vals[i].kubun, add: kokkoSide(it.kari, it.kashi) === '積立' ? it.amount : 0, take: kokkoSide(it.kari, it.kashi) === '取崩' ? it.amount : 0 }] : [])))} style={{ ...btn(accent, true), opacity: !last || firstErr >= 0 ? 0.5 : 1 }}>終了</button>
           </span>
         </div>
       </div>
@@ -774,13 +812,13 @@ export function useEntryTools(o: EntryToolsOptions) {
       <InputSettingsModal open={dlg === '入力の変更'} onClose={() => setDlg(null)} accent={o.accent} />
       <ShortcutHelpModal open={dlg === 'ヘルプ'} onClose={() => setDlg(null)} shortcuts={shortcuts} formatName={name} enterOrder={o.enterOrder} />
       {/* 連続定型（確認メモ #202）。別ダイアログの中で伝票の入力と有効／無効の切替を行い、有効な伝票をまとめて登録する */}
-      {dlg === '連続' && <SerialTemplateModal open onClose={() => setDlg(null)} accent={o.accent} format={o.format} service={o.service} year={serialDate.year} month={serialDate.month} day={o.day} toast={o.toast} onRegistered={o.onRegistered} />}
+      {dlg === '連続' && <SerialTemplateModal open onClose={() => setDlg(null)} accent={o.accent} format={o.format} service={o.service} year={serialDate.year} month={serialDate.month} day={o.day} toast={o.toast} onRegistered={o.onRegistered} current={o.lines} />}
       <AllocationWizardModal awiz={awiz} setAwiz={setAwiz} accent={o.accent} onSaved={() => setDlg('按分')} />
       <AllocationRunModal
         open={dlg === '按分'}
         onClose={() => setDlg(null)}
         accent={o.accent}
-        onRegister={(vs, date, t) => {
+        onRegister={(vs, date, t, term) => {
           // 実行ごとに固有のID（既存の GUID に相当）。一括削除はこの単位で行う（確認メモ #56）
           const runId = 'alloc-' + Date.now().toString(36);
           // 伝票は自動按分仕訳の形式で作る。1 枚の伝票（ページ）の行は同じ伝票番号にまとめる（確認メモ #295）
@@ -796,7 +834,7 @@ export function useEntryTools(o: EntryToolsOptions) {
               const kariAmount = r.kari ? r.amount : 0;
               const kashiAmount = r.kashi ? r.kashiAmount : 0;
               if (!kariAmount && !kashiAmount) continue;
-              ids.push(addVoucher({ kind: FORMAT_KIND[ALLOC_FORMAT[t.form]], date, seq, no, kari: r.kari, kashi: r.kashi, tekiyo: `${r.tekiyo}（${short}）`, amount: kariAmount || kashiAmount, gyosha: r.gyosha, ...(transfer ? { kariAmount, kashiAmount } : {}), service: v.division, shohyo: true, source: '自動按分', from: '自動按分', batch: runId }).id);
+              ids.push(addVoucher({ kind: FORMAT_KIND[ALLOC_FORMAT[t.form]], date, seq, no, kari: r.kari, kashi: r.kashi, tekiyo: `${r.tekiyo}（${short}）`, amount: kariAmount || kashiAmount, gyosha: r.gyosha, ...(transfer ? { kariAmount, kashiAmount } : {}), service: v.division, shohyo: true, source: '自動按分', from: '自動按分', batch: runId, ...(term ? { term } : {}) }).id);
             }
           }
           o.onRegistered?.(ids);

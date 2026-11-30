@@ -25,8 +25,8 @@ function allGroups(a: Access): Group[] {
     ...SETTINGS_GROUPS.filter((g) => g.key !== 'web').map((g) => ({ key: 's-' + g.key, label: '各種設定 › ' + g.label, note: g.note ?? '', danger: !!g.danger, items: g.key === 'config' ? [...g.items, HOME_OPT] : g.items })),
   ] as Group[]).map((g) => ({ ...g, items: g.items.filter((l) => canOpen(l, a)) })).filter((g) => g.items.length > 0);
 }
-/** ダッシュボード表示オプション：画面ではなくモーダルで開く（ヘッダーの各種設定と同じ。確認メモ #332） */
-const HOME_OPT = 'ダッシュボード表示オプション';
+/** ホーム画面表示オプション：画面ではなくモーダルで開く（ヘッダーの各種設定と同じ。確認メモ #332） */
+const HOME_OPT = 'ホーム画面表示オプション';
 /** 旧名称・別名でも探せるようにする（サポートが口頭で案内しやすいように） */
 const ALIASES: Record<string, string[]> = {
   [HOME_OPT]: ['ダッシュボード', '表示オプション', '最初に表示する画面'],

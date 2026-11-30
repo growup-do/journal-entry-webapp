@@ -9,7 +9,7 @@
 import { useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Modal } from './Modal';
-import { PrintSteps, type OutKind } from './PrintSteps';
+import { PrintSteps, type ExtraTab, type OutKind } from './PrintSteps';
 import { ScopeBlock, SpinField } from './PrintCenter';
 import { MM_SPIN } from './printCatalog';
 import { btn as uiBtn } from './ui';
@@ -137,7 +137,7 @@ export function DepPrintModal({ name, accent, onRun, onClose }: { name: string; 
 }
 
 /** 印刷画面の中身（出力先と詳細設定のタブ）。減価償却のダイアログと、帳票の印刷の別紙（⑧ 固定資産の明細書）で共通。設定も帳票の名前ごとに共有する（確認メモ #425） */
-export function DepPrintPanel({ name, accent, onRun, onClose }: { name: string; accent: string; onRun: (values: DepValues, output: DepOutput) => void; onClose?: () => void }) {
+export function DepPrintPanel({ name, accent, onRun, onClose, extraTab, tab, onTab }: { name: string; accent: string; onRun: (values: DepValues, output: DepOutput) => void; onClose?: () => void; /** 詳細設定の横に置くタブ（別紙の［設定・編集］） */ extraTab?: ExtraTab; tab?: string; onTab?: (tab: string) => void }) {
   const saved = SAVED.get(name);
   const [v, setV] = useState<DepValues>(() => ({ ...defaultsOf(name), ...(saved?.values ?? {}) }));
   const [output, setOutput] = useState<OutKind>(saved?.output ?? 'print');
@@ -245,6 +245,9 @@ export function DepPrintPanel({ name, accent, onRun, onClose }: { name: string; 
           onPreview={() => run('preview')}
           onRun={() => run(output)}
           onClose={onClose}
+          extraTab={extraTab}
+          tab={tab}
+          onTab={onTab}
           basic={basicOf.length ? <ScopeBlock title="基本条件"><div data-print-basic style={{ display: 'grid', gap: 14 }}>{basicOf.map(basicField)}</div></ScopeBlock> : undefined}
           detail={
             <ScopeBlock kind="帳票個別" title="この帳票の詳細設定" right={<button type="button" data-dep-print-reset onClick={(e) => { e.stopPropagation(); setV(defaultsOf(name)); }} title="この帳票の詳細設定を標準値に戻します" style={{ ...btnS('#5b6773'), whiteSpace: 'nowrap' }}>標準に戻す</button>}>

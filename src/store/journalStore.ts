@@ -97,6 +97,19 @@ export function moveVoucher(id: number, dir: -1 | 1) {
   emit();
   return true;
 }
+/** 同じ Seq の行をまとめて、相手の Seq の行の前（上へ）か後ろ（下へ）に動かす。
+ *  同じ Seq の行の間に別の Seq が挟まらないよう、動かす行はひとつながりに並べ直す（確認メモ #511） */
+export function moveSeqGroup(seq: number, anchorSeq: number, dir: -1 | 1) {
+  if (seq === anchorSeq) return false;
+  const rest = rows.filter((r) => r.seq !== seq);
+  const moving = rows.filter((r) => r.seq === seq);
+  const hits = rest.map((r) => r.seq === anchorSeq);
+  if (!moving.length || !hits.includes(true)) return false;
+  const at = dir === 1 ? hits.lastIndexOf(true) + 1 : hits.indexOf(true);
+  rows = [...rest.slice(0, at), ...moving, ...rest.slice(at)];
+  emit();
+  return true;
+}
 /** 同じ伝票（伝票No・年月日が同じ）の行 */
 const sameVoucherRows = (id: number) => { const r = rows.find((x) => x.id === id); return r ? rows.filter((x) => x.no === r.no && x.date === r.date) : []; };
 /** 証憑・チェック・付箋は伝票1枚につき1つ（10/16 鈴木さん決定。確認メモ #47）。同じ伝票の全行にまとめて反映する */

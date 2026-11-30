@@ -297,14 +297,21 @@ const D: Record<string, DetailSection[]> = {
     POSITION('0', '0'),
   ],
   // 財務分析内訳グラフ：合算の名称を印刷する（確認メモ #411）
+  //   グラフ数は 1 ページ 9 で固定なので選ばない（確認メモ #496）
   analysisInner: [
-    { title: '印刷条件', items: [rad('unit', '単位', ['円', '千円', '百万円']), sel('graphs', 'グラフ数（1ページ）', ['3', '4', '5', '6', '7', '8'], '6')] },
+    { title: '印刷条件', items: [rad('unit', '単位', ['円', '千円', '百万円'])] },
     { title: '印刷項目', items: [chk('title', 'タイトルを印刷する', true), chk('area', '伝票入力区分名を印刷する', true), chk('mergeName', '合算の名称を印刷する', true), chk('scale', '縦軸スケールを自動調整する', true), chk('avg', '平均値を表示する')] },
   ],
   // 経月推移内訳グラフ：同じ科目の縦軸の値を合わせる（確認メモ #412）
+  //   グラフ数は帳票のレイアウトに合わせて 3 か 8（確認メモ #498）
   analysisMonthlyInner: [
-    { title: '印刷条件', items: [rad('unit', '単位', ['円', '千円', '百万円']), sel('graphs', 'グラフ数（1ページ）', ['3', '4', '5', '6', '7', '8'], '6')] },
+    { title: '印刷条件', items: [rad('unit', '単位', ['円', '千円', '百万円']), sel('graphs', 'グラフ数（1ページ）', ['3', '8'], '8')] },
     { title: '印刷項目', items: [chk('title', 'タイトルを印刷する', true), chk('area', '伝票入力区分名を印刷する', true), chk('scale', '縦軸スケールを自動調整する', true), chk('sameScale', '同じ科目の縦軸の値を合わせる'), chk('avg', '平均値を表示する')] },
+  ],
+  // 経年推移内訳グラフ：グラフ数は 3 か 8（確認メモ #498）
+  analysisYearInner: [
+    { title: '印刷条件', items: [rad('unit', '単位', ['円', '千円', '百万円']), sel('graphs', 'グラフ数（1ページ）', ['3', '8'], '8')] },
+    { title: '印刷項目', items: [chk('title', 'タイトルを印刷する', true), chk('area', '伝票入力区分名を印刷する', true), chk('scale', '縦軸スケールを自動調整する', true), chk('avg', '平均値を表示する')] },
   ],
   // 経月推移グラフ：累計を表示する（確認メモ #407）
   analysisMonthly: [
@@ -480,7 +487,7 @@ export interface ReportDef {
   /** 一覧の帳票名の下に出す補足（様式番号など短いものだけ） */ note?: string; detail: DetailSection[]; scope?: boolean;
   /** 開発用のメモ（現行との違いなど）。画面には出さない */ memo?: string;
   /** 年次の帳票（期間は会計年度の期首〜期末。月の指定なし） */ annual?: boolean;
-  /** 詳細設定の横に［設定・編集］タブを置く（収支分析表の行の設定。確認メモ #465） */ setupTab?: 'shushiBunseki';
+  /** 詳細設定の横に［設定・編集］タブを置く（収支分析表の行の設定。確認メモ #465） */ setupTab?: 'shushiBunseki' | 'innerGraph';
   /** 詳細設定の見出しに、設定の画面のタブへ移るボタンを置く（確認メモ #467） */ openTab?: { screen: string; tab: string };
   /** WAMNET連携出力：印刷ではなく WAMNET連携のダイアログを開く */ wamnet?: boolean;
   /** 共通印刷設定＝有（詳細設定に「共通の印刷設定を反映」を置く） */ common?: boolean;
@@ -573,7 +580,7 @@ export const REPORTS: ReportDef[] = [
       ...(name === '前年度同月対比表' ? { noZero: false, zero: false, title: '前年度同月対比表' } : {}),
       detail: name === '財務分析一覧表' ? D.analysisList : name === '財務分析グラフ' ? D.analysisGraph : name === '経月推移グラフ' ? D.analysisMonthly : name === '前年度同月対比表' ? D.analysisYoY : D.analysis })),
     { id: 'a8', name: '３期連続資金収支比較表', memo: '3期連続の資金収支を比較。決算予想ができる', zero: false, title: '３年度連続 資金収支比較表', detail: D.threeYears },
-    ...([['財務分析内訳グラフ', '各経理区分の財務分析事項を円グラフで確認'], ['経月推移内訳グラフ', '各経理区分、各科目毎の推移を月別に棒グラフで確認'], ['経年推移内訳グラフ', '各経理区分、各科目毎の推移を年別に棒グラフで確認']] as const).map(([name, note], i): R => ({ id: 'a' + (i + 9), name, memo: note, noZero: true, cond: C.parent, detail: name === '財務分析内訳グラフ' ? D.analysisInner : name === '経月推移内訳グラフ' ? D.analysisMonthlyInner : D.analysis })),
+    ...([['財務分析内訳グラフ', '各経理区分の財務分析事項を円グラフで確認'], ['経月推移内訳グラフ', '各経理区分、各科目毎の推移を月別に棒グラフで確認'], ['経年推移内訳グラフ', '各経理区分、各科目毎の推移を年別に棒グラフで確認']] as const).map(([name, note], i): R => ({ id: 'a' + (i + 9), name, memo: note, noZero: true, cond: C.parent, detail: name === '財務分析内訳グラフ' ? D.analysisInner : name === '経月推移内訳グラフ' ? D.analysisMonthlyInner : D.analysisYearInner, setupTab: 'innerGraph' })),
   ]),
   ...group('内部取引 一覧表', '内部取引 一覧表', [
     { id: 'i1', name: '内部取引 仕訳一覧表', memo: '登録されている仕訳伝票のみの集計（残高は含まない）。借方側・貸方側・要確認を色分け', noZero: true, outs: ['print', 'csv'], detail: D.internal },

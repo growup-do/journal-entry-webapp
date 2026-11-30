@@ -13,6 +13,10 @@ import { ActButton, ActDivider, ComboField, ConfirmModal, EntryMonthNote, EntryS
 import { SERVICES } from '../data';
 import { InternalSwitch, statementItems, useStatementFlow } from './EntryExtras';
 import { CalendarModal } from './SingleEntryTools';
+import { SaveAsTemplateModal } from './SerialTemplateModal';
+import type { EntryFormat } from './EntryCommon';
+/** 伝票の種類 → 入力形式（連続定型に登録するときの形式。特殊摘要伝票は仕訳伝票形式） */
+const KIND_ENTRY: Record<Voucher['kind'], EntryFormat> = { 伝票: '伝票入力', 特摘: '伝票入力', 単一: '単一入力', 振替: '振替入力', 振単: '振替単一' };
 import { FUSEN_COLORS, FUSEN_CYCLE, addVoucher, cycleFusen, deleteVoucher, getVouchers, moveVoucher, setVoucherFlags, updateVoucher, useVouchers, type Fusen, type Voucher } from '../store/journalStore';
 import { judgeTorihiki, TORIHIKI_COLOR } from '../lib/accounts';
 import { TAX_OPTS, taxAmountOf, taxDefaultOf } from '../lib/transferTax';
@@ -252,6 +256,8 @@ export function EditVoucherModal({ voucher, onClose, accent, returnTo, entry }: 
   const [dirty, setDirty] = useState(false);
   const [askNav, setAskNav] = useState<number | null>(null);
   const [calOpen, setCalOpen] = useState(false);
+  /** 連続定型に登録する画面（確認メモ #507） */
+  const [tplOpen, setTplOpen] = useState(false);
   /** 前後の伝票の並び（伝票の登録順。同じ伝票の行は1つにまとめる） */
   const groups = useMemo(() => groupVouchers(all), [all]);
 
@@ -637,6 +643,8 @@ export function EditVoucherModal({ voucher, onClose, accent, returnTo, entry }: 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             {!viewOnly && !isTs && <ActButton label={internalShown ? '内部取引：あり' : '内部取引'} k="U" menu="内部取引" active={internalShown} accent={accent} disabled={ro || internalLocked} title={internalLocked ? '内部取引科目を使っているため、内部取引の欄は閉じられません' : internalShown ? '内部取引の欄をしまいます（内部取引をオフにします）' : '内部取引相手区分の欄を出します'} onClick={toggleInternal} />}
             {!viewOnly && <ActButton label="伝票削除" k="X" tone="danger" disabled={ro} title={ro ? reason : 'この伝票（全行）を削除します。確認画面を表示します'} onClick={() => setDelOpen(true)} />}
+            {/* この画面の内容を、連続定型の新しい定型（または既存の定型のページ）として登録する（確認メモ #507） */}
+            {!viewOnly && <ActButton label="連続定型に登録" accent={accent} title="この画面の内容を、連続定型に登録します（伝票の訂正は登録しません）" onClick={() => setTplOpen(true)} />}
             {!viewOnly && <ActDivider />}
             <span style={{ fontSize: 12, color: '#9aa5b1' }}>{viewOnly ? '参照のみの権限のため、内容の表示だけができます。' : '削除は確認画面のあとに実行します。元に戻せません。'}</span>
             <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
@@ -647,6 +655,9 @@ export function EditVoucherModal({ voucher, onClose, accent, returnTo, entry }: 
         </div>
       </div>
       <DeleteVoucherModal rows={delOpen ? all.filter((r) => st.ids.includes(r.id)) : null} onClose={() => setDelOpen(false)} onDeleted={onClose} />
+      <SaveAsTemplateModal open={tplOpen} onClose={() => setTplOpen(false)} accent={accent} format={KIND_ENTRY[st.base.kind]}
+        lines={st.rows.map((r) => ({ kari: st.shared ? st.kari : r.kari, kashi: st.shared ? st.kashi : r.kashi, tekiyo: r.tekiyo, gyosha: r.gyosha || undefined, amount: r.amount, spare1: r.spare1 || undefined, spare2: r.spare2 || undefined, kariTax: r.kariTax || undefined, kashiTax: r.kashiTax || undefined, ...(st.base.kind === '振替' ? { kariAmount: r.amount, kashiAmount: r.kashiAmount || r.amount } : {}) }))}
+        onSaved={(_, message) => setMsg({ tone: 'info', text: message })} />
       {calOpen && <CalendarModal open extended onClose={() => setCalOpen(false)} accent={accent} entries={all} month={parseEntryMonth(st.month).ok ? String(parseInt(st.month, 10)) : '8'} day={st.day} onPick={(m, d) => { set({ month: m, day: d }); setCalOpen(false); focusId('ed-no'); }} />}
       <ConfirmModal open={askNav != null} title="訂正内容の破棄の確認" okLabel="破棄して移動する" danger accent={accent} cancelLabel="訂正に戻る" onClose={() => setAskNav(null)} onOk={() => askNav != null && goNav(askNav, true)}>
         この伝票の訂正内容は、まだ登録していません。<b>移動すると訂正内容は破棄されます。</b><br />登録してから移動する場合は「訂正に戻る」を押し、伝票登録を行ってください。

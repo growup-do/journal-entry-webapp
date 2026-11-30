@@ -276,7 +276,7 @@ export function SubCheck({ label, checked, onChange, title, style, ...rest }: { 
     </label>
   );
 }
-export function IconButton({ icon, label, color = '#5b6773', solid = false, size = 42, badge, tipOnly = false, style, onMouseEnter, onFocus, ...rest }: { icon: IconName; label: string; color?: string; solid?: boolean; size?: number; /** 右上の赤い数字（承認待ちの件数など）。0 は出さない */ badge?: number; /** 枠を広げず、マウスを載せたときにツールチップ（印刷ボタンと同じ小さな表記）で名前だけを出す */ tipOnly?: boolean } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'color' | 'title'>) {
+export function IconButton({ icon, label, color = '#5b6773', solid = false, size = 42, badge, tipOnly = false, below = false, style, onMouseEnter, onFocus, ...rest }: { icon: IconName; label: string; color?: string; solid?: boolean; size?: number; /** 右上の赤い数字（承認待ちの件数など）。0 は出さない */ badge?: number; /** 枠を広げず、マウスを載せたときにツールチップ（印刷ボタンと同じ小さな表記）で名前だけを出す */ tipOnly?: boolean; /** 枠を広げず、マウスを載せたときにボタンの下へ名前を出す（確認メモ #485） */ below?: boolean } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'color' | 'title'>) {
   // ふだんはアイコンだけの正方形。マウスを載せると枠の幅が広がってアイコンの横にメニュー名が出て、並んでいるほかのボタンは動いて場所を空ける（styles.css の .icon-btn-label）。
   // 右寄せのボタン列では名前をアイコンの左に出す。こうするとマウスを載せたボタン（アイコン）は動かず、左側のボタンが左へ動く
   const iconSize = size >= 40 ? 19 : 16;
@@ -289,7 +289,7 @@ export function IconButton({ icon, label, color = '#5b6773', solid = false, size
   useLayoutEffect(() => { if (ref.current) measure(ref.current); }, [label]);
   const pickSide = () => {
     const b = ref.current;
-    if (!b || tipOnly) return;
+    if (!b || tipOnly || below) return;
     measure(b);
     // 右寄せの並び（margin-left: auto、または右詰め）かどうか。ボタンを包む要素があれば 1 つ上も見る
     const rightAligned = (el: HTMLElement | null) => {
@@ -307,7 +307,7 @@ export function IconButton({ icon, label, color = '#5b6773', solid = false, size
       className="icon-btn"
       data-icon-btn={label}
       data-solid={solid || undefined}
-      data-expand={tipOnly ? undefined : toLeft ? 'left' : 'right'}
+      data-expand={tipOnly || below ? undefined : toLeft ? 'left' : 'right'}
       title={tipOnly ? label : undefined}
       {...rest}
       onMouseEnter={(e) => { pickSide(); onMouseEnter?.(e); }}
@@ -316,7 +316,8 @@ export function IconButton({ icon, label, color = '#5b6773', solid = false, size
       style={{ position: 'relative', minWidth: size, height: size, boxSizing: 'border-box', flex: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: `0 ${(size - 2 - iconSize) / 2}px`, borderRadius: 8, border: '1px solid ' + (solid ? color : '#cfd8e0'), background: solid ? color : '#fff', color: solid ? '#fff' : color, cursor: rest.disabled ? 'not-allowed' : 'pointer', opacity: rest.disabled ? 0.45 : 1, fontFamily: 'inherit', ...style }}
     >
       <Icon name={icon} size={iconSize} />
-      {!tipOnly && <span className="icon-btn-label" aria-hidden="true"><span>{label}</span></span>}
+      {!tipOnly && !below && <span className="icon-btn-label" aria-hidden="true"><span>{label}</span></span>}
+      {below && <span className="icon-btn-below" aria-hidden="true">{label}</span>}
       {!!badge && <span aria-hidden="true" style={{ position: 'absolute', top: -7, right: -7, minWidth: 18, height: 18, padding: '0 5px', boxSizing: 'border-box', borderRadius: 9, background: '#c0392b', color: '#fff', fontSize: 12, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{badge}</span>}
     </button>
   );

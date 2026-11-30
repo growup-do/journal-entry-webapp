@@ -1,11 +1,12 @@
-// ダッシュボード表示オプション（確認メモ #152）。
+// ホーム画面表示オプション（確認メモ #152）。
 //   以前はホームの右上から開いていたが、ヘッダーの「各種設定」にまとめた。
 //   最初に表示する画面（伝票入力／ホーム）と、ホームに表示するメニューを選ぶ。
 //   変更はその場で保存するので、閉じるのは「閉じる」か × だけ（Esc・外側のクリックでは閉じない）。
 
 import { HelpTip } from './ui';
 import { Modal } from './Modal';
-import { HOME_SECTIONS, setSession, useSession } from '../store/session';
+import { HOME_SECTIONS, START_ENTRIES, setSession, useSession } from '../store/session';
+import { displayName } from '../data';
 
 interface Props {
   open: boolean;
@@ -19,7 +20,7 @@ export function HomeOptionsModal({ open, onClose, accent }: Props) {
 
   return (
     <>
-      <Modal open={open} onClose={onClose} width={620} title="ダッシュボード表示オプション">
+      <Modal open={open} onClose={onClose} width={620} title="ホーム画面表示オプション">
         <div data-home-options style={{ padding: '14px 22px 18px', display: 'grid', gap: 18 }}>
           <div>
             <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>最初に表示する画面</div>
@@ -31,10 +32,17 @@ export function HomeOptionsModal({ open, onClose, accent }: Props) {
                 return <button key={key} type="button" role="radio" aria-checked={on} data-start-screen={key} onClick={() => setSession({ startScreen: key })} style={{ position: 'relative', zIndex: 1, padding: '10px 12px', border: 'none', borderRadius: 10, background: 'transparent', color: on ? '#fff' : '#48565f', fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', transition: 'color .2s' }}>{label}</button>;
               })}
             </div>
-            {s.startScreen === '伝票入力' && <div style={{ fontSize: 12, color: '#5b6773', marginTop: 8 }}>仕訳伝票形式の入力画面を開きます。</div>}
+            {s.startScreen === '伝票入力' && (
+              <label data-start-entry style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, fontSize: 14, fontWeight: 700 }}>
+                伝票の種類
+                <select value={s.startEntry ?? '伝票入力'} onChange={(e) => setSession({ startEntry: e.target.value as typeof s.startEntry })} style={{ height: 34, minWidth: 200, padding: '0 10px', border: '1px solid #cfd8e0', borderRadius: 8, background: '#fff', fontSize: 14, fontFamily: 'inherit' }}>
+                  {START_ENTRIES.map((k) => <option key={k} value={k}>{displayName(k)}</option>)}
+                </select>
+              </label>
+            )}
           </div>
           <div>
-            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>ダッシュボードに表示するメニュー<HelpTip text={['「機能から探す」（検索ボックスと機能の一覧）は常に表示します', 'お知らせは、画面右上のベルから開きます', '預金残高は「推移・分析」の「預金残高」で確認できます']} /></div>
+            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>ホーム画面に表示するメニュー<HelpTip text={['「機能から探す」（検索ボックスと機能の一覧）は常に表示します', 'お知らせは、画面右上のベルから開きます', '預金残高は「推移・分析」の「預金残高」で確認できます']} /></div>
             <div style={{ border: '1px solid #e2e8ee', borderRadius: 10 }}>
               {HOME_SECTIONS.map((sec, i) => (
                 <label key={sec.key} data-home-section={sec.key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderTop: i ? '1px solid #f1f4f6' : 'none', cursor: 'pointer', fontSize: 14 }}>

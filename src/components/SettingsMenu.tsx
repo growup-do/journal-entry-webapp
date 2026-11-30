@@ -25,7 +25,7 @@ const ENTRY_ONLY = ['仕訳辞書', '摘要辞書', '取引先'];
 
 export function SettingsMenu({ accent, active, onNavigate }: Props) {
   const [open, setOpen] = useState(false);
-  // ダッシュボード表示オプション（確認メモ #152）：ホームの右上から、各種設定へ移した。画面ではなくモーダルで開く
+  // ホーム画面表示オプション（確認メモ #152）：ホームの右上から、各種設定へ移した。画面ではなくモーダルで開く
   const [homeOpt, setHomeOpt] = useState(false);
   const [menuDisp, setMenuDisp] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -61,8 +61,8 @@ export function SettingsMenu({ accent, active, onNavigate }: Props) {
     );
   };
   const homeOptItem = (
-    <button key="ダッシュボード表示オプション" type="button" className="menu-sub" data-menu="ダッシュボード表示オプション" onClick={() => { setOpen(false); setHomeOpt(true); }} style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', textAlign: 'left', padding: '7px 10px', border: 'none', background: 'transparent', borderRadius: 7, fontSize: 14, fontFamily: 'inherit', color: '#22303c', fontWeight: 500, cursor: 'pointer' }}>
-      <span style={{ flex: 1 }}>ダッシュボード表示オプション</span>
+    <button key="ホーム画面表示オプション" type="button" className="menu-sub" data-menu="ホーム画面表示オプション" onClick={() => { setOpen(false); setHomeOpt(true); }} style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', textAlign: 'left', padding: '7px 10px', border: 'none', background: 'transparent', borderRadius: 7, fontSize: 14, fontFamily: 'inherit', color: '#22303c', fontWeight: 500, cursor: 'pointer' }}>
+      <span style={{ flex: 1 }}>ホーム画面表示オプション</span>
     </button>
   );
   // 左のメニュー（サイドバー）の出し方：アイコンだけ／表示しない（確認メモ #387）

@@ -50,7 +50,7 @@ export function DivisionPicker({ accent, compact }: { accent: string; compact?: 
         <span style={{ color: '#68757f' }}>会計期間</span>
         <b style={{ fontWeight: 700 }}>{s.fiscalYear}</b>
         {/* 過去年度（確認メモ #218）：帯と同じ色の塗りつぶしで示す */}
-        {isPast && <span data-year-chip="past" style={{ fontSize: 12, fontWeight: 800, color: '#fff', background: '#d7191c', padding: '2px 8px', borderRadius: 8 }}>過去年度を参照中</span>}
+        {isPast && <span data-year-chip="past" style={{ fontSize: 12, fontWeight: 800, color: '#fff', background: '#d7191c', padding: '2px 8px', borderRadius: 8 }}>過去年度を表示中</span>}
         {isFuture && <span style={{ fontSize: 12, fontWeight: 800, color: '#b7791f' }}>翌年度</span>}
         <span style={{ color: '#c3ccd4' }}>｜</span>
         <span style={{ color: '#68757f' }}>{s.divisionPath.slice(-2, -1)[0]}</span>
@@ -201,7 +201,7 @@ export function DivisionDialog({ open, onClose, accent, startup, onApplied }: { 
           <div data-year-confirm={future ? '翌年度以降' : '前年度以前'} style={{ padding: '18px 22px', background: tone.bg, borderTop: `3px solid ${tone.bd}`, display: 'grid', gap: 12 }}>
             <div style={{ fontSize: 16, fontWeight: 800, color: tone.fg }}>{s.fiscalYear} から {year} に切り替えます</div>
             <div style={{ fontSize: 14, color: tone.fg, lineHeight: 1.8 }}>
-              {future ? '翌年度以降の年度です。年度更新前の翌年度は予算の入力などに使います。伝票の入力はできません。' : '前年度以前の年度です。過去の年度を参照している間は画面上部に帯を表示し、伝票の入力・訂正はできません（閲覧のみ）。'}
+              {future ? '翌年度以降の年度です。年度更新前の翌年度は予算の入力などに使います。伝票の入力はできません。' : '前年度以前の年度です。過去の年度を表示している間は画面上部に帯を表示します。伝票の入力・訂正はできます。'}
               <br />切り替えたあと、前年度の決算額と繰越額を比べる「金額の連続性チェック」の結果を表示します。
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>

@@ -337,8 +337,8 @@ export function CashbookSettingsDialog({ open, kind, tab, prefs, taxEntry, accen
           )}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, padding: '10px 22px 16px' }}>
-          <button type="button" className="submit-btn" onClick={() => onSave(d)} style={btn(true)}>登録</button>
           <button type="button" onClick={onClose} style={btn()}>キャンセル</button>
+          <button type="button" className="submit-btn" onClick={() => onSave(d)} style={btn(true)}>登録</button>
         </div>
       </div>
     </Modal>

@@ -2,6 +2,7 @@
 //   現行の 3 画面（決算附属明細書設定／設定２／設定３）を 1 画面に統合し、タブで切り替える。
 //   項目・並び・結びつけ方は現行の画面（保守 › 項目、科目、取引先 › 決算附属明細書設定）に合わせる（確認メモ #217）：
 //     1 行に 1 科目を対応させる項目はコンボボックス（選択）、複数の科目を対象にする項目はチェック付きの一覧。
+//     国庫補助金等特別積立金明細書・引当金明細書は、項目ごとに複数の科目を選べるチェック付きの一覧（確認メモ #494）。
 //   科目の候補はプロトタイプの既存データ（科目ツリー・科目候補）から取る。既存データに無い科目は作らず、未設定にしている。
 //   設定２・３ の「収入に合わせる／支出に合わせる」の切替は、動作環境ではなくこの画面内で行う（全区分共通の設定）。
 //   ［１年基準科目設定］は、法人全体の決算チェック（23. １年基準科目 期中残高チェック）と同じ設定・同じ画面（ペアを選ぶ画面。確認メモ #454）。
@@ -16,7 +17,7 @@ import { ScopeBadge } from './PrintCenter';
 import { ToastView, useToast } from './Toast';
 import { Notice, SettingsShell, Tabs, btn, card, cardHead, input } from './ui';
 import { AUDIT_ITEMS, GRAPH_TREES, displayName } from '../data';
-import { setSession, useSession } from '../store/session';
+import { setSession, useSession, type Session } from '../store/session';
 import { CHANGED_BG, CHANGED_BORDER, UNSAVED_FG, useUnsaved } from '../store/unsaved';
 
 const TABS = ['設定１　借入金・寄附金・国庫補助金・補助金・基本金・引当金', '設定２　区分間繰入金・積立金', '設定３　区分間貸付金（借入金）'];
@@ -70,6 +71,17 @@ const COMBO: Record<'kariire' | 'kokko' | 'kihon' | 'hikiate', ComboSec> = {
   ] },
 };
 
+/** 項目ごとに複数の科目を選ぶ明細書（確認メモ #494） */
+const MULTI: ('kokko' | 'hikiate')[] = ['kokko', 'hikiate'];
+/** 別紙の明細書で使う、保存した科目のキー（項目ごとの国庫補助金・引当金と、積立金・積立資産） */
+const SHARED = (k: string) => /^(kokko|hikiate|tsumi)\//.test(k);
+/** 決算附属明細書設定で保存した科目（別紙の引当金明細書・積立金明細書の行に使う。確認メモ #489・#495）。hikiate は項目の順に重複を除いてまとめる */
+export function stmtAccounts(s: Session, key: 'hikiate' | 'tsumi/kin' | 'tsumi/shisan'): string[] {
+  const c = { ...defaultConf().checks, ...(s.stmtChecks ?? {}) };
+  if (key === 'hikiate') return [...new Set(COMBO.hikiate.rows.flatMap((_, i) => c[`hikiate/${i}`] ?? []))];
+  return c[key] ?? [];
+}
+
 /** 複数の科目を対象にする明細書（チェック付きの一覧） */
 const KIFU_POOL: Pool = [{ name: '寄附金収益', cls: 'サービス活動収益' }, { name: '施設整備等寄附金収益', cls: '特別収益' }, { name: '長期運営資金借入金元金償還寄附金収益', cls: '特別収益' }, { name: '設備資金借入金元金償還寄附金収益', cls: '特別収益' }, { name: '固定資産受贈額', cls: '特別収益' }];
 const HOJO_POOL: Pool = [{ name: '補助金収益', cls: 'サービス活動収益' }, { name: '市区町村補助金収益', cls: 'サービス活動収益' }, { name: '都道府県補助金収益', cls: 'サービス活動収益' }, { name: 'その他の補助金収益', cls: 'サービス活動収益' }, { name: '借入金利息補助金収益', cls: 'サービス活動外収益' }, { name: '施設整備等補助金収益', cls: '特別収益' }, { name: '設備資金借入金元金償還補助金収益', cls: '特別収益' }];
@@ -113,8 +125,9 @@ interface Conf {
 const KOKKO_TITLES_DEFAULT = ['国庫補助金', '都道府県補助金', '市町村補助金', 'その他の補助金'];
 const WATCH_DEF: Record<string, boolean> = { kifu: true, kokko: true, hojo: true, kihon: true, 'kurii/0': false, 'kurii/1': false, 'kurii/2': false, 'kurii/3': false };
 const defaultConf = (): Conf => ({
-  combo: Object.fromEntries(Object.values(COMBO).flatMap((c) => c.rows.map((r, i) => [`${c.key}/${i}`, r.def]))),
+  combo: Object.fromEntries(Object.values(COMBO).filter((c) => !(MULTI as string[]).includes(c.key)).flatMap((c) => c.rows.map((r, i) => [`${c.key}/${i}`, r.def]))),
   checks: {
+    ...Object.fromEntries(MULTI.flatMap((k) => COMBO[k].rows.map((r, i) => [`${k}/${i}`, r.def ? [r.def] : []]))),
     ...Object.fromEntries(Object.entries(LIST_DEF).map(([k, v]) => [k, [...v]])),
     ...Object.fromEntries((['kurii', 'kashi'] as const).flatMap((sec) => (['収入', '支出'] as const).flatMap((side) => LEVELS.map((_, lv) => [lvKey(sec, lv, side), levelDef(sec, side, lv)])))),
   },
@@ -181,6 +194,8 @@ export function AttachedStatementsPage({ variant, accent, onNavigate }: { varian
     const c = defaultConf(); (s.kariireAccts ?? []).forEach((v, i) => { c.combo[`kariire/${i}`] = v; });
     // 補助金事業等収益明細書の集計方法・区分・交付目的は、伝票入力と共有する設定から（確認メモ #450）
     const h = getHojoConf(); c.kihon2 = h.method; c.checks.hojo = [...h.kubuns]; c.grants = h.grants.map((g) => ({ ...g }));
+    // 保存した国庫補助金・引当金・積立金の科目（別紙と共有。確認メモ #494）
+    Object.entries(s.stmtChecks ?? {}).forEach(([k, v]) => { c.checks[k] = [...v]; });
     return c;
   };
   const [saved, setSaved] = useState<Conf>(initConf);
@@ -204,7 +219,7 @@ export function AttachedStatementsPage({ variant, accent, onNavigate }: { varian
     setDraft((d) => ({ ...d, combo: { ...d.combo, ...mine(d0.combo) }, checks: { ...d.checks, ...mine(d0.checks) }, watch: { ...d.watch, ...mine(d0.watch) }, kihon2: sec === 'hojo' ? d0.kihon2 : d.kihon2 }));
     toast.show(`「${name}」をデフォルト設定にしました（未保存：保存で確定）`);
   };
-  const saveAll = () => { setSaved(draft); setHojoConf({ method: draft.kihon2, kubuns: [...(draft.checks.hojo ?? [])], grants: draft.grants.filter((g) => (draft.checks.hojo ?? []).includes(g.kubun)) }); setSession({ kariireAccts: COMBO.kariire.rows.map((_, i) => draft.combo[`kariire/${i}`] ?? '') }); toast.show(`${displayName('決算附属明細書')}を保存しました`); };
+  const saveAll = () => { setSaved(draft); setHojoConf({ method: draft.kihon2, kubuns: [...(draft.checks.hojo ?? [])], grants: draft.grants.filter((g) => (draft.checks.hojo ?? []).includes(g.kubun)) }); setSession({ kariireAccts: COMBO.kariire.rows.map((_, i) => draft.combo[`kariire/${i}`] ?? ''), stmtChecks: Object.fromEntries(Object.entries(draft.checks).filter(([k]) => SHARED(k))) }); toast.show(`${displayName('決算附属明細書')}を保存しました`); };
   const cancelAll = () => { setDraft(saved); toast.show('変更を取り消しました'); };
   const goAppendix = () => { if (onNavigate) onNavigate('別紙（注記・明細書・財産目録）'); else toast.show('「印刷 ＞ 帳票の印刷 ＞ 別紙」を開いてください'); };
 
@@ -229,6 +244,27 @@ export function AttachedStatementsPage({ variant, accent, onNavigate }: { varian
                 {(r.hint && !v) && <span style={{ fontSize: 12, color: '#8290a0' }}>{r.hint}を選びます</span>}
                 {dup && <span style={{ fontSize: 12, fontWeight: 700, color: '#8a5a00' }}>同じ科目をこの明細書のほかの項目にも選んでいます</span>}
                 {after?.(i)}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+  /** 項目ごとに複数の科目を選ぶチェック付きの一覧（国庫補助金等特別積立金明細書・引当金明細書。確認メモ #494） */
+  const multiRows = (c: ComboSec) => {
+    const pool: Pool = c.opts.flatMap((g) => g.names.map((name) => ({ name, cls: g.group })));
+    return (
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(150px, 190px) minmax(0, 1fr)', gap: '8px 12px', alignItems: 'start' }}>
+        {c.rows.map((r, i) => {
+          const k = `${c.key}/${i}`;
+          const checked = draft.checks[k] ?? [];
+          return (
+            <div key={k} data-stmt-row={`${c.key}:${r.label}`} style={{ display: 'contents' }}>
+              <span style={{ fontSize: 14, fontWeight: 600, paddingTop: 6 }}>{r.label}<span style={{ display: 'block', fontSize: 12, fontWeight: 500, color: '#8290a0' }}>{checked.length} 科目</span></span>
+              <div style={{ display: 'grid', gap: 3 }}>
+                <CheckList pool={pool} checked={checked} saved={saved.checks[k] ?? []} onToggle={(n, on) => toggleCheck(k, n, on)} height={400} />
+                {(r.hint && !checked.length) && <span style={{ fontSize: 12, color: '#8290a0' }}>{r.hint}を選びます</span>}
               </div>
             </div>
           );
@@ -303,7 +339,7 @@ export function AttachedStatementsPage({ variant, accent, onNavigate }: { varian
 
               {/* 国庫補助金等特別積立金明細書 */}
               <SecCard title={COMBO.kokko.title} onReset={() => resetSec('kokko', '国庫補助金等特別積立金明細書')}>
-                {comboRows(COMBO.kokko)}
+                {multiRows(COMBO.kokko)}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   {watchBox('kokko', '伝票入力時に国庫補助金等を監視する')}
                   <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}><span style={{ fontSize: 12, color: '#9aa5b1' }}>{draft.kokkoTitles.join('／')}</span><button type="button" onClick={() => setTitlesDraft([...draft.kokkoTitles])} style={btn('#5b6773', false, true)}>合計タイトル</button></span>
@@ -335,7 +371,7 @@ export function AttachedStatementsPage({ variant, accent, onNavigate }: { varian
 
               {/* 引当金明細書 */}
               <SecCard title={COMBO.hikiate.title} onReset={() => resetSec('hikiate', '引当金明細書')}>
-                {comboRows(COMBO.hikiate)}
+                {multiRows(COMBO.hikiate)}
               </SecCard>
             </div>
             <Notice>

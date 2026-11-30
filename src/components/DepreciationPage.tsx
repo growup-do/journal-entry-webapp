@@ -79,6 +79,8 @@ const ASSETS: Asset[] = [
   { code: '10004', name: '土地', account: '土地　－基本財産－', acquired: '昭和54年 4月 1日', life: 0, cost: 5803427, status: '対象外', opening: 5803427, subsidy: 0, method: '減価償却対象外', qty: 1 },
   { code: '20002', name: 'ピアノ', account: '器具及び備品', acquired: '昭和55年 2月 1日', life: 5, cost: 383000, status: '償却終了', opening: 1, subsidy: 0, method: '定額法', qty: 1 },
 ];
+/** 財産目録の「通常行【勘定科目指定】」「通常行【固定資産指定】」で参照する資産（帳簿価額は期首帳簿価額。確認メモ #487） */
+export const DEP_ASSETS = ASSETS.filter((a) => a.status !== '移管年度').map((a) => ({ code: a.code, name: a.name, account: a.account, book: a.opening }));
 interface Equip { code: string; name: string; acquired: string; cost: number; account?: string; qty?: number; subsidy?: number; /** 並び順項目・備品処分等（備品の変更画面で引き継ぐ。確認メモ #430） */ sort?: string; disposal?: string; disposalAmt?: string; disposalDate?: string }
 const EQUIPS: Equip[] = [
   { code: '00001', name: 'ノートパソコン（事務室）', acquired: '令和6年 4月10日', cost: 98000, account: '消耗器具備品費', qty: 1, subsidy: 0 },

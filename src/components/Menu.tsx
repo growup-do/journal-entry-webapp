@@ -149,6 +149,7 @@ function CompactMenu({ accent, active, onSelect, afterHome }: Omit<Props, 'compa
               style={{ ...iconBtn, background: isOpen ? (pinned ? '#e3eaf1' : '#f4f6f8') : on ? '#eef2f6' : 'transparent', color }}
             >
               <Icon kind={g.icon} color={color} size={20} />
+              <RailLabel text={g.label} color={color} />
             </button>
             {isOpen && (
               <Flyout title={g.label}>
@@ -165,7 +166,17 @@ function CompactMenu({ accent, active, onSelect, afterHome }: Omit<Props, 'compa
 }
 
 /** 折りたたみ時のアイコンボタン（44×44） */
-export const iconBtn: CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'center', width: 44, height: 44, margin: '0 auto', padding: 0, border: 'none', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', background: 'transparent' };
+export const iconBtn: CSSProperties = { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, width: 56, minHeight: 44, margin: '0 auto', padding: '6px 2px 5px', border: 'none', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', background: 'transparent' };
+
+/** 折りたたみ時のアイコンの下に出す分類名（確認メモ #481）。「・」の後ろで折り返す */
+export function RailLabel({ text, color }: { text: string; color: string }) {
+  const parts = text.split('・');
+  return (
+    <span aria-hidden data-rail-label style={{ fontSize: 10.5, fontWeight: 700, lineHeight: 1.2, color, textAlign: 'center', wordBreak: 'keep-all', letterSpacing: '-.02em' }}>
+      {parts.map((p, i) => <span key={i}>{p}{i < parts.length - 1 ? '・' : ''}{i < parts.length - 1 && <wbr />}</span>)}
+    </span>
+  );
+}
 
 /** 折りたたみ時に右へ出すメニュー（分類名の見出し＋項目） */
 export function Flyout({ title, children }: { title: string; children: ReactNode }) {
@@ -182,7 +193,7 @@ function HomeButton({ active, accent, onClick, compact }: { active: boolean; acc
   const color = active ? accent : '#3d4a56';
   const icon = <svg width={compact ? 20 : 17} height={compact ? 20 : 17} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ flex: 'none' }}><path d="M3 11l9-8 9 8" /><path d="M5 10v10h5v-6h4v6h5V10" /></svg>;
   if (compact) {
-    return <button type="button" className="menu-item-v" data-menu="ホーム" onClick={onClick} aria-label="ホーム" title="ホーム" style={{ ...iconBtn, background: active ? '#eef2f6' : 'transparent' }}>{icon}</button>;
+    return <button type="button" className="menu-item-v" data-menu="ホーム" onClick={onClick} aria-label="ホーム" title="ホーム" style={{ ...iconBtn, background: active ? '#eef2f6' : 'transparent' }}>{icon}<RailLabel text="ホーム" color={color} /></button>;
   }
   return (
     <button type="button" className="menu-item-v" data-menu="ホーム" onClick={onClick} style={{ display: 'flex', alignItems: 'center', gap: 9, width: '100%', textAlign: 'left', padding: '8px 10px', marginBottom: 2, fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', background: active ? '#eef2f6' : 'transparent', border: 'none', borderRadius: 8, color, whiteSpace: 'nowrap' }}>

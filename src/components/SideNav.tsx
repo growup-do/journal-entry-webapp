@@ -7,7 +7,7 @@
 // 画面の高さに合わせて固定（スクロールしない）。本文の右に出る参照パネル・元帳パネルは本文に重ねて表示する（本文を押し出さない）。
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Flyout, SideMenu, SubItem, iconBtn } from './Menu';
+import { Flyout, RailLabel, SideMenu, SubItem, iconBtn } from './Menu';
 import { FavoritesEditModal } from './FavoritesEditModal';
 import { VersionBadge } from './VersionBadge';
 import { Chevron, Toggle } from './ui';
@@ -149,7 +149,7 @@ function Favorites({ accent, active, onNavigate, compact }: { accent: string; ac
   return (
     <div data-favorites-menu style={{ position: 'relative' }} onMouseEnter={enter} onMouseLeave={leave}>
       {compact ? (
-        <button type="button" data-menu="お気に入りメニュー" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" aria-label="お気に入りメニュー" title="お気に入りメニュー（登録した画面をここから開けます）" style={{ ...iconBtn, background: open ? '#f4f6f8' : 'transparent' }}>{star}</button>
+        <button type="button" data-menu="お気に入りメニュー" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" aria-label="お気に入りメニュー" title="お気に入りメニュー（登録した画面をここから開けます）" style={{ ...iconBtn, background: open ? '#f4f6f8' : 'transparent' }}>{star}<RailLabel text="お気に入り" color="#3d4a56" /></button>
       ) : (
         <button type="button" className="menu-item-v" data-menu="お気に入りメニュー" onClick={() => setOpen((o) => !o)} aria-expanded={open} title="登録した画面をここから開けます（どの画面からでも）" style={{ display: 'flex', alignItems: 'center', gap: 9, width: '100%', textAlign: 'left', padding: '8px 10px', fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', background: 'transparent', border: 'none', borderRadius: 8, color: '#3d4a56', whiteSpace: 'nowrap' }}>
           {star}

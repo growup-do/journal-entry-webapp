@@ -44,18 +44,23 @@ export interface PrintStepsProps {
   blocked?: string;
   /** 詳細設定の横に置くタブ */
   extraTab?: ExtraTab;
+  /** 開いているタブを親が持つとき（別紙：帳票を選び直しても同じタブを開く） */
+  tab?: string;
+  onTab?: (tab: string) => void;
 }
 
-export function PrintSteps({ accent, basic, detail, dest, onDest, dests, destNote, onPreview, onRun, onClose, blocked, extraTab }: PrintStepsProps) {
-  const [tab, setTab] = useState<string>('出力先');
+export function PrintSteps({ accent, basic, detail, dest, onDest, dests, destNote, onPreview, onRun, onClose, blocked, extraTab, tab: tabProp, onTab }: PrintStepsProps) {
+  const [ownTab, setOwnTab] = useState<string>('出力先');
+  const tab = tabProp ?? ownTab;
+  const setTab = (t: string) => { setOwnTab(t); onTab?.(t); };
   const list = dests ? OUT_DESTS.filter((d) => dests.includes(d.kind)) : OUT_DESTS;
   const cur = list.find((d) => d.kind === dest) ?? list[0];
-  const labels: string[] = [...PRINT_TAB_LABELS, ...(extraTab ? [extraTab.label] : [])];
-  const showTab = detail || extraTab ? tab : '出力先';
+  const labels: string[] = [...PRINT_TAB_LABELS.filter((l) => l !== '詳細設定' || detail), ...(extraTab ? [extraTab.label] : [])];
+  const showTab = labels.includes(tab) ? tab : '出力先';
   return (
     <div data-print-steps style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      {/* 出力先と詳細設定のタブ（詳細設定があるときだけ） */}
-      {detail && (
+      {/* 出力先と詳細設定（と設定・編集）のタブ。詳細設定も設定・編集もないときはタブを出さない */}
+      {(detail || extraTab) && (
         <div role="tablist" aria-label="印刷の設定" style={{ display: 'flex', gap: 0, padding: '12px 18px 0', borderBottom: '1px solid #e8edf2' }}>
           {labels.map((label) => {
             const on = label === showTab;
@@ -74,7 +79,7 @@ export function PrintSteps({ accent, basic, detail, dest, onDest, dests, destNot
           <div data-print-dest-tab style={{ display: 'grid', gap: 14 }}>
             <div style={{ display: 'grid', gap: 6 }}>
               {/* タブの名前が「出力先」のときは見出しを重ねて出さない */}
-              {!detail && <span style={lbl}>出力先</span>}
+              {!detail && !extraTab && <span style={lbl}>出力先</span>}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 8 }}>
                 {list.map((d) => {
                   const on = cur.kind === d.kind;

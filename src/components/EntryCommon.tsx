@@ -115,6 +115,13 @@ const EXTRA_ACCOUNTS: Candidate[] = [
   { value: '職員預り金', code: '2140', kana: 'ショクインアズカリキン', group: '特殊摘要科目（親）' },
   { value: '所得税', code: '2141', kana: 'ショトクゼイ', group: '特殊摘要科目' },
   { value: '住民税', code: '2150', kana: 'ジュウミンゼイ', group: '特殊摘要科目' },
+  // 国庫補助金等特別積立金明細書に連動する科目（確認メモ #501）
+  { value: '国庫補助金等特別積立金', code: '3210', kana: 'コッコホジョキントウトクベツツミタテキン', group: '純資産' },
+  { value: '国庫補助金等特別積立金積立額', code: '6310', kana: 'コッコホジョキントウトクベツツミタテキンツミタテガク', group: '特別増減' },
+  { value: '国庫補助金等特別積立金取崩額', code: '5320', kana: 'コッコホジョキントウトクベツツミタテキントリクズシガク', group: '事業費' },
+  { value: '施設整備等補助金収益', code: '4310', kana: 'シセツセイビトウホジョキンシュウエキ', group: '特別収益' },
+  { value: '事業区分間繰入金費用', code: '6010', kana: 'ジギョウクブンカンクリイレキンヒヨウ', group: '内部取引' },
+  { value: '事業区分間繰入金収益', code: '6020', kana: 'ジギョウクブンカンクリイレキンシュウエキ', group: '内部取引' },
   { value: '拠点区分間繰入金費用', code: '6110', kana: 'キョテンクブンカンクリイレキンヒヨウ', group: '内部取引' },
   { value: '拠点区分間繰入金収益', code: '6120', kana: 'キョテンクブンカンクリイレキンシュウエキ', group: '内部取引' },
   { value: 'サービス区分間繰入金費用', code: '6210', kana: 'サービスクブンカンクリイレキンヒヨウ', group: '内部取引' },
@@ -228,6 +235,8 @@ export function ComboField({ id, kind, value, onChange, onCommit, placeholder, f
   const resolve = (): string | null => {
     if (open && hi >= 0 && list[hi]) return list[hi].value;
     if (!dirty) return value;
+    // 入力を消して確定したときは空にする（任意の取引先などを外せるように）
+    if (!freeText && !text.trim()) return '';
     if (freeText) {
       const q = norm(text);
       const byCode = /^\d+$/.test(q) ? all.find((c) => c.code === q || c.code === q.padStart(2, '0')) : undefined;
@@ -299,7 +308,7 @@ export function ComboField({ id, kind, value, onChange, onCommit, placeholder, f
         onFocus={(e) => { setEditing(true); setText(value); setDirty(false); e.currentTarget.select(); onFocusField?.(); }}
         onBlur={() => {
           if (dirty && !freeText) {
-            const v = match(text);
+            const v = text.trim() ? match(text) : '';
             if (v != null && v !== value) onChange(v);
           }
           setEditing(false); setOpen(false); setDirty(false); setHi(-1); setMiss(false);
@@ -357,6 +366,8 @@ export const isInternalAccount = (name: string) => /区分間/.test(name);
 /** 決算附属明細書への連動（伝票入力時の監視） */
 export const WATCHED: { key: string; label: string; test: RegExp }[] = [
   { key: 'kifu', label: '寄附金収益明細書', test: /寄附/ },
+  // 国庫補助金等特別積立金の科目は「補助金」も含むので、補助金事業等収益明細書より先に判定する（確認メモ #501）
+  { key: 'kokko', label: '国庫補助金等特別積立金明細書', test: /国庫補助金等特別積立金/ },
   { key: 'hojo', label: '補助金事業等収益明細書', test: /補助金/ },
   { key: 'kihon', label: '基本金明細書', test: /基本金/ },
   { key: 'kurii', label: '事業区分間及び拠点区分間繰入金明細書', test: /繰入/ },

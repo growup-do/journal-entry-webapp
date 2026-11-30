@@ -48,6 +48,8 @@ interface Props {
   title: string;
   subtitle?: ReactNode;
   tools?: ToolButton[];
+  /** アイコンだけのツールは、マウスを載せたときに名前をボタンの下へ出す（確認メモ #485） */
+  iconTipBelow?: boolean;
   /** ツールボタンの並びに加える要素（画面の「印刷」メニューなど） */
   extraTools?: ReactNode;
   /** 呼び出し元へ戻るバー（ドリルダウンで開いたときだけ渡す） */
@@ -88,7 +90,7 @@ interface Props {
 }
 
 
-export function ReportShell({ variant, accent, title, subtitle, tools = [], extraTools, returnTo, period, periodAside, parts, periodInHeader = false, target, targetLabel = '指定科目', switches, controls, controlsFull = false, notice, listNote, children, badge, org, embedded, asideWidth = 0, editing = false }: Props) {
+export function ReportShell({ variant, accent, title, subtitle, tools = [], iconTipBelow = false, extraTools, returnTo, period, periodAside, parts, periodInHeader = false, target, targetLabel = '指定科目', switches, controls, controlsFull = false, notice, listNote, children, badge, org, embedded, asideWidth = 0, editing = false }: Props) {
   const toast = useToast();
   const s = useSession();
   const isSheet = variant === 'sheet';
@@ -151,7 +153,7 @@ export function ReportShell({ variant, accent, title, subtitle, tools = [], extr
               ) : (
                 <span data-org style={{ fontSize: 14, fontWeight: 500, color: '#7a8794', marginLeft: 8, whiteSpace: 'nowrap' }}>
                   <span style={{ fontWeight: 700, color: pastYear ? '#d7191c' : '#48565f' }}>{s.fiscalYear}</span>
-                  {pastYear && <span style={{ marginLeft: 4, padding: '2px 8px', borderRadius: 6, background: '#d7191c', color: '#fff', fontSize: 12, fontWeight: 800 }}>過去年度を参照中</span>}
+                  {pastYear && <span style={{ marginLeft: 4, padding: '2px 8px', borderRadius: 6, background: '#d7191c', color: '#fff', fontSize: 12, fontWeight: 800 }}>過去年度を表示中</span>}
                   <span style={{ margin: '0 6px' }}>／</span>
                   <span style={{ fontWeight: 700, color: '#48565f' }}>{s.division}</span>
                   <span style={{ marginLeft: 6, padding: '1px 6px', borderRadius: 6, background: '#eef2f6', color: '#5b6773', fontSize: 12, fontWeight: 700 }}>{kind}</span>
@@ -173,7 +175,7 @@ export function ReportShell({ variant, accent, title, subtitle, tools = [], extr
             {/* 印刷はどの画面でも右端に置く：印刷以外のツール → 印刷のツール → 印刷メニュー（extraTools）の順 */}
             {[...tools.filter((t) => t.icon !== 'print'), ...tools.filter((t) => t.icon === 'print')].map((t) => t.icon && t.iconOnly ? (
               <span key={t.label} data-tip={t.disabled ? t.title : undefined} style={{ display: 'inline-flex' }}>
-                <IconButton icon={t.icon} label={t.label} disabled={t.disabled} color={t.primary ? accent : '#5b6773'} size={42} onClick={t.onClick} />
+                <IconButton icon={t.icon} label={t.label} below={iconTipBelow} disabled={t.disabled} color={t.primary ? accent : '#5b6773'} size={42} onClick={t.onClick} />
               </span>
             ) : (
               <span key={t.label} title={t.disabled ? undefined : t.title} data-tip={t.disabled ? t.title : undefined} style={{ display: 'inline-flex' }}>

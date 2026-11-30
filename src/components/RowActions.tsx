@@ -12,7 +12,7 @@ import { ToastView, useToast } from './Toast';
 import { EditVoucherModal, FlagCell } from './VoucherEdit';
 import { needsPartner } from './EntryCommon';
 import { btn, HelpTip } from './ui';
-import { deleteVoucher, getVouchers, moveVoucher, type Voucher } from '../store/journalStore';
+import { deleteVoucher, getVouchers, moveSeqGroup, type Voucher } from '../store/journalStore';
 import { canEdit, canReorder, editBlockReason, isViewOnly, startKindOf, useSession, type Session } from '../store/session';
 
 const RED = '#c0392b';
@@ -140,19 +140,19 @@ export function useRowActions({ rows, accent, returnTo }: { /** 画面に表示�
   const editReason = editBlockReason(s);
   const reorderReason = reorderBlockReason(s);
 
+  /** 表示上で、同じ Seq の行のかたまりの隣にある行（別の Seq。同じ日だけ） */
   const neighbor = (v: Voucher, dir: -1 | 1) => {
-    const i = rows.findIndex((r) => r.id === v.id);
-    const n = i < 0 ? undefined : rows[i + dir];
+    const idx = rows.map((r, i) => (r.seq === v.seq ? i : -1)).filter((i) => i >= 0);
+    if (!idx.length) return undefined;
+    const n = rows[dir === 1 ? Math.max(...idx) + 1 : Math.min(...idx) - 1];
     return n && n.date === v.date ? n : undefined;
   };
-  /** 表示上の隣の行と入れ替える（絞り込み中でも、画面で隣り合う同一日の行と入れ替わる） */
+  /** 同じ Seq の行をまとめて、表示上の隣の Seq と入れ替える（Seq の中の行は入れ替えない。確認メモ #511） */
   const move = (v: Voucher, dir: -1 | 1) => {
     if (!reorderable) return;
     const n = neighbor(v, dir);
     if (!n) { toast.show('同一日の中でのみ入れ替えできます'); return; }
-    const all = getVouchers();
-    const steps = Math.abs(all.findIndex((r) => r.id === n.id) - all.findIndex((r) => r.id === v.id));
-    for (let k = 0; k < steps; k++) if (!moveVoucher(v.id, dir)) break;
+    moveSeqGroup(v.seq, n.seq, dir);
   };
   const openEdit = (v: Voucher) => {
     // 参照のみ権限は「表示」として開く（訂正画面は表示専用）。区分の都合で訂正できないときは理由を出す
@@ -170,12 +170,12 @@ export function useRowActions({ rows, accent, returnTo }: { /** 画面に表示�
   const [over, setOver] = useState<{ id: number; pos: 'before' | 'after' } | null>(null);
   const endDrag = () => { setDragId(null); setOver(null); };
   /** v を target の位置へ（下へ動かすときは target の下、上へ動かすときは target の上） */
+  //   ドラッグでも同じ Seq の行をまとめて動かす（確認メモ #511）
   const moveTo = (v: Voucher, target: Voucher) => {
-    const all = getVouchers();
-    const a = all.findIndex((r) => r.id === v.id), b = all.findIndex((r) => r.id === target.id);
-    if (a < 0 || b < 0 || a === b) return;
-    const dir = b > a ? 1 : -1;
-    for (let k = 0; k < Math.abs(b - a); k++) if (!moveVoucher(v.id, dir)) break;
+    if (v.seq === target.seq) return;
+    const a = rows.findIndex((r) => r.id === v.id), b = rows.findIndex((r) => r.id === target.id);
+    if (a < 0 || b < 0) return;
+    moveSeqGroup(v.seq, target.seq, b > a ? 1 : -1);
   };
   /** 行の左端に置くドラッグハンドル（行にマウスを載せたときだけ表示） */
   const handle = (v: Voucher) => (isViewOnly(s) ? null : (
@@ -214,7 +214,7 @@ export function useRowActions({ rows, accent, returnTo }: { /** 画面に表示�
     onDragOver: (e: DragEvent<HTMLTableRowElement>) => {
       if (dragId == null) return;
       const d = rows.find((r) => r.id === dragId);
-      if (!d || d.id === v.id || d.date !== v.date) return;
+      if (!d || d.seq === v.seq || d.date !== v.date) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
       const pos = rows.indexOf(d) < rows.indexOf(v) ? 'after' : 'before';

@@ -21,7 +21,7 @@
 import { ListScroll } from './ListScroll';
 import { Fragment, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
-import { AssistField } from './AssistField';
+import { ComboField } from './EntryCommon';
 import { CashbookSettingsDialog, inRightOf, ledgerTitleOf, loadPrefs, prefsTitle, ruleColors, savePrefs, slipFormOf, type CashbookPrefs, type PrefsTab } from './CashbookSettings';
 import { AggPrintDialog, LedgerPrintDialog, SheetPages, pageLabel, type AggUnit, type LedgerPrintOpts, type PrintRun, type SheetPage } from './CashbookPrint';
 import { PreviewModal } from './PrintCenter';
@@ -34,7 +34,6 @@ import { ToastView, useToast } from './Toast';
 import { SECTION_TAG, NUM, ReportShell, TD, TH } from './ReportShell';
 import { ScreenPrintMenu } from './ScreenPrintMenu';
 import { Icon, PrintIcon, type IconName, HelpTip } from './ui';
-import { useAssist } from '../hooks/useAssist';
 import { addVoucher } from '../store/journalStore';
 import { useSession } from '../store/session';
 import { VENDORS, accountFlat } from '../data';
@@ -286,7 +285,7 @@ interface Props {
   accentRgb: string;
 }
 
-export function CashbookPage({ kind, variant, accent, accentRgb }: Props) {
+export function CashbookPage({ kind, variant, accent }: Props) {
   const isPetty = kind === 'petty';
   const title = isPetty ? '小口現金出納帳' : '預金出納帳';
   /** 消費税を使う設定（消費税の処理方式が「通常モード」以外）のときは「消費税コード」「税額」の列を出す（確認メモ #216） */
@@ -340,6 +339,8 @@ export function CashbookPage({ kind, variant, accent, accentRgb }: Props) {
   /** 集計期間の範囲（月の範囲・日付の範囲。確認メモ #57／#58） */
   const [range, setRange] = useState<Period | null>(null);
   const [entry, setEntry] = useState({ inAmt: '', month: '8', day: '', tekiyo: '', account: '', outAmt: '', tax: '', tcode: '', partner: '' });
+  /** 科目・取引先の候補を開いている間は、一覧の高さを確保して候補が隠れないようにする */
+  const [comboOpen, setComboOpen] = useState(false);
   /** 特殊行を挿入する位置（選択した行の id。その行の上に挿入する。確認メモ #209）。null＝閉じている */
   const [specialTarget, setSpecialTarget] = useState<number | null>(null);
   const [specialOpts, setSpecialOpts] = useState({ date: false, balance: false });
@@ -355,7 +356,6 @@ export function CashbookPage({ kind, variant, accent, accentRgb }: Props) {
   const [bulkOpen, setBulkOpen] = useState(false);
   /** 一括削除で選んだ取込の単位 */
   const [bulkPick, setBulkPick] = useState<string[]>([]);
-  const assist = useAssist();
   const toast = useToast();
 
   // 残高計算（月フィルタ前の全行で通算）
@@ -820,7 +820,6 @@ export function CashbookPage({ kind, variant, accent, accentRgb }: Props) {
   /** 入力行（登録欄）のセル：固定表示のとき下の明細が透けないよう背景を塗り、下の線はスクロールしても残るよう影で引く（確認メモ #236） */
   const entryCell: CSSProperties = { background: '#fbfcfd', borderBottom: 'none', boxShadow: `inset 0 -2px 0 ${accent}` };
   const inp: CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '6px 8px', border: '1px solid #cfd8e0', borderRadius: 6, fontSize: 14, fontFamily: 'inherit', outline: 'none', background: '#fff' };
-  const fieldBtn: CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, width: '100%', boxSizing: 'border-box', padding: '6px 8px', background: '#fff', border: '1px solid #cfd8e0', borderRadius: 6, fontSize: 14, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left', color: 'inherit' };
   const btn = (primary?: boolean): CSSProperties => ({ padding: '8px 16px', borderRadius: 8, border: primary ? 'none' : '1px solid #cfd8e0', background: primary ? accent : '#fff', color: primary ? '#fff' : '#5b6773', fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' });
   // 旧「オプション」バッジ：標準機能になったため表示しない（確認メモ #56）
   const badge = null;
@@ -861,6 +860,7 @@ export function CashbookPage({ kind, variant, accent, accentRgb }: Props) {
       title={title}
       badge={badge}
       org={`チャイルド保育園　${book}`}
+      iconTipBelow
       extraTools={<ScreenPrintMenu accent={accent} actions={[
         { label: '印刷および印刷プレビュー', items: ['集計内訳表', '仕訳伝票', isPetty ? '小口現金出納帳' : '預金出納帳'].map((l) => ({ name: l, onClick: () => openPrint(l) })) },
         ...(isPetty ? [{ label: '残高の確認', items: [{ name: '金銭残高金種別表', note: '日付ごとに紙幣・硬貨の枚数を入力', onClick: openDenom }] }] : []),
@@ -938,7 +938,7 @@ export function CashbookPage({ kind, variant, accent, accentRgb }: Props) {
       {/* 出納帳 */}
       {/* 見出しと入力行（登録欄）は一覧の上に固定する（確認メモ #236）。勘定科目の候補を開いている間は、候補が欠けない高さを確保する。
           列の並び・罫線の色・摘要コード欄・取引先欄・消費税欄は「小口の設定」に合わせる（確認メモ #210） */}
-      <ListScroll innerRef={listRef} data-cashbook-list data-design={prefs.design} style={{ minHeight: assist.isOpen('acc') ? 400 : undefined }}>
+      <ListScroll innerRef={listRef} data-cashbook-list data-design={prefs.design} style={{ minHeight: comboOpen ? 400 : undefined }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead data-sticky-head style={{ position: 'sticky', top: 0, zIndex: 3 }}>
             {(() => { const thIn = <th style={{ ...TH, textAlign: 'right', width: W.amt }}>入金額</th>; return (
@@ -971,14 +971,13 @@ export function CashbookPage({ kind, variant, accent, accentRgb }: Props) {
               {showTcode && <td style={{ ...cell, ...entryCell, padding: '8px 6px' }}><input id="cb-tcode" className="field-input ring" aria-label="摘要コード" value={entry.tcode} onChange={(e) => setEntry({ ...entry, tcode: e.target.value.replace(/[^0-9]/g, '').slice(0, 6) })} onKeyDown={onEnter(() => entryNext('cb-tcode'))} inputMode="numeric" placeholder="コード" autoComplete="off" style={{ ...inp, textAlign: 'center' }} /></td>}
               <td style={{ ...cell, ...entryCell, padding: '8px 8px' }}><input id="cb-tekiyo" className="field-input ring" value={entry.tekiyo} onChange={(e) => setEntry({ ...entry, tekiyo: e.target.value })} onKeyDown={onEnter(() => entryNext('cb-tekiyo'))} placeholder="摘要" autoComplete="off" style={inp} /></td>
               <td style={{ ...cell, ...entryCell, padding: '8px 8px' }}>
-                <AssistField buttonId="cb-acc" value={entry.account} placeholder="勘定科目検索" open={assist.isOpen('acc')} onOpen={() => assist.open('acc', 'account')} accent={accent} accentRgb={accentRgb} buttonStyle={fieldBtn} panelStyle={{ position: 'absolute', top: 'calc(100% + 6px)', left: 0, width: 260, zIndex: 60 }} groups={assist.groups} query={assist.query} empty={assist.empty} onInput={assist.setQuery} onPick={(v) => { setEntry((en) => ({ ...en, account: v })); assist.close(); entryNext('cb-acc'); }} />
+                {/* 伝票入力と同じく、コード・科目名・フリガナを直接入力して候補から選ぶ（確認メモ #504） */}
+                <div onFocus={() => setComboOpen(true)} onBlur={() => setComboOpen(false)}><ComboField id="cb-acc" kind="account" value={entry.account} onChange={(v) => setEntry((en) => ({ ...en, account: v }))} onCommit={() => entryNext('cb-acc')} placeholder="勘定科目" padY={5} listWidth={300} /></div>
               </td>
               {showPartner && (
                 <td style={{ ...cell, ...entryCell, padding: '8px 6px' }}>
-                  <select id="cb-partner" aria-label="取引先（入力行）" value={entry.partner} onChange={(e) => setEntry({ ...entry, partner: e.target.value })} onKeyDown={onEnter(() => entryNext('cb-partner'))} style={{ ...inp, padding: '6px 4px' }}>
-                    <option value="">（なし）</option>
-                    {PARTNERS.map((p) => <option key={p} value={p}>{partnerCode(p)} {p}</option>)}
-                  </select>
+                  {/* 取引先も直接入力で候補を出す（確認メモ #505） */}
+                  <div onFocus={() => setComboOpen(true)} onBlur={() => setComboOpen(false)}><ComboField id="cb-partner" kind="vendor" value={entry.partner} onChange={(v) => setEntry((en) => ({ ...en, partner: v }))} onCommit={() => entryNext('cb-partner')} placeholder="取引先" padY={5} listWidth={260} /></div>
                 </td>
               )}
               {showTax && (
@@ -1517,16 +1516,10 @@ export function CashbookPage({ kind, variant, accent, accentRgb }: Props) {
               <input id="re-tekiyo" className="field-input ring" value={f.tekiyo} onChange={(e) => set({ tekiyo: e.target.value })} onKeyDown={onEnter(() => (f.noteOnly ? saveRowForm() : focusId('re-acc')))} autoComplete="off" style={inp} />
               {!f.noteOnly && <>
                 <label htmlFor="re-acc">勘定科目</label>
-                <select id="re-acc" value={f.account} onChange={(e) => set({ account: e.target.value })} onKeyDown={onEnter(() => focusId('re-in'))} style={inp}>
-                  <option value="">（選択してください）</option>
-                  {(f.account && !CASHBOOK_ACCOUNTS.includes(f.account) ? [f.account, ...CASHBOOK_ACCOUNTS] : CASHBOOK_ACCOUNTS).map((a) => <option key={a} value={a}>{CODE[a] ? `${CODE[a]} ` : ''}{a}</option>)}
-                </select>
+                <ComboField id="re-acc" kind="account" value={f.account} onChange={(v) => set({ account: v })} onCommit={() => focusId(showPartner ? 're-partner' : 're-in')} placeholder="コード・科目名・フリガナ" padY={6} listWidth={320} />
                 {showPartner && <>
                   <label htmlFor="re-partner">取引先</label>
-                  <select id="re-partner" value={f.partner} onChange={(e) => set({ partner: e.target.value })} style={{ ...inp, width: 260 }}>
-                    <option value="">（なし）</option>
-                    {PARTNERS.map((x) => <option key={x} value={x}>{partnerCode(x)} {x}</option>)}
-                  </select>
+                  <div style={{ width: 260 }}><ComboField id="re-partner" kind="vendor" value={f.partner} onChange={(v) => set({ partner: v })} onCommit={() => focusId('re-in')} placeholder="コード・取引先名" padY={6} listWidth={260} /></div>
                 </>}
                 <label htmlFor="re-in">入金額</label>
                 <input id="re-in" className="field-input ring" value={f.inAmt} onChange={(e) => set({ inAmt: e.target.value.replace(/[^0-9]/g, '') })} onKeyDown={onEnter(() => focusId('re-out'))} inputMode="numeric" autoComplete="off" style={{ ...inp, width: 180, textAlign: 'right' }} />

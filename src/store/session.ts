@@ -5,6 +5,9 @@ import { useSyncExternalStore } from 'react';
 import { DEFAULT_MEMBER_ACCESS, FULL_ACCESS, type Access } from './access';
 
 /* ---------- 区分（事業区分 › 拠点区分 › サービス区分 › 小サービス区分） ---------- */
+/** 最初に開く伝票入力の種類（画面キー） */
+export type StartEntry = '伝票入力' | '単一入力' | '振替入力' | '振替単一';
+export const START_ENTRIES: StartEntry[] = ['伝票入力', '単一入力', '振替入力', '振替単一'];
 export interface DivisionNode {
   id: string;
   code: string;
@@ -365,6 +368,8 @@ export interface Session {
   role: '入力可' | '参照のみ';
   /** 起動直後（区分選択後）に表示する画面（依頼書 5.2.2） */
   startScreen: 'ホーム' | '伝票入力';
+  /** 最初に伝票入力を開くときの伝票の種類（確認メモ #486） */
+  startEntry: StartEntry;
   /** ホーム（ダッシュボード）に表示するメニュー。利用者が「表示させるメニューの編集」で切り替える */
   homeSections: Record<HomeSectionKey, boolean>;
   /** 消費税対応（法人単位。依頼書 2.4：振替伝票形式・振替単一形式に税区分・税額の欄を出す）。事業者 › 会計方針で切替 */
@@ -389,6 +394,8 @@ export interface Session {
   subBlue: Record<string, boolean>;
   /** 決算附属明細書設定「借入金明細書用　中区分項目の指定」の5段（設備資金借入金〜役員等短期借入金。'' は指定なし）。別紙の借入金明細書の行に使う（確認メモ #394） */
   kariireAccts: string[];
+  /** 決算附属明細書設定で保存した科目（国庫補助金・引当金は項目ごと、積立金・積立資産は一覧。別紙の明細書の行に使う。確認メモ #489・#494・#495） */
+  stmtChecks?: Record<string, string[]>;
 }
 
 const KEY = 'proto-session-v2'; // v2：区分ツリーの見直し（入力区分／親区分）に伴い保存形式を更新
@@ -409,7 +416,7 @@ const DEFAULT: Session = {
   favorites: ['単一入力', '伝票入力', '仕訳一覧', '勘定元帳', '月次試算', '日次調査'],
   env: DEFAULT_ENV, input: DEFAULT_INPUT, print: DEFAULT_PRINT, templates: DEFAULT_TEMPLATES, allocations: DEFAULT_ALLOCATIONS, specialRates: DEFAULT_SPECIAL_RATES,
   ledgerTarget: null, journalTarget: null, auditEnabled: {}, auditCorpEnabled: { 21: false, 22: false }, corpStartDate: '20240401', corpTax: '非課税',
-  role: '入力可', startScreen: '伝票入力', homeSections: DEFAULT_HOME_SECTIONS, taxEntry: false,
+  role: '入力可', startScreen: '伝票入力', startEntry: '伝票入力', homeSections: DEFAULT_HOME_SECTIONS, taxEntry: false,
   taxMode: '通常モード', specialRatesByAccount: DEFAULT_SPECIAL_RATES_BY_ACCOUNT, specialRoundTo: DEFAULT_SPECIAL_RATES[DEFAULT_SPECIAL_RATES.length - 1].division, openingMidTerm: false,
   access: FULL_ACCESS, memberAccess: DEFAULT_MEMBER_ACCESS, accountId: 'me', subLedger: {}, subBlue: {},
   kariireAccts: ['設備資金借入金', '長期運営資金借入金', '短期運営資金借入金', '', ''],

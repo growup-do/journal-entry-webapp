@@ -1,14 +1,18 @@
 // 別紙（注記・附属明細書・財産目録）（依頼書 5.5.3・5.1.1、マニュアル 7.5.2・7.5.3・4.7）
 //   印刷メニュー「別紙」の画面。左で別紙を選び、右でその別紙の「設定・編集」と「印刷」を行う。
 //   保守メニューにあった「財産目録設定」「計算書類に対する注記（法人全体用／拠点区分用）」は重複のため、この画面に一本化した。
-//   附属明細書の明細入力・内訳表の合算テーブルも、印刷の準備としてここに置く（科目設定・監視は「決算附属明細書設定」）。
-//   印刷は画面内で完結：出力先（基本条件つき）と詳細設定のタブ（PrintCenter の PrintFlow を利用）。
+//   附属明細書の明細入力も、印刷の準備としてここに置く（科目設定・監視は「決算附属明細書設定」）。
+//   合算テーブル（内訳表の横軸）は、内訳表の帳票ごとに指定できるので置かない（確認メモ #493）。
+//   印刷は画面内で完結：出力先（基本条件つき）・詳細設定・設定・編集 のタブを横に並べる（収支分析表と同じ構成。確認メモ #503）。
 //   確認メモ #163：画面上部に「キャンセル」を置く。保存していない変更（注記・明細・財産目録の行設定・合算テーブル）を破棄し、最後に保存した内容へ戻す。
 //   確認メモ #238：メニューの「別紙」は廃止し、「帳票の印刷」の中区分の1つにした（embedded で帳票の印刷の中に描く）。
 //     小区分は 計算書類に対する注記／附属明細書（別紙3）／財産目録。表示条件（帳票選択・就労支援・授産）を満たさない別紙は一覧に出さない。
 //     ⑩⑪ は共通印刷設定＝有（印刷の詳細設定に「共通の印刷設定を反映」を置く）。
 
 import { DONATION_KINDS, DONOR_ATTRS, getDonations } from '../store/donationStore';
+import { getKokko } from '../store/kokkoStore';
+import { stmtAccounts } from './AttachedStatementsPage';
+import { DEP_ASSETS } from './DepreciationPage';
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { DepPrintPanel } from './DepPrintModal';
@@ -16,17 +20,17 @@ import { ExportDialog, runExport, type ExportSpec } from './ExportDialog';
 import { Modal } from './Modal';
 import { PreviewModal, PrintFlow, type ReportDef, type TableData } from './PrintCenter';
 import { appendixSpec, formCond, formEnabled } from './printCatalog';
-import { ImportExportButton, ImportExportDialog } from './ImportExportDialog';
+import { ImportExportDialog } from './ImportExportDialog';
 import { KARIIRE_COLS, KARIIRE_NUM, KARIIRE_ROWS, KariireDetail, kariireTable } from './KariireDetail';
 import { NOTE_TABLE_DEFS, NoteTablePickDialog, NoteTablesDialog, noteMarker, type NoteTables } from './NoteTables';
 import { NUM, TD, TH } from './ReportShell';
 import { ToastView, useToast } from './Toast';
-import { Field, HelpTip, Notice, SettingsShell, Tabs, Toggle, btn, card, cardHead, input, numInput, toInt, yen } from './ui';
-import { SERVICES, displayName } from '../data';
+import { HelpTip, Notice, SettingsShell, btn, card, cardHead, input, numInput, toInt, yen } from './ui';
+import { ACCOUNTS, displayName } from '../data';
 import { useSession, type Session } from '../store/session';
 
-type Editor = 'note' | 'detail' | 'auto' | 'inventory' | 'merge';
-type Group = '計算書類に対する注記' | '附属明細書' | '財産目録' | '内訳表の準備';
+type Editor = 'note' | 'detail' | 'auto' | 'inventory' | 'tsumi';
+type Group = '計算書類に対する注記' | '附属明細書' | '財産目録';
 interface Sheet { id: string; group: Group; no: string; name: string; unit: '法人全体' | '拠点区分' | ''; editor: Editor; /** 対象事業がない（就労支援・授産）。表示条件を満たさない */ na?: boolean; /** 自動作成の元になるデータ */ source?: string; /** 表示条件の説明 */ cond?: string; /** 帳票選択の様式キー（使用にしたときだけ表示） */ form?: string; /** 共通印刷設定＝有 */ common?: boolean }
 
 /** 伝票登録時の明細書への登録画面で入力したデータから作る明細書の、作成元 */
@@ -42,14 +46,16 @@ const DETAIL_SHEETS: [string, string, Sheet['unit'], Editor, string?, string?][]
   // 現行に明細入力がないので、伝票登録時に入力した明細データから自動で作成する（確認メモ #461）
   [MARU[3], '事業区分間及び拠点区分間繰入金明細書', '法人全体', 'auto', STMT_SOURCE],
   [MARU[4], '事業区分間及び拠点区分間貸付金（借入金）残高明細書', '法人全体', 'detail'],
-  [MARU[5], '基本金明細書', '法人全体', 'detail'],
+  // 基本金明細書・サービス区分間繰入金明細書も、伝票登録時の明細データから自動で作成する（確認メモ #500・#488）
+  [MARU[5], '基本金明細書', '法人全体', 'auto', STMT_SOURCE],
   [MARU[6], '国庫補助金等特別積立金明細書', '法人全体', 'detail'],
   [MARU[7], '基本財産及びその他の固定資産（有形・無形固定資産）の明細書', '拠点区分', 'auto', '固定資産台帳（減価償却）'],
   [MARU[8], '引当金明細書', '拠点区分', 'detail'],
   [MARU[9], '拠点区分資金収支明細書', '拠点区分', 'auto', '伝票（サービス区分ごとの集計）'],
   [MARU[10], '拠点区分事業活動明細書', '拠点区分', 'auto', '伝票（サービス区分ごとの集計）'],
-  [MARU[11], '積立金・積立資産明細書', '拠点区分', 'detail'],
-  [MARU[12], 'サービス区分間繰入金明細書', '拠点区分', 'detail'],
+  // 積立金・積立資産明細書：決算附属明細書設定で選んだ科目ごとに摘要を入れる（確認メモ #489）
+  [MARU[11], '積立金・積立資産明細書', '拠点区分', 'tsumi'],
+  [MARU[12], 'サービス区分間繰入金明細書', '拠点区分', 'auto', STMT_SOURCE],
   [MARU[13], 'サービス区分間貸付金（借入金）残高明細書', '拠点区分', 'detail'],
   [MARU[14], '就労支援事業別事業活動明細書', '拠点区分', 'auto', undefined, `${SHUROU}、または${SHUROU_S}`],
   [MARU[14] + '-2', '就労支援事業別事業活動明細書（多機能事業所用等）', '拠点区分', 'auto', undefined, `${SHUROU}、または${SHUROU_S}`],
@@ -68,9 +74,8 @@ const SHEETS: Sheet[] = [
   { id: 'note-base', group: '計算書類に対する注記', no: '注', name: '計算書類に対する注記（拠点区分用）', unit: '拠点区分', editor: 'note', form: 'note' },
   ...DETAIL_SHEETS.map(([no, name, unit, editor, source, cond], i): Sheet => ({ id: `d${i + 1}`, group: '附属明細書', no, name, unit, editor, source, cond, na: !!cond, form: i === 9 ? 'a10' : i === 10 ? 'a11' : undefined, common: i === 9 || i === 10 })),
   { id: 'inventory', group: '財産目録', no: '財', name: '財産目録', unit: '法人全体', editor: 'inventory' },
-  { id: 'merge', group: '内訳表の準備', no: '表', name: '合算テーブル（内訳表の横軸）', unit: '', editor: 'merge' },
 ];
-const GROUPS: Group[] = ['計算書類に対する注記', '附属明細書', '財産目録', '内訳表の準備'];
+const GROUPS: Group[] = ['計算書類に対する注記', '附属明細書', '財産目録'];
 /** 表示条件を満たすか（帳票選択で省略にした様式・対象事業のない明細書は満たさない） */
 const sheetOk = (x: Sheet, s: Session) => !x.na && (!x.form || formEnabled(s.print.forms, x.form, s.tree));
 /** 表示条件の説明 */
@@ -118,7 +123,64 @@ const INVENTORY_DEFAULT: Record<string, string[][]> = {
   流動負債: [['事業未払金', '8月分給食材料費ほか', '400,000'], ['職員預り金', '社会保険料・税', '250,000']],
   固定負債: [],
 };
-const cloneInv = (): Record<string, string[][]> => JSON.parse(JSON.stringify(INVENTORY_DEFAULT));
+/** 財産目録の行の種類（確認メモ #487。現行の行追加で選ぶ種類） */
+type InvKind = '空白行' | '通常行' | '通常行【勘定科目指定】' | '通常行【固定資産指定】' | '小計行' | '合計行';
+const INV_KINDS: { kind: InvKind; note: string }[] = [
+  { kind: '空白行', note: '名称のみを印字する行' },
+  { kind: '通常行', note: '手入力、または会計の金額を参照する行' },
+  { kind: '通常行【勘定科目指定】', note: '減価償却の金額を参照する行（会計の科目を指定して集計）' },
+  { kind: '通常行【固定資産指定】', note: '減価償却の金額を参照する行（減価の資産コードを指定して集計）' },
+  { kind: '小計行', note: '指定した通常行の小計額を計算する行' },
+  { kind: '合計行', note: '指定した種類の行の合計額を計算する行' },
+];
+/** 金額を持つ通常の行（小計・合計の対象） */
+const NORMAL_KINDS: InvKind[] = ['通常行', '通常行【勘定科目指定】', '通常行【固定資産指定】'];
+/** 財産目録の1行。refs は 固定資産指定＝資産コード、小計行＝行の id、合計行＝行の種類 */
+interface InvRow { id: string; kind: InvKind; name: string; place: string; amount: string; src?: '手入力' | '会計'; acct?: string; refs?: string[] }
+let invSeq = 0;
+const newInvId = () => 'r' + Date.now().toString(36) + (invSeq++);
+const toInvRow = (r: string[], id: string): InvRow => ({ id, kind: '通常行', name: String(r[0] ?? ''), place: String(r[1] ?? ''), amount: String(r[2] ?? ''), src: '手入力' });
+/** 読み込んだ行（以前の [科目, 場所, 金額] の形にも対応） */
+const normInvRow = (x: unknown): InvRow | null => {
+  if (Array.isArray(x)) return toInvRow(x.map(String), newInvId());
+  if (!x || typeof x !== 'object') return null;
+  const o = x as Partial<InvRow>;
+  const kind = INV_KINDS.some((k) => k.kind === o.kind) ? (o.kind as InvKind) : '通常行';
+  return { id: String(o.id ?? newInvId()), kind, name: String(o.name ?? ''), place: String(o.place ?? ''), amount: String(o.amount ?? ''), src: o.src === '会計' ? '会計' : '手入力', acct: o.acct ? String(o.acct) : undefined, refs: Array.isArray(o.refs) ? o.refs.map(String) : undefined };
+};
+/** 既定の行設定（貸借対照表の科目から作成。減価償却の金額を参照する行・小計行の見本を含む） */
+const cloneInv = (): Record<string, InvRow[]> => {
+  const out: Record<string, InvRow[]> = {};
+  INVENTORY_TABS.forEach((t, ti) => { out[t] = (INVENTORY_DEFAULT[t] ?? []).map((r, i) => toInvRow(r, `d${ti}-${i}`)); });
+  out['固定資産（基本財産）'] = [
+    { id: 'd1-0', kind: '通常行【固定資産指定】', name: '土地', place: '○○市○○町1-1　320㎡', amount: '', refs: ['10004'] },
+    { id: 'd1-1', kind: '通常行【勘定科目指定】', name: '建物', place: '園舎 鉄筋コンクリート造2階建', amount: '', acct: '建物　－基本財産－' },
+  ];
+  out['固定資産（その他の固定資産）'] = [
+    { id: 'd2-0', kind: '通常行【勘定科目指定】', name: '構築物', place: '門扉・フェンスほか', amount: '', acct: '構築物' },
+    { id: 'd2-1', kind: '通常行【勘定科目指定】', name: '器具及び備品', place: '遊具・厨房設備ほか', amount: '', acct: '器具及び備品' },
+    { id: 'd2-2', kind: '小計行', name: '有形固定資産 小計', place: '', amount: '', refs: ['d2-0', 'd2-1'] },
+    { id: 'd2-3', kind: '通常行', name: 'ソフトウェア', place: '会計システム', amount: '340,000', src: '手入力' },
+  ];
+  return out;
+};
+/** 減価償却の資産から集計する科目 */
+const DEP_ACCOUNTS = [...new Set(DEP_ASSETS.map((a) => a.account))];
+/** 会計の金額を参照する科目（貸借対照表の科目） */
+const INV_ACCTS = [...ACCOUNTS.filter((g) => ['現金及び預金', '事業未収金', '固定資産'].includes(g.group)).flatMap((g) => g.items), '事業未払金', '職員預り金', '短期運営資金借入金', '設備資金借入金', '長期運営資金借入金', '賞与引当金', '退職給付引当金'];
+/** 会計の残高（見本：科目名から決まる金額） */
+const acctSample = (name: string) => { let h = 0; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 1000003; return (10 + (h % 90)) * 10000; };
+/** 行の金額（空白行は null） */
+const invAmountOf = (r: InvRow, list: InvRow[]): number | null => {
+  switch (r.kind) {
+    case '空白行': return null;
+    case '通常行': return r.src === '会計' ? (r.acct ? acctSample(r.acct) : 0) : toInt(r.amount);
+    case '通常行【勘定科目指定】': return DEP_ASSETS.filter((a) => a.account === r.acct).reduce((n, a) => n + a.book, 0);
+    case '通常行【固定資産指定】': return DEP_ASSETS.filter((a) => (r.refs ?? []).includes(a.code)).reduce((n, a) => n + a.book, 0);
+    case '小計行': return list.filter((x) => (r.refs ?? []).includes(x.id) && NORMAL_KINDS.includes(x.kind)).reduce((n, x) => n + (invAmountOf(x, list) ?? 0), 0);
+    case '合計行': return list.filter((x) => x.id !== r.id && x.kind !== '合計行' && (r.refs ?? NORMAL_KINDS).includes(x.kind)).reduce((n, x) => n + (invAmountOf(x, list) ?? 0), 0);
+  }
+};
 
 const NOTE_DEFAULT = `1. 継続事業の前提に関する注記
 　該当なし。
@@ -161,7 +223,7 @@ const downloadJson = (name: string, obj: unknown) => {
   const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
 };
 /** 「保存」で確定する編集内容（キャンセルで戻す対象）。印刷書式はダイアログの保存で確定するので含めない */
-interface Draft { rows: Record<string, string[][]>; notes: Record<string, string>; /** 注記の表（注記ごと・表ごと。確認メモ #390） */ tables: Record<string, NoteTables>; inv: Record<string, string[][]>; merge: { code: string; name: string; formula: string }[]; perPage: number }
+interface Draft { rows: Record<string, string[][]>; notes: Record<string, string>; /** 注記の表（注記ごと・表ごと。確認メモ #390） */ tables: Record<string, NoteTables>; inv: Record<string, InvRow[]>; /** 積立金・積立資産明細書の科目ごとの摘要（確認メモ #489） */ tsumiNote: Record<string, string> }
 const cloneDraft = (d: Draft): Draft => JSON.parse(JSON.stringify(d));
 const stamp = () => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
 
@@ -173,7 +235,8 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
   const remember = (k: string, v: string) => { try { sessionStorage.setItem('proto-appendix:' + k, v); } catch { /* ignore */ } };
   const [cur, setCurRaw] = useState(() => remembered('cur', 'note-corp'));
   const setCur = (v: string) => { setCurRaw(v); remember('cur', v); };
-  const [mode, setModeRaw] = useState(() => remembered('mode', '印刷'));
+  // 開いているタブ（出力先／詳細設定／設定・編集）。以前の「印刷」は出力先として開く
+  const [mode, setModeRaw] = useState(() => { const m = remembered('mode', '出力先'); return m === '印刷' ? '出力先' : m; });
   const setMode = (v: string) => { setModeRaw(v); remember('mode', v); };
   const [hideNa, setHideNa] = useState(true);
   /** 就労支援・授産（⑮〜⑲）：条件を満たしたときの画面を見本として表示する（確認メモ #360） */
@@ -183,16 +246,18 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
     const base: Record<string, string[][]> = Object.fromEntries(Object.entries(DETAILS).map(([k, v]) => [k, v.rows.map((r) => [...r])]));
     // 伝票入力の明細書への登録画面で登録した寄附金（確認メモ #419）
     base.d2 = [...base.d2, ...getDonations().map((d) => [d.date, d.attr, d.kind, String(d.amount), String(d.kihon), d.division])];
+    // 伝票入力の明細書への登録画面で登録した国庫補助金等特別積立金（確認メモ #501）
+    base.d7 = [...base.d7, ...getKokko().map((k) => [k.reason, k.kind, '0', String(k.add), String(k.take), String(k.add - k.take)])];
     return base;
   });
   const [notes, setNotes] = useState<Record<string, string>>({ 'note-corp': NOTE_DEFAULT, 'note-base': NOTE_BASE_DEFAULT });
-  const [inv, setInv] = useState<Record<string, string[][]>>(cloneInv);
+  const [inv, setInv] = useState<Record<string, InvRow[]>>(cloneInv);
   const [invTab, setInvTab] = useState(INVENTORY_TABS[0]);
   const [invSel, setInvSel] = useState<number | null>(null);
-  const [merge, setMerge] = useState<{ code: string; name: string; formula: string }[]>([{ code: '001', name: '本部', formula: '' }, { code: '002', name: '保育事業', formula: '' }, { code: '004', name: '一時預かり', formula: '' }, { code: '小計', name: '保育園計', formula: '2+3' }, { code: '003', name: '子育て支援', formula: '' }, { code: '合計', name: '社会福祉事業計', formula: '1+4+5' }]);
-  const [perPage, setPerPage] = useState(6);
-  const [fmtOpen, setFmtOpen] = useState(false);
-  const [fmt, setFmt] = useState({ orient: '縦', font: 'Noto Sans JP 9pt', shade: true, corp: true, page: true });
+  const [tsumiNote, setTsumiNote] = useState<Record<string, string>>({});
+  /** 財産目録：行を足すときの種類の選択（at＝入れる位置）／金額の指定（資産・行・種類を選ぶ） */
+  const [invAdd, setInvAdd] = useState<{ at: number; kind: InvKind } | null>(null);
+  const [invPick, setInvPick] = useState<{ id: string; sel: string[] } | null>(null);
   // 注記の表（確認メモ #390）：pickOpen＝挿入する表の選択画面、tablesOpen＝注記表 設定画面（開く表の番号）
   const [tables, setTables] = useState<Record<string, NoteTables>>(() => ({ 'note-corp': NOTE_TABLES_DEFAULT(), 'note-base': NOTE_TABLES_DEFAULT() }));
   const [pickOpen, setPickOpen] = useState(false);
@@ -203,12 +268,12 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
   const [exp, setExp] = useState<ExportSpec | null>(null);
   const [preview, setPreview] = useState<{ title: string; opts: { from: string; to: string; output: string; hideZero?: boolean } } | null>(null);
   /** 最後に保存した内容。「保存」で更新し、「キャンセル」でここへ戻す */
-  const draft: Draft = { rows, notes, tables, inv, merge, perPage };
+  const draft: Draft = { rows, notes, tables, inv, tsumiNote };
   const [saved, setSaved] = useState<Draft>(() => cloneDraft(draft));
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const saveAll = () => { setSaved(cloneDraft(draft)); toast.show('別紙の内容を保存しました'); };
-  const restoreSaved = () => { const d = cloneDraft(saved); setRows(d.rows); setNotes(d.notes); setTables(d.tables); setInv(d.inv); setMerge(d.merge); setPerPage(d.perPage); setInvSel(null); toast.show('変更を破棄し、最後に保存した内容に戻しました'); };
-  const cancelAll = () => { if (!dirty) { toast.show('保存していない変更はありません'); return; } setAsk({ msg: '保存していない変更（注記・明細・財産目録の行設定・合算テーブル）を破棄して、最後に保存した内容に戻しますか？', ok: '変更を破棄', run: restoreSaved }); };
+  const restoreSaved = () => { const d = cloneDraft(saved); setRows(d.rows); setNotes(d.notes); setTables(d.tables); setInv(d.inv); setTsumiNote(d.tsumiNote); setInvSel(null); toast.show('変更を破棄し、最後に保存した内容に戻しました'); };
+  const cancelAll = () => { if (!dirty) { toast.show('保存していない変更はありません'); return; } setAsk({ msg: '保存していない変更（注記・明細・財産目録の行設定）を破棄して、最後に保存した内容に戻しますか？', ok: '変更を破棄', run: restoreSaved }); };
 
   const sheet = SHEETS.find((x) => x.id === cur && shown(x)) ?? SHEETS.find(shown) ?? SHEETS[0];
   /** 本文のカーソル位置に表の目印を入れる（行の途中なら前後で改行する） */
@@ -222,33 +287,41 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
     toast.show(`表${no}.${NOTE_TABLE_DEFS[no - 1].name} の目印を本文に入れました`);
     requestAnimationFrame(() => { if (ta) { ta.focus(); const p = before.length + mark.length; ta.setSelectionRange(p, p); } });
   };
+  /** 引当金明細書：決算附属明細書設定で選んだ科目を行にする（金額は科目ごとに覚える。確認メモ #495） */
+  const hikiRowsOf = (list: string[][]) => stmtAccounts(s, 'hikiate').map((a) => list.find((r) => r[0] === a) ?? [a, '0', '0', '0', '0', '0']);
+  /** 積立金・積立資産明細書：決算附属明細書設定で選んだ科目（確認メモ #489） */
+  const tsumiList = [...stmtAccounts(s, 'tsumi/kin').map((name) => ({ side: '積立金', name })), ...stmtAccounts(s, 'tsumi/shisan').map((name) => ({ side: '積立資産', name }))];
   const def = DETAILS[sheet.id];
-  const myRows = rows[sheet.id] ?? [];
+  const myRows = sheet.id === 'd9' ? hikiRowsOf(rows.d9 ?? []) : rows[sheet.id] ?? [];
   const invRows = inv[invTab] ?? [];
-  const pick = (id: string) => { setCur(id); setMode('印刷'); setInvSel(null); setPeek(false); };
+  const setInvRows = (list: InvRow[]) => setInv((v) => ({ ...v, [invTab]: list }));
+  const setInvRow = (id: string, p: Partial<InvRow>) => setInvRows(invRows.map((r) => (r.id === id ? { ...r, ...p } : r)));
+  const pick = (id: string) => { setCur(id); setMode('出力先'); setInvSel(null); setPeek(false); };
   const goSettings = () => { if (onNavigate) onNavigate('決算附属明細書'); else toast.show(`科目の設定は「各種設定 ＞ ${displayName('決算附属明細書')}」で行います`); };
 
   /** 左の一覧に出す状態 */
   const statusOf = (x: Sheet): { label: string; bg: string; fg: string } => {
     if (!sheetOk(x, s)) return { label: '条件外', bg: '#f1f4f6', fg: '#9aa5b1' };
     if (x.editor === 'auto') return { label: '自動作成', bg: '#e8f0fb', fg: '#2c5f9e' };
-    if (x.editor === 'detail') { const d = DETAILS[x.id]; const filled = (rows[x.id] ?? []).some((r) => d.num.some((i) => toInt(r[i] ?? '') !== 0)); return filled ? { label: '入力あり', bg: '#eaf5ef', fg: '#1f7a52' } : { label: '金額なし', bg: '#fff7e6', fg: '#8a5a00' }; }
+    if (x.editor === 'detail') { const d = DETAILS[x.id]; const filled = (x.id === 'd9' ? hikiRowsOf(rows.d9 ?? []) : rows[x.id] ?? []).some((r) => d.num.some((i) => toInt(r[i] ?? '') !== 0)); return filled ? { label: '入力あり', bg: '#eaf5ef', fg: '#1f7a52' } : { label: '金額なし', bg: '#fff7e6', fg: '#8a5a00' }; }
     if (x.editor === 'inventory') return Object.values(inv).some((r) => r.length) ? { label: '行設定済み', bg: '#eaf5ef', fg: '#1f7a52' } : { label: '未設定', bg: '#fff7e6', fg: '#8a5a00' };
-    if (x.editor === 'merge') return { label: `${merge.length} 行`, bg: '#eef2f6', fg: '#3d4a56' };
+    if (x.editor === 'tsumi') return tsumiList.length ? { label: `${tsumiList.length} 科目`, bg: '#eaf5ef', fg: '#1f7a52' } : { label: '科目なし', bg: '#fff7e6', fg: '#8a5a00' };
     return { label: '編集可', bg: '#eef2f6', fg: '#3d4a56' };
   };
 
   /** 印刷に使う表データ */
-  const invAmount = (tabs: string[]) => tabs.reduce((a, t) => a + (inv[t] ?? []).reduce((b, r) => b + toInt(r[2] ?? ''), 0), 0);
+  const invAmount = (tabs: string[]) => tabs.reduce((a, t) => { const list = inv[t] ?? []; return a + list.filter((r) => NORMAL_KINDS.includes(r.kind)).reduce((b, r) => b + (invAmountOf(r, list) ?? 0), 0); }, 0);
   const tableOf = (x: Sheet): TableData | undefined => {
     if (x.id === 'd1') return kariireTable(rows.d1 ?? [], s.kariireAccts ?? []);
     if (x.id === 'd2') return donationTable(rows.d2 ?? []);
-    // ④ 繰入金明細書：伝票登録時に入力した明細データ（この画面では編集しない。確認メモ #461）
-    if (x.id === 'd4') { const d = DETAILS.d4; return { header: d.cols, rows: (rows.d4 ?? d.rows).map((r) => r.map((c, i) => (d.num.includes(i) ? toInt(c) : c))) }; }
+    // ④⑥⑬：伝票登録時に入力した明細データ（この画面では編集しない。確認メモ #461・#488・#500）
+    if (x.source === STMT_SOURCE && DETAILS[x.id]) { const d = DETAILS[x.id]; return { header: d.cols, rows: (rows[x.id] ?? d.rows).map((r) => r.map((c, i) => (d.num.includes(i) ? toInt(c) : c))) }; }
+    if (x.id === 'd9') { const d = DETAILS.d9; return { header: d.cols, rows: hikiRowsOf(rows.d9 ?? []).map((r) => r.map((c, i) => (d.num.includes(i) ? toInt(c) : c))) }; }
+    if (x.editor === 'tsumi') return { header: DETAILS.d12.cols, rows: tsumiList.map((t) => [t.name, 0, 0, 0, 0, tsumiNote[t.name] ?? '']) };
     if (x.editor === 'detail') { const d = DETAILS[x.id]; return { header: d.cols, rows: (rows[x.id] ?? []).map((r) => r.map((c, i) => (d.num.includes(i) ? toInt(c) : c))) }; }
     if (x.editor === 'inventory') {
       const assets = invAmount(INVENTORY_TABS.slice(0, 3)), debts = invAmount(INVENTORY_TABS.slice(3));
-      return { header: ['区分', '貸借対照表科目', '場所・物量等', '金額'], rows: [...INVENTORY_TABS.flatMap((t) => (inv[t] ?? []).map((r): (string | number)[] => [t, r[0], r[1], toInt(r[2] ?? '')])), ['資産合計', '', '', assets], ['負債合計', '', '', debts], ['差引純資産', '', '', assets - debts]] };
+      return { header: ['区分', '貸借対照表科目', '場所・物量等', '金額'], rows: [...INVENTORY_TABS.flatMap((t) => (inv[t] ?? []).map((r): (string | number)[] => { const a = invAmountOf(r, inv[t] ?? []); return [t, r.name, r.place, a ?? '']; })), ['資産合計', '', '', assets], ['負債合計', '', '', debts], ['差引純資産', '', '', assets - debts]] };
     }
     if (x.editor === 'note') return { header: [x.name], rows: (notes[x.id] ?? '').split('\n').map((l) => [l.replace(/@@表(\d)@@/g, (_, n) => `［表${n}.${NOTE_TABLE_DEFS[Number(n) - 1]?.name ?? ''}］`)]) };
     return undefined;
@@ -269,8 +342,8 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
     if (load === 'inv') {
       const r0 = o.rows as Record<string, unknown> | undefined;
       if (!r0 || typeof r0 !== 'object') return toast.show('財産目録の行設定ファイルではありません');
-      const next: Record<string, string[][]> = {};
-      INVENTORY_TABS.forEach((t) => { const r = r0[t]; next[t] = Array.isArray(r) ? r.filter((x): x is string[] => Array.isArray(x)).map((x) => [String(x[0] ?? ''), String(x[1] ?? ''), String(x[2] ?? '')]) : []; });
+      const next: Record<string, InvRow[]> = {};
+      INVENTORY_TABS.forEach((t) => { const r = r0[t]; next[t] = Array.isArray(r) ? r.map(normInvRow).filter((x): x is InvRow => !!x) : []; });
       setInv(next); setInvSel(null); toast.show(`${label} から財産目録の行設定を読み込みました（${Object.values(next).reduce((a, r) => a + r.length, 0)} 行）`);
     } else {
       if (typeof o.note !== 'string') return toast.show('注記の設定ファイルではありません');
@@ -282,28 +355,14 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
   };
   const onFile = (f: File | undefined) => { if (!f) return; f.text().then((t) => { try { applyLoaded(JSON.parse(t), f.name); } catch { toast.show('JSON として読み込めませんでした'); } }); };
   const loadSample = () => {
-    if (load === 'inv') applyLoaded({ rows: { ...INVENTORY_DEFAULT, 流動資産: [...INVENTORY_DEFAULT.流動資産, ['立替金', '職員立替分', '12,000']], 固定負債: [['設備資金借入金', '○○銀行（園舎改修）', '3,000,000']] } }, 'サンプル');
+    if (load === 'inv') { const base = cloneInv(); applyLoaded({ rows: { ...base, 流動資産: [...base.流動資産, toInvRow(['立替金', '職員立替分', '12,000'], newInvId())], 固定負債: [toInvRow(['設備資金借入金', '○○銀行（園舎改修）', '3,000,000'], newInvId())] } }, 'サンプル'); }
     else applyLoaded({ note: (sheet.id === 'note-base' ? NOTE_BASE_DEFAULT : NOTE_DEFAULT) + '\n7. 担保に供している資産\n　該当なし。\n8. 満期保有目的の債券の内訳並びに帳簿価額、時価及び評価損益\n　該当なし。' }, 'サンプル');
-  };
-  /* ---- 合算テーブル ---- */
-  const exportTable = () => toast.show(runExport({ kind: 'csv', title: '合算テーブル', fileName: `合算テーブル_${stamp()}`, header: ['No.', 'コード', '部門名称', '計算式', '1ページ中の項目数'], rows: merge.map((m, i) => [i + 1, m.code, m.name, m.formula, i === 0 ? perPage : '']) }));
-  const onTableFile = (f: File | undefined) => {
-    if (!f) return;
-    f.text().then((t) => {
-      const lines = t.replace(/^﻿/, '').split(/\r?\n/).filter((l) => l.trim());
-      const cells = (l: string) => { const out: string[] = []; let c0 = ''; let q = false; for (let i = 0; i < l.length; i++) { const c = l[i]; if (q) { if (c === '"' && l[i + 1] === '"') { c0 += '"'; i++; } else if (c === '"') q = false; else c0 += c; } else if (c === '"') q = true; else if (c === ',') { out.push(c0); c0 = ''; } else c0 += c; } out.push(c0); return out; };
-      const body = lines.map(cells).filter((r) => r[1] && r[0] !== 'No.');
-      if (!body.length) return toast.show('合算テーブルの行が見つかりませんでした（エクスポートした CSV を選んでください）');
-      setMerge(body.map((r) => ({ code: r[1], name: r[2] ?? '', formula: r[3] ?? '' })));
-      const pp = parseInt(body[0][4] ?? '', 10); if (pp >= 3 && pp <= 10) setPerPage(pp);
-      toast.show(`${f.name} から合算テーブルを読み込みました（${body.length} 行）`);
-    });
   };
   const moveInv = (dir: -1 | 1) => { if (invSel == null) return; const j = invSel + dir; if (j < 0 || j >= invRows.length) return; const n = [...invRows]; [n[invSel], n[j]] = [n[j], n[invSel]]; setInv({ ...inv, [invTab]: n }); setInvSel(j); };
   const setCell = (ri: number, ci: number, v: string) => setRows((d) => ({ ...d, [sheet.id]: (d[sheet.id] ?? []).map((r, i) => (i === ri ? r.map((c, k) => (k === ci ? v : c)) : r)) }));
 
   const peeking = peek && !!sheet.na;
-  const canPrint = sheet.editor !== 'merge' && (sheetOk(sheet, s) || peeking);
+  const canPrint = sheetOk(sheet, s) || peeking;
   const tag = (label: string, bg: string, fg: string): ReactNode => <span style={{ fontSize: 12, fontWeight: 800, padding: '2px 8px', borderRadius: 8, background: bg, color: fg, whiteSpace: 'nowrap' }}>{label}</span>;
 
   const actions = <>
@@ -326,7 +385,7 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
             const items = SHEETS.filter((x) => x.group === g && shown(x));
             return (
               <div key={g} style={{ marginBottom: 10 }}>
-                <div style={{ fontSize: 12, fontWeight: 800, color: '#8290a0', padding: '6px 8px 4px', display: 'flex', alignItems: 'center', gap: 6 }}>{g}{g === '附属明細書' && <span style={{ fontWeight: 500 }}>（別紙3 ①〜⑲）</span>}</div>
+                <div data-print-subhead style={{ fontSize: 12, fontWeight: 800, color: '#55636f', background: '#eef3f6', borderRadius: 6, padding: '5px 8px', margin: '2px 0 4px', display: 'flex', alignItems: 'center', gap: 6 }}>{g}{g === '附属明細書' && <span style={{ fontWeight: 500 }}>（別紙3 ①〜⑲）</span>}</div>
                 {items.map((x) => {
                   const on = x.id === cur; const st = statusOf(x);
                   return (
@@ -356,22 +415,11 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
             <span style={{ flex: 1, minWidth: 0 }}>見本の表示です。対象の事業がある法人で、条件を満たしたときの画面を確認用に表示しています（起動中の法人では印刷されません）。</span>
             <button type="button" onClick={() => { setPeek(false); setMode('設定・編集'); }} style={btn('#5b6773', false, true)}>見本の表示をやめる</button>
           </div>}
-          {canPrint && <Tabs items={['印刷', '設定・編集']} current={mode} onChange={setMode} accent={accent} small />}
-
-          {mode === '印刷' && canPrint ? (
-            <div style={{ padding: '14px 22px 22px' }}>
-              <div style={{ ...card, overflow: 'visible', ['--print-foot-bottom' as string]: 'var(--proto-dock-space, 0px)', ['--print-foot-radius' as string]: '0 0 12px 12px' }}>
-                {/* ⑧ 固定資産の明細書は、減価償却の同じ帳票と同じ印刷画面（詳細設定も共有。確認メモ #425） */}
-                {sheet.id === 'd8' ? <DepPrintPanel key={sheet.id} name={sheet.name} accent={accent} onRun={(v, o) => {
-                  const t = String(v.title || sheet.name);
-                  if (o === 'preview') { setPreview({ title: t, opts: { from: String(v.periodFrom ?? ''), to: String(v.periodTo ?? ''), output: '画面へプレビューする' } }); return; }
-                  const spec: ExportSpec = { kind: o, title: t, meta: s.division, ...tableOf(sheet) };
-                  if (o === 'print') toast.show(runExport(spec)); else setExp(spec);
-                }} /> : <PrintFlow key={sheet.id} report={reportOf(sheet)} accent={accent} data={tableOf(sheet)} onPreview={(title, opts) => setPreview({ title, opts })} />}
-              </div>
-            </div>
-          ) : (
-            <div style={{ padding: '14px 22px 22px', display: 'grid', gap: 12 }}>
+          {(() => {
+            // 設定・編集の中身。印刷できる別紙は、出力先・詳細設定の横のタブにする（確認メモ #503）
+            const fixedRows = sheet.id === 'd9';
+            const editNode = (
+            <div data-appendix-edit style={{ display: 'grid', gap: 12 }}>
               {/* ---- 注記の編集 ---- */}
               {sheet.editor === 'note' && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 200px', gap: 14, alignItems: 'start' }}>
@@ -384,7 +432,6 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
                     <button type="button" data-note-edit onClick={() => { const m = (notes[sheet.id] ?? '').match(/@@表(\d)@@/); setTablesOpen(m ? Number(m[1]) : 1); }} style={btn()}>表編集</button>
                     <button type="button" onClick={() => setAsk({ msg: `${sheet.name} の本文と表を既定の内容に戻しますか？`, ok: '既定に戻す', run: () => { setNotes((n) => ({ ...n, [sheet.id]: sheet.id === 'note-base' ? NOTE_BASE_DEFAULT : NOTE_DEFAULT })); setTables((t) => ({ ...t, [sheet.id]: NOTE_TABLES_DEFAULT() })); } })} style={btn()}>既定の設定に戻す</button>
                     <button type="button" data-import-export-btn="注記" onClick={() => setLoad('note')} style={btn()}>インポート／エクスポート</button>
-                    <button type="button" onClick={() => setMode('印刷')} style={{ ...btn(accent, true), marginTop: 8 }}>印刷へ進む</button>
                   </div>
                 </div>
               )}
@@ -393,13 +440,13 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
               {sheet.editor === 'detail' && def && (
                 <>
                   {sheet.id === 'd1' ? <KariireDetail rows={myRows} accts={s.kariireAccts ?? []} tree={s.tree} accent={accent} onChange={(r) => setRows((d) => ({ ...d, d1: r }))} onOpenSettings={goSettings} /> : <div style={card}>
-                    <div style={cardHead}>明細入力<button type="button" onClick={() => setRows((d) => ({ ...d, [sheet.id]: [...(d[sheet.id] ?? []), def.cols.map((_, ci) => def.choices?.[ci]?.[0] ?? '')] }))} style={{ ...btn(accent, false, true), marginLeft: 'auto' }}>＋ 行を追加</button></div>
+                    <div style={cardHead}>明細入力{fixedRows ? <span style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 500, color: '#8290a0' }}>行は「{displayName('決算附属明細書')}」で選んだ科目です</span> : <button type="button" onClick={() => setRows((d) => ({ ...d, [sheet.id]: [...(d[sheet.id] ?? []), def.cols.map((_, ci) => def.choices?.[ci]?.[0] ?? '')] }))} style={{ ...btn(accent, false, true), marginLeft: 'auto' }}>＋ 行を追加</button>}</div>
                     <div style={{ overflow: 'auto' }}>
                       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                         <thead><tr>{def.cols.map((c, i) => <th key={c} style={{ ...TH, textAlign: def.num.includes(i) ? 'right' : 'left' }}>{c}</th>)}<th style={{ ...TH, width: 50 }} /></tr></thead>
                         <tbody>
-                          {myRows.map((r, ri) => <tr key={ri}>{r.map((c, ci) => { const numeric = def.num.includes(ci); const ch = def.choices?.[ci]; if (ch) return <td key={ci} style={TD}><select className="field-input" aria-label={def.cols[ci]} value={c} onChange={(e) => setCell(ri, ci, e.target.value)} style={{ ...input, padding: '4px 8px', fontSize: 14, minWidth: 120 }}>{(ch.includes(c) ? ch : [c, ...ch]).map((o) => <option key={o}>{o}</option>)}</select></td>; return <td key={ci} style={numeric ? NUM : TD}><input className="field-input" aria-label={def.cols[ci]} value={numeric && c ? yen(toInt(c)) : c} onChange={(e) => setCell(ri, ci, numeric ? String(toInt(e.target.value)) : e.target.value)} inputMode={numeric ? 'numeric' : undefined} style={{ ...(numeric ? numInput : input), padding: '4px 8px', fontSize: 14, minWidth: numeric ? 96 : Math.max(110, Math.max(...myRows.map((x) => (x[ci] ?? '').length)) * 14 + 24), color: numeric && toInt(c) < 0 ? '#c0392b' : undefined }} /></td>; })}<td style={TD}><button type="button" title="この行を削除" onClick={() => setRows((d) => ({ ...d, [sheet.id]: (d[sheet.id] ?? []).filter((_, i) => i !== ri) }))} style={btn('#c0392b', false, true)}>×</button></td></tr>)}
-                          {myRows.length === 0 && <tr><td colSpan={def.cols.length + 1} style={{ ...TD, textAlign: 'center', color: '#9aa5b1', padding: 24 }}>明細がありません。</td></tr>}
+                          {myRows.map((r, ri) => <tr key={ri}>{r.map((c, ci) => { const numeric = def.num.includes(ci); const ch = def.choices?.[ci]; if (ch) return <td key={ci} style={TD}><select className="field-input" aria-label={def.cols[ci]} value={c} onChange={(e) => setCell(ri, ci, e.target.value)} style={{ ...input, padding: '4px 8px', fontSize: 14, minWidth: 120 }}>{(ch.includes(c) ? ch : [c, ...ch]).map((o) => <option key={o}>{o}</option>)}</select></td>; if (fixedRows && ci === 0) return <td key={ci} style={{ ...TD, fontWeight: 700, whiteSpace: 'nowrap' }}>{c}</td>; return <td key={ci} style={numeric ? NUM : TD}><input className="field-input" aria-label={def.cols[ci]} value={numeric && c ? yen(toInt(c)) : c} onChange={(e) => setCell(ri, ci, numeric ? String(toInt(e.target.value)) : e.target.value)} inputMode={numeric ? 'numeric' : undefined} style={{ ...(numeric ? numInput : input), padding: '4px 8px', fontSize: 14, minWidth: numeric ? 96 : Math.max(110, Math.max(...myRows.map((x) => (x[ci] ?? '').length)) * 14 + 24), color: numeric && toInt(c) < 0 ? '#c0392b' : undefined }} /></td>; })}<td style={TD}>{!fixedRows && <button type="button" title="この行を削除" onClick={() => setRows((d) => ({ ...d, [sheet.id]: (d[sheet.id] ?? []).filter((_, i) => i !== ri) }))} style={btn('#c0392b', false, true)}>×</button>}</td></tr>)}
+                          {myRows.length === 0 && <tr><td colSpan={def.cols.length + 1} style={{ ...TD, textAlign: 'center', color: '#9aa5b1', padding: 24 }}>{fixedRows ? `「${displayName('決算附属明細書')}」で科目を選ぶと、ここに行が出ます。` : '明細がありません。'}</td></tr>}
                         </tbody>
                       </table>
                     </div>
@@ -408,7 +455,6 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 14, color: '#5b6773' }}>
                     <span>集計する科目・伝票入力時の監視は「{displayName('決算附属明細書')}」で設定します。</span>
                     <button type="button" onClick={goSettings} style={btn('#5b6773', false, true)}>{displayName('決算附属明細書')}を開く</button>
-                    <button type="button" onClick={() => setMode('印刷')} style={{ ...btn(accent, true, true), marginLeft: 'auto' }}>印刷へ進む</button>
                   </div>
                 </>
               )}
@@ -418,61 +464,158 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
                 !sheetOk(sheet, s) && !peeking ? <Notice>{sheet.na ? <>この明細書は、就労支援事業・授産事業を行う法人が作成するものです。起動中の法人には対象の事業がないため、編集・印刷する内容はありません。<span style={{ display: 'block', marginTop: 8 }}><button type="button" data-peek onClick={() => setPeek(true)} style={btn(accent, false, true)}>条件を満たしたときの画面を見る（見本）</button></span></> : `この明細書は表示条件（${condText(sheet)}）を満たしていないため、印刷できません。`}</Notice>
                   : <>
                     <Notice tone="ok">{sheet.source === STMT_SOURCE ? `この明細書は${STMT_SOURCE}から自動で作成します。この画面で編集する項目はありません。` : <>この明細書は「{sheet.source ?? (sheet.na ? '伝票（就労支援事業・授産事業の区分ごとの集計）' : '伝票')}」から自動で作成します。この画面で編集する項目はありません。</>}</Notice>
-                    <div><button type="button" onClick={() => setMode('印刷')} style={btn(accent, true)}>印刷へ進む</button></div>
                   </>
               )}
 
-              {/* ---- 財産目録の行設定 ---- */}
+              {/* ---- 財産目録の行設定（行の種類つき。確認メモ #487） ---- */}
               {sheet.editor === 'inventory' && (
                 <>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{INVENTORY_TABS.map((t) => <button key={t} type="button" onClick={() => { setInvTab(t); setInvSel(null); }} style={btn(invTab === t ? accent : '#5b6773', invTab === t, true)}>{t}<span style={{ opacity: 0.7, marginLeft: 4 }}>{(inv[t] ?? []).length}</span></button>)}</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 170px', gap: 14, alignItems: 'start' }}>
-                    <div style={card}>
-                      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                        <thead><tr><th style={{ ...TH, width: 40 }}>#</th><th style={TH}>貸借対照表科目</th><th style={TH}>場所・物量等</th><th style={{ ...TH, textAlign: 'right', width: 140 }}>金額</th></tr></thead>
-                        <tbody>{invRows.map((r, i) => <tr key={i} onClick={() => setInvSel(i)} style={{ background: invSel === i ? '#eef2f6' : 'transparent', cursor: 'pointer' }}><td style={TD}>{i + 1}</td>{r.map((c, k) => <td key={k} style={k === 2 ? NUM : TD}><input className="field-input" value={c} onFocus={() => setInvSel(i)} onChange={(e) => setInv({ ...inv, [invTab]: invRows.map((x, xi) => (xi === i ? x.map((y, yi) => (yi === k ? e.target.value : y)) : x)) })} style={{ ...(k === 2 ? numInput : input), padding: '4px 8px', fontSize: 14 }} /></td>)}</tr>)}{invRows.length === 0 && <tr><td colSpan={4} style={{ ...TD, textAlign: 'center', color: '#9aa5b1', padding: 24 }}>行がありません。</td></tr>}</tbody>
+                    <div data-inv-tools style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <button type="button" onClick={() => moveInv(-1)} style={btn('#5b6773', false, true)}>上へ移動</button><button type="button" onClick={() => moveInv(1)} style={btn('#5b6773', false, true)}>下へ移動</button>
+                      <button type="button" data-inv-insert onClick={() => setInvAdd({ at: invSel ?? invRows.length, kind: '通常行' })} style={btn('#5b6773', false, true)}>行挿入</button>
+                      <button type="button" data-inv-append onClick={() => setInvAdd({ at: invRows.length, kind: '通常行' })} style={btn('#5b6773', false, true)}>行追加</button>
+                      <button type="button" onClick={() => { if (invSel != null) { setInvRows(invRows.filter((_, i) => i !== invSel)); setInvSel(null); } else toast.show('削除する行を選んでください'); }} style={btn('#c0392b', false, true)}>行削除</button>
+                      <button type="button" onClick={() => setAsk({ msg: `「${invTab}」の全行を削除しますか？`, ok: '全行削除', run: () => { setInv((v) => ({ ...v, [invTab]: [] })); setInvSel(null); } })} style={btn('#c0392b', false, true)}>全行削除</button>
+                      <button type="button" onClick={() => setAsk({ msg: '財産目録の行設定を、貸借対照表の科目から作成した既定の内容に戻しますか？', ok: '既定に戻す', run: () => { setInv(cloneInv()); setInvSel(null); } })} style={btn('#5b6773', false, true)}>既定に戻す</button>
+                      <button type="button" data-import-export-btn="財産目録の行設定" onClick={() => setLoad('inv')} style={{ ...btn('#5b6773', false, true), marginLeft: 'auto' }}>インポート／エクスポート</button>
+                    </div>
+                    <div style={{ ...card, overflowX: 'auto' }}>
+                      <table data-inv-table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                        <thead><tr><th style={{ ...TH, width: 34 }}>#</th><th style={{ ...TH, width: 184 }}>行の種類</th><th style={TH}>名称（貸借対照表科目）</th><th style={TH}>場所・物量等</th><th style={{ ...TH, width: 170 }}>金額の取り方</th><th style={{ ...TH, textAlign: 'right', width: 116 }}>金額</th></tr></thead>
+                        <tbody>{invRows.map((r, i) => {
+                          const amt = invAmountOf(r, invRows);
+                          const normal = NORMAL_KINDS.includes(r.kind);
+                          const bg = invSel === i ? '#eef2f6' : r.kind === '小計行' ? '#fff8d6' : r.kind === '合計行' ? '#efe6fb' : 'transparent';
+                          const cellIn = { ...input, padding: '4px 8px', fontSize: 14 };
+                          return (
+                            <tr key={r.id} data-inv-row={r.kind} onClick={() => setInvSel(i)} style={{ background: bg, cursor: 'pointer' }}>
+                              <td style={TD}>{i + 1}</td>
+                              <td style={TD}><select className="field-input" aria-label={`${i + 1}行目の種類`} value={r.kind} onFocus={() => setInvSel(i)} onChange={(e) => { const k = e.target.value as InvKind; setInvRow(r.id, { kind: k, refs: k === '合計行' ? [...NORMAL_KINDS] : [], src: '手入力', acct: undefined }); }} style={{ ...cellIn, width: '100%', minWidth: 168 }}>{INV_KINDS.map((k) => <option key={k.kind} value={k.kind}>{k.kind}</option>)}</select></td>
+                              <td style={TD}><input className="field-input" aria-label={`${i + 1}行目の名称`} value={r.name} onFocus={() => setInvSel(i)} onChange={(e) => setInvRow(r.id, { name: e.target.value })} style={{ ...cellIn, width: '100%', minWidth: 120, boxSizing: 'border-box' }} /></td>
+                              <td style={TD}>{normal ? <input className="field-input" aria-label={`${i + 1}行目の場所・物量等`} value={r.place} onFocus={() => setInvSel(i)} onChange={(e) => setInvRow(r.id, { place: e.target.value })} style={{ ...cellIn, width: '100%', minWidth: 96, boxSizing: 'border-box' }} /> : null}</td>
+                              <td style={TD}>
+                                {r.kind === '通常行' && (
+                                  <div style={{ display: 'flex', gap: 4, minWidth: 150 }}>
+                                    <select className="field-input" aria-label={`${i + 1}行目の金額の取り方`} value={r.src ?? '手入力'} onFocus={() => setInvSel(i)} onChange={(e) => setInvRow(r.id, { src: e.target.value as '手入力' | '会計' })} style={{ ...cellIn, width: r.src === '会計' ? 76 : '100%' }}><option value="手入力">手入力</option><option value="会計">会計</option></select>
+                                    {r.src === '会計' && <select className="field-input" aria-label={`${i + 1}行目の会計の科目`} value={r.acct ?? ''} onChange={(e) => setInvRow(r.id, { acct: e.target.value })} style={{ ...cellIn, flex: 1, minWidth: 0 }}><option value="">（科目）</option>{INV_ACCTS.map((a) => <option key={a}>{a}</option>)}</select>}
+                                  </div>
+                                )}
+                                {r.kind === '通常行【勘定科目指定】' && <select className="field-input" aria-label={`${i + 1}行目の科目`} value={r.acct ?? ''} onFocus={() => setInvSel(i)} onChange={(e) => setInvRow(r.id, { acct: e.target.value })} style={{ ...cellIn, width: '100%', minWidth: 150 }}><option value="">（科目を選ぶ）</option>{DEP_ACCOUNTS.map((a) => <option key={a}>{a}</option>)}</select>}
+                                {r.kind === '通常行【固定資産指定】' && <button type="button" data-inv-pick="assets" onClick={() => { setInvSel(i); setInvPick({ id: r.id, sel: [...(r.refs ?? [])] }); }} style={btn('#5b6773', false, true)}>資産を選ぶ（{(r.refs ?? []).length} 件）</button>}
+                                {r.kind === '小計行' && <button type="button" data-inv-pick="rows" onClick={() => { setInvSel(i); setInvPick({ id: r.id, sel: [...(r.refs ?? [])] }); }} style={btn('#5b6773', false, true)}>行を選ぶ（{(r.refs ?? []).length} 行）</button>}
+                                {r.kind === '合計行' && <button type="button" data-inv-pick="kinds" onClick={() => { setInvSel(i); setInvPick({ id: r.id, sel: [...(r.refs ?? NORMAL_KINDS)] }); }} style={btn('#5b6773', false, true)}>種類を選ぶ（{(r.refs ?? NORMAL_KINDS).length} 種類）</button>}
+                              </td>
+                              <td style={NUM}>{r.kind === '通常行' && r.src !== '会計' ? <input className="field-input" aria-label={`${i + 1}行目の金額`} value={r.amount} onFocus={() => setInvSel(i)} onChange={(e) => setInvRow(r.id, { amount: e.target.value })} onBlur={() => setInvRow(r.id, { amount: r.amount.trim() ? yen(toInt(r.amount)) : '' })} inputMode="numeric" style={{ ...numInput, padding: '4px 8px', fontSize: 14, width: 104 }} /> : amt == null ? '' : <b style={{ fontWeight: r.kind === '小計行' || r.kind === '合計行' ? 800 : 600 }}>{yen(amt)}</b>}</td>
+                            </tr>
+                          );
+                        })}{invRows.length === 0 && <tr><td colSpan={6} style={{ ...TD, textAlign: 'center', color: '#9aa5b1', padding: 24 }}>行がありません。</td></tr>}</tbody>
                       </table>
                     </div>
-                    <div style={{ display: 'grid', gap: 6 }}>
-                      <button type="button" onClick={() => moveInv(-1)} style={btn()}>上へ移動</button><button type="button" onClick={() => moveInv(1)} style={btn()}>下へ移動</button>
-                      <button type="button" onClick={() => setInv({ ...inv, [invTab]: [...invRows.slice(0, invSel ?? invRows.length), ['', '', ''], ...invRows.slice(invSel ?? invRows.length)] })} style={btn()}>行挿入</button>
-                      <button type="button" onClick={() => { if (invSel != null) { setInv({ ...inv, [invTab]: invRows.filter((_, i) => i !== invSel) }); setInvSel(null); } else toast.show('削除する行を選んでください'); }} style={btn('#c0392b')}>行削除</button>
-                      <button type="button" onClick={() => setAsk({ msg: `「${invTab}」の全行を削除しますか？`, ok: '全行削除', run: () => { setInv((v) => ({ ...v, [invTab]: [] })); setInvSel(null); } })} style={btn('#c0392b')}>全行削除</button>
-                      <button type="button" onClick={() => setAsk({ msg: '財産目録の行設定を、貸借対照表の科目から作成した既定の内容に戻しますか？', ok: '既定に戻す', run: () => { setInv(cloneInv()); setInvSel(null); } })} style={btn()}>既定に戻す</button>
-                      <button type="button" data-import-export-btn="財産目録の行設定" onClick={() => setLoad('inv')} style={btn()}>インポート／エクスポート</button>
-                      <button type="button" onClick={() => setMode('印刷')} style={{ ...btn(accent, true), marginTop: 8 }}>印刷へ進む</button>
-                    </div>
-                  </div>
                   <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: 14, padding: '8px 12px', background: '#f8fafc', borderRadius: 10, fontVariantNumeric: 'tabular-nums' }}>
                     <span>資産合計 <b>{yen(invAmount(INVENTORY_TABS.slice(0, 3)))}</b></span><span>負債合計 <b>{yen(invAmount(INVENTORY_TABS.slice(3)))}</b></span><span>差引純資産 <b>{yen(invAmount(INVENTORY_TABS.slice(0, 3)) - invAmount(INVENTORY_TABS.slice(3)))}</b></span>
                   </div>
-                  <Notice>初期状態では行が空のため、最初に「既定に戻す」で貸借対照表の科目から行を作成します。差引純資産の網掛け・行送りなど印刷の条件は、「印刷」タブの詳細設定で指定します。</Notice>
                 </>
               )}
 
-              {/* ---- 合算テーブル ---- */}
-              {sheet.editor === 'merge' && (
+              {/* ---- 積立金・積立資産明細書：科目ごとの摘要（確認メモ #489） ---- */}
+              {sheet.editor === 'tsumi' && (
                 <>
-                  <Notice>内訳表（区分を横に並べた決算書・附属明細書）を印刷する前に、横軸となる区分と小計・合計の計算式を設定します。作成しないまま内訳表を印刷することはできません。</Notice>
-                  <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: 14, fontWeight: 700, color: '#8290a0' }}>1ページ中の項目数</span>
-                    <button type="button" aria-label="項目数を減らす" onClick={() => setPerPage((p) => Math.max(3, p - 1))} style={btn('#5b6773', false, true)}>▼</button><b style={{ fontVariantNumeric: 'tabular-nums' }}>{perPage}</b><button type="button" aria-label="項目数を増やす" onClick={() => setPerPage((p) => Math.min(10, p + 1))} style={btn('#5b6773', false, true)}>▲</button>
-                    <span style={{ marginLeft: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap' }}><ImportExportButton name="合算テーブル" accent={accent} format="CSV" exportDesc="区分・小計・合計の行と計算式を CSV ファイルに書き出します。" onExport={exportTable} importDesc={null} accept=".csv,text/csv" onImport={(f) => onTableFile(f)} importWarn="読み込むと、いまの合算テーブルの行は置き換わります。" /><button type="button" onClick={() => setFmtOpen(true)} style={btn()}>印刷書式</button></span>
-                  </div>
                   <div style={card}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                      <thead><tr><th style={{ ...TH, width: 50 }}>No.</th><th style={{ ...TH, width: 140 }}>コード（区分／小計／合計）</th><th style={TH}>部門名称</th><th style={{ ...TH, width: 200 }}>計算式（No.で指定）</th><th style={{ ...TH, width: 50 }} /></tr></thead>
-                      <tbody>{merge.map((m, i) => <tr key={i} style={{ background: m.code === '小計' ? '#fff8d6' : m.code === '合計' ? '#efe6fb' : 'transparent' }}><td style={TD}>{i + 1}</td><td style={TD}><select value={m.code} onChange={(e) => setMerge(merge.map((x, k) => (k === i ? { ...x, code: e.target.value } : x)))} style={{ ...input, padding: '4px 8px', fontSize: 14 }}>{[...SERVICES.map((v) => v.split(' ')[0]), '小計', '合計'].map((o) => <option key={o}>{o}</option>)}</select></td><td style={TD}><input className="field-input" value={m.name} onChange={(e) => setMerge(merge.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)))} style={{ ...input, padding: '4px 8px', fontSize: 14 }} /></td><td style={TD}>{(m.code === '小計' || m.code === '合計') ? <input className="field-input" value={m.formula} onChange={(e) => setMerge(merge.map((x, k) => (k === i ? { ...x, formula: e.target.value } : x)))} placeholder="例：2+3" style={{ ...input, padding: '4px 8px', fontSize: 14 }} /> : <span style={{ color: '#9aa5b1', fontSize: 14 }}>—</span>}</td><td style={TD}><button type="button" title="この行を削除" onClick={() => setMerge(merge.filter((_, k) => k !== i))} style={btn('#c0392b', false, true)}>×</button></td></tr>)}</tbody>
+                    <div style={cardHead}>科目ごとの摘要<span style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 500, color: '#8290a0' }}>科目は「{displayName('決算附属明細書')}」の 設定２ で選んだものです</span></div>
+                    <table data-tsumi-table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                      <thead><tr><th style={{ ...TH, width: 110 }}>区分</th><th style={{ ...TH, width: 280 }}>科目</th><th style={TH}>摘要</th></tr></thead>
+                      <tbody>
+                        {tsumiList.map((t) => (
+                          <tr key={t.side + t.name}>
+                            <td style={TD}><span style={{ fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 8, background: t.side === '積立金' ? '#e4f1f0' : '#fff3dc', color: t.side === '積立金' ? '#1f6f6b' : '#8a5a00' }}>{t.side}</span></td>
+                            <td style={{ ...TD, fontWeight: 700 }}>{t.name}</td>
+                            <td style={TD}><input className="field-input" aria-label={`${t.name}の摘要`} value={tsumiNote[t.name] ?? ''} onChange={(e) => setTsumiNote((n) => ({ ...n, [t.name]: e.target.value }))} placeholder="例：園舎の大規模修繕に備えるため" style={{ ...input, padding: '4px 8px', fontSize: 14, width: '100%', boxSizing: 'border-box' }} /></td>
+                          </tr>
+                        ))}
+                        {tsumiList.length === 0 && <tr><td colSpan={3} style={{ ...TD, textAlign: 'center', color: '#9aa5b1', padding: 24 }}>「{displayName('決算附属明細書')}」で科目を選ぶと、ここに行が出ます。</td></tr>}
+                      </tbody>
                     </table>
-                    <div style={{ padding: 10, display: 'flex', alignItems: 'center', gap: 8 }}><button type="button" onClick={() => setMerge([...merge, { code: SERVICES[0].split(' ')[0], name: '', formula: '' }])} style={btn(accent, false, true)}>＋ 行を追加</button><HelpTip text={['黄色＝小計、紫＝合計', '計算式には、合計する行の No. を 2+3 のように入力します']} /></div>
                   </div>
+                  <div><button type="button" onClick={goSettings} style={btn('#5b6773', false, true)}>{displayName('決算附属明細書')}を開く</button></div>
                 </>
               )}
             </div>
-          )}
+            );
+            if (!canPrint) return <div style={{ padding: '14px 22px 22px', display: 'grid', gap: 12 }}>{editNode}</div>;
+            const extraTab = { label: '設定・編集', node: editNode };
+            return (
+            <div style={{ padding: '4px 22px 22px' }}>
+              <div style={{ ...card, overflow: 'visible', ['--print-foot-bottom' as string]: 'var(--proto-dock-space, 0px)', ['--print-foot-radius' as string]: '0 0 12px 12px' }}>
+                {/* ⑧ 固定資産の明細書は、減価償却の同じ帳票と同じ印刷画面（詳細設定も共有。確認メモ #425） */}
+                {sheet.id === 'd8' ? <DepPrintPanel key={sheet.id} name={sheet.name} accent={accent} extraTab={extraTab} tab={mode} onTab={setMode} onRun={(v, o) => {
+                  const t = String(v.title || sheet.name);
+                  if (o === 'preview') { setPreview({ title: t, opts: { from: String(v.periodFrom ?? ''), to: String(v.periodTo ?? ''), output: '画面へプレビューする' } }); return; }
+                  const spec: ExportSpec = { kind: o, title: t, meta: s.division, ...tableOf(sheet) };
+                  if (o === 'print') toast.show(runExport(spec)); else setExp(spec);
+                }} /> : <PrintFlow key={sheet.id} report={reportOf(sheet)} accent={accent} data={tableOf(sheet)} extraTab={extraTab} tab={mode} onTab={setMode} onPreview={(title, opts) => setPreview({ title, opts })} />}
+              </div>
+            </div>
+            );
+          })()}
         </div>
       </div>
 
+      {/* 財産目録：行を足すときの種類（確認メモ #487） */}
+      <Modal open={!!invAdd} onClose={() => setInvAdd(null)} width={560} title="行の種類">
+        {invAdd && <div style={{ padding: '14px 22px 18px', display: 'grid', gap: 12 }}>
+          <div role="radiogroup" aria-label="行の種類" style={{ display: 'grid', gap: 4 }}>
+            {INV_KINDS.map((k) => (
+              <label key={k.kind} data-inv-kind={k.kind} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '7px 10px', borderRadius: 8, background: invAdd.kind === k.kind ? '#eef2f6' : 'transparent', cursor: 'pointer' }}>
+                <input type="radio" checked={invAdd.kind === k.kind} onChange={() => setInvAdd({ ...invAdd, kind: k.kind })} style={{ marginTop: 4 }} />
+                <span style={{ display: 'grid', gap: 2 }}><b style={{ fontSize: 14 }}>{k.kind}</b><span style={{ fontSize: 12, color: '#7a8794' }}>{k.note}</span></span>
+              </label>
+            ))}
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" onClick={() => setInvAdd(null)} style={btn()}>キャンセル</button>
+            <button type="button" className="submit-btn" data-inv-add-ok onClick={() => {
+              const k = invAdd.kind;
+              const row: InvRow = { id: newInvId(), kind: k, name: k === '小計行' ? '小計' : k === '合計行' ? `${invTab}合計` : '', place: '', amount: '', src: '手入力', refs: k === '合計行' ? [...NORMAL_KINDS] : [] };
+              setInvRows([...invRows.slice(0, invAdd.at), row, ...invRows.slice(invAdd.at)]);
+              setInvSel(invAdd.at); setInvAdd(null);
+            }} style={btn(accent, true)}>決定</button>
+          </div>
+        </div>}
+      </Modal>
+      {/* 財産目録：金額の指定（固定資産指定＝資産、小計行＝行、合計行＝行の種類） */}
+      {(() => {
+        const row = invPick ? invRows.find((r) => r.id === invPick.id) : undefined;
+        if (!invPick || !row) return null;
+        const opts: { key: string; label: ReactNode }[] = row.kind === '通常行【固定資産指定】'
+          ? DEP_ASSETS.map((a) => ({ key: a.code, label: <><span style={{ width: 52, color: '#7a8794', fontVariantNumeric: 'tabular-nums' }}>{a.code}</span><span style={{ flex: 1 }}>{a.name}<span style={{ fontSize: 12, color: '#9aa5b1', marginLeft: 6 }}>{a.account}</span></span><span style={{ fontVariantNumeric: 'tabular-nums' }}>{yen(a.book)}</span></> }))
+          : row.kind === '小計行'
+            ? invRows.map((x, i) => ({ x, i })).filter(({ x }) => NORMAL_KINDS.includes(x.kind)).map(({ x, i }) => ({ key: x.id, label: <><span style={{ width: 28, color: '#7a8794' }}>{i + 1}</span><span style={{ flex: 1 }}>{x.name || '（名称なし）'}</span><span style={{ fontVariantNumeric: 'tabular-nums' }}>{yen(invAmountOf(x, invRows) ?? 0)}</span></> }))
+            : [...NORMAL_KINDS, '小計行'].map((k) => ({ key: k, label: <span style={{ flex: 1 }}>{k}</span> }));
+        const title = row.kind === '通常行【固定資産指定】' ? '集計する固定資産' : row.kind === '小計行' ? '小計する行' : '合計する行の種類';
+        return (
+          <Modal open onClose={() => setInvPick(null)} width={600} title={title}>
+            <div style={{ padding: '14px 22px 18px', display: 'grid', gap: 12 }}>
+              <div data-inv-pick-list style={{ border: '1px solid #cfd8e0', borderRadius: 8, maxHeight: 360, overflowY: 'auto' }}>
+                {opts.map((o) => {
+                  const on = invPick.sel.includes(o.key);
+                  return (
+                    <label key={o.key} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', borderBottom: '1px solid #f1f4f6', fontSize: 14, cursor: 'pointer', background: on ? '#f3f8f7' : '#fff' }}>
+                      <input type="checkbox" checked={on} onChange={(e) => setInvPick({ ...invPick, sel: e.target.checked ? [...invPick.sel, o.key] : invPick.sel.filter((k) => k !== o.key) })} />
+                      {o.label}
+                    </label>
+                  );
+                })}
+                {opts.length === 0 && <div style={{ padding: 14, fontSize: 14, color: '#9aa5b1' }}>小計できる通常行がありません。</div>}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" onClick={() => setInvPick(null)} style={btn()}>キャンセル</button>
+                <button type="button" className="submit-btn" onClick={() => { setInvRow(row.id, { refs: invPick.sel }); setInvPick(null); }} style={btn(accent, true)}>決定</button>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
       {/* 確認（既定に戻す・全行削除・変更の破棄） */}
       <Modal open={!!ask} onClose={() => setAsk(null)} width={440} title="確認" strict>
         {ask && <div style={{ padding: '16px 22px 18px', display: 'grid', gap: 14 }}><div style={{ fontSize: 14, lineHeight: 1.8 }}>{ask.msg}</div><div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><button type="button" onClick={() => setAsk(null)} style={btn()}>キャンセル</button><button type="button" onClick={() => { ask.run(); setAsk(null); }} style={btn('#c0392b', true)}>{ask.ok}</button></div></div>}
@@ -489,23 +632,6 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
         onImport={(f) => onFile(f)}
         onSample={loadSample}
         importWarn="「保存」で確定したあとは、読み込む前の内容に戻せません（「既定に戻す」で初期状態には戻せます）。" />
-      {/* 合算テーブルの印刷書式 */}
-      <Modal open={fmtOpen} onClose={() => setFmtOpen(false)} width={520} title="合算テーブル（内訳表）の印刷書式">
-        <div style={{ padding: '14px 22px 18px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <Field label="用紙の向き"><select value={fmt.orient} onChange={(e) => setFmt({ ...fmt, orient: e.target.value })} style={input}><option>縦</option><option>横</option></select></Field>
-          <Field label="1ページ中の項目数"><input className="field-input" value={String(perPage)} onChange={(e) => setPerPage(Math.max(3, Math.min(10, toInt(e.target.value) || 3)))} inputMode="numeric" style={numInput} /></Field>
-          <Field label="フォント" span={2}><select value={fmt.font} onChange={(e) => setFmt({ ...fmt, font: e.target.value })} style={input}>{['Noto Sans JP 9pt', 'Noto Sans JP 10pt', 'ＭＳ 明朝 9pt', 'ＭＳ ゴシック 9pt'].map((o) => <option key={o}>{o}</option>)}</select></Field>
-          <div style={{ gridColumn: 'span 2', display: 'grid', gap: 8 }}>
-            <Toggle on={fmt.shade} onChange={(v) => setFmt({ ...fmt, shade: v })} accent={accent} label="合計行を網掛けにする" />
-            <Toggle on={fmt.corp} onChange={(v) => setFmt({ ...fmt, corp: v })} accent={accent} label="法人名を印刷する" />
-            <Toggle on={fmt.page} onChange={(v) => setFmt({ ...fmt, page: v })} accent={accent} label="ページ番号を印刷する" />
-          </div>
-          <div style={{ gridColumn: 'span 2', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <button type="button" onClick={() => setFmtOpen(false)} style={btn()}>キャンセル</button>
-            <button type="button" className="submit-btn" onClick={() => { setFmtOpen(false); toast.show('印刷書式を保存しました'); }} style={btn(accent, true)}>保存</button>
-          </div>
-        </div>
-      </Modal>
       {/* プレビュー */}
       <ExportDialog spec={exp} onClose={() => setExp(null)} accent={accent} />
       <PreviewModal open={!!preview} onClose={() => setPreview(null)} title={preview?.title ?? ''} opts={preview?.opts} accent={accent} pages={1} data={preview ? tableOf(sheet) : undefined}>

@@ -116,7 +116,7 @@ export default function App() {
     if (bootPage || boot || staticPage) return;
     // 通常の起動時は区分・年度の選択を先に表示し、その後は設定された初期画面（ホーム／伝票入力）へ
     try { sessionStorage.setItem('proto-pick-division', '1'); } catch { /* ignore */ }
-    setPage(getSession().startScreen ?? DEFAULT_MENU);
+    { const ss = getSession(); setPage(ss.startScreen === '伝票入力' ? ss.startEntry ?? '伝票入力' : ss.startScreen ?? DEFAULT_MENU); }
   };
   const logout = () => {
     try { sessionStorage.removeItem('proto-logged-in'); } catch { /* ignore */ }

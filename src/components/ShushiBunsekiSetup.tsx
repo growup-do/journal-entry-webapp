@@ -1,19 +1,22 @@
 // 収支分析表の設定・編集（確認メモ #465。現行：印刷 › 収支分析表 ›［設定］「収支分析表の設定」）
 //   1行ごとに、左（収入側）と右（支出側）の科目名称・金額の決定方法・背景色・文字色・集計する資金科目、
 //   3つ目の欄（差引過△不足）の決め方を設定する。計算式は L2（収入の2行目）・R1（支出の1行目）で書く。
-//   ［設定読込］［設定書込］は収支分析表ファイル（.csb）を読み書きする。
+//   インポート／エクスポートで収支分析表ファイル（.csb）を読み書きする（別紙の注記と同じ画面。確認メモ #508）。
+//   元帳表示による伝票選択は、資金科目にチェックを付け、科目ごとの［伝票を選ぶ］から集計する伝票を選ぶ（確認メモ #490・#491）。
 //   設定は法人全体で1つ（印刷の詳細設定タブとは別）。プロトタイプなので画面を読み込み直すと既定に戻る。
 
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
 import { HelpTip, btn, input } from './ui';
+import { ImportExportButton } from './ImportExportDialog';
+import { Modal } from './Modal';
 
 export type SideMethod = '資金科目指定' | '元帳表示による伝票選択' | '金額手入力' | '空白設定' | string;
 export const LEFT_METHODS = ['資金科目指定', '元帳表示による伝票選択', '金額手入力', '空白設定', '特質Ａ', '特質Ｄ', '特質Ｇ', '特質Ｊ'];
 export const RIGHT_METHODS = ['資金科目指定', '元帳表示による伝票選択', '金額手入力', '空白設定', '特質Ｂ', '特質Ｅ', '特質Ｈ', '特質Ｋ', '特質Ｍ'];
 export const DIFF_METHODS = ['', '金額手入力', '空白設定', '特質Ｃ', '特質Ｆ', '特質Ｉ', '特質Ｌ', '計算式'];
 
-export interface Side { name: string; method: SideMethod; amount: string; bg: string; fg: string; funds: string[] }
+export interface Side { name: string; method: SideMethod; amount: string; bg: string; fg: string; funds: string[]; /** 元帳表示による伝票選択で選んだ伝票（資金科目ごとの伝票の番号） */ picks?: Record<string, string[]> }
 export interface AnalysisRow { left: Side; right: Side; diff: string; diffAmount: string; formula: string }
 
 /** 資金科目の一覧（字下げで階層を表す。total＝合計行） */
@@ -60,12 +63,27 @@ const subs = new Set<() => void>();
 export const getAnalysisRows = () => rowsStore;
 const setAnalysisRows = (r: AnalysisRow[]) => { rowsStore = r; subs.forEach((f) => f()); };
 export const useAnalysisRows = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => rowsStore);
-const clone = (r: AnalysisRow[]): AnalysisRow[] => r.map((x) => ({ ...x, left: { ...x.left, funds: [...x.left.funds] }, right: { ...x.right, funds: [...x.right.funds] } }));
+const cloneSide = (s: Side): Side => ({ ...s, funds: [...s.funds], picks: s.picks ? Object.fromEntries(Object.entries(s.picks).map(([k, v]) => [k, [...v]])) : undefined });
+const clone = (r: AnalysisRow[]): AnalysisRow[] => r.map((x) => ({ ...x, left: cloneSide(x.left), right: cloneSide(x.right) }));
+
+/* ---------- 元帳の伝票（見本） ---------- */
+export interface LedgerVoucher { id: string; date: string; seq: number; memo: string; amount: number }
+/** 資金科目の元帳の伝票（見本。科目名から決まった内容を作る） */
+export function ledgerVouchers(fund: string): LedgerVoucher[] {
+  let h = 7; for (const ch of fund) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const memos = ['月分', '月分　追加', '月分　精算'];
+  return Array.from({ length: 8 }, (_, i) => {
+    const m = ((i + 3) % 12) + 1;
+    const amt = ((h >> (i % 16)) % 900 + 100) * 1000;
+    return { id: `${fund}#${i + 1}`, date: `${m}月${(i * 3) % 27 + 1}日`, seq: (h % 40) + i * 7 + 1, memo: `${fund}　${m}${memos[i % 3]}`, amount: amt };
+  });
+}
+const pickedAmount = (s: Side) => s.funds.reduce((a, f) => a + ledgerVouchers(f).filter((v) => s.picks?.[f]?.includes(v.id)).reduce((b, v) => b + v.amount, 0), 0);
 
 /* ---------- 金額（プレビュー・印刷用の見本） ---------- */
 const amountOfFund = (name: string) => { let h = 11; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return (h % 9000) * 1000 + 500000; };
 const toNum = (s: string) => Number(s.replace(/[^0-9-]/g, '')) || 0;
-const sideAmount = (s: Side): number | '' => (s.method === '資金科目指定' ? s.funds.reduce((a, f) => a + amountOfFund(f), 0) : s.method === '金額手入力' ? toNum(s.amount) : s.method === '空白設定' ? '' : 0);
+const sideAmount = (s: Side): number | '' => (s.method === '資金科目指定' ? s.funds.reduce((a, f) => a + amountOfFund(f), 0) : s.method === '元帳表示による伝票選択' ? pickedAmount(s) : s.method === '金額手入力' ? toNum(s.amount) : s.method === '空白設定' ? '' : 0);
 /** 計算式（L2-R1 など）を、各行の金額で計算する */
 const evalFormula = (f: string, rows: AnalysisRow[]): number | '' => {
   const expr = f.toUpperCase().replace(/\s/g, '');
@@ -89,7 +107,8 @@ export function ShushiBunsekiSetup({ accent, toast }: { accent: string; toast: (
   const saved = useAnalysisRows();
   const [d, setD] = useState<AnalysisRow[]>(() => clone(saved));
   const [sel, setSel] = useState<number | null>(() => (saved.length ? 0 : null));
-  const fileRef = useRef<HTMLInputElement>(null);
+  /** 伝票を選ぶ画面（どちら側のどの資金科目か） */
+  const [pick, setPick] = useState<{ key: 'left' | 'right'; fund: string; ids: string[] } | null>(null);
   const dirty = JSON.stringify(d) !== JSON.stringify(saved);
   const cur = sel != null ? d[sel] : null;
   const put = (i: number, r: AnalysisRow) => setD((x) => x.map((y, k) => (k === i ? r : y)));
@@ -106,7 +125,9 @@ export function ShushiBunsekiSetup({ accent, toast }: { accent: string; toast: (
     const off = !s;
     const methods = key === 'left' ? LEFT_METHODS : RIGHT_METHODS;
     const funds = key === 'left' ? INCOME_FUNDS : EXPENSE_FUNDS;
-    const fundOn = !!s && s.method === '資金科目指定';
+    // 資金科目指定と元帳表示による伝票選択は、資金科目にチェックを付けられる（確認メモ #490）
+    const ledger = !!s && s.method === '元帳表示による伝票選択';
+    const fundOn = !!s && (s.method === '資金科目指定' || ledger);
     return (
       <div data-analysis-side={key} style={{ border: '1px solid #e2e8ee', borderRadius: 10, padding: '10px 12px', display: 'grid', gap: 8, alignContent: 'start', opacity: off ? 0.55 : 1, minWidth: 0 }}>
         <b style={{ fontSize: 14 }}>{key === 'left' ? '収入側' : '支出側'}</b>
@@ -124,9 +145,13 @@ export function ShushiBunsekiSetup({ accent, toast }: { accent: string; toast: (
           {funds.map((f, i) => {
             const on = !!s?.funds.includes(f.name);
             return (
-              <label key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 8px', paddingLeft: 8 + f.depth * 16, fontSize: 14, fontWeight: f.total ? 700 : 400, color: fundOn ? '#22303c' : '#9aa5b1', background: f.total ? '#f6f8fa' : undefined, cursor: fundOn ? 'pointer' : 'default' }}>
-                <input type="checkbox" disabled={!fundOn} checked={on} onChange={() => s && putSide(key, { funds: on ? s.funds.filter((x) => x !== f.name) : [...s.funds, f.name] })} style={{ margin: 0 }} />{f.name}
-              </label>
+              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 8px', paddingLeft: 8 + f.depth * 16, background: f.total ? '#f6f8fa' : undefined }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0, fontSize: 14, fontWeight: f.total ? 700 : 400, color: fundOn ? '#22303c' : '#9aa5b1', cursor: fundOn ? 'pointer' : 'default' }}>
+                  <input type="checkbox" disabled={!fundOn} checked={on} onChange={() => s && putSide(key, { funds: on ? s.funds.filter((x) => x !== f.name) : [...s.funds, f.name] })} style={{ margin: 0 }} />{f.name}
+                </label>
+                {/* チェックした科目は、集計する伝票を選ぶ（確認メモ #491。ダブルクリックではなくボタン） */}
+                {ledger && on && !f.total && <button type="button" data-analysis-pick={f.name} onClick={() => setPick({ key, fund: f.name, ids: [...(s?.picks?.[f.name] ?? [])] })} style={{ ...btn(accent, false, true), padding: '2px 8px', fontSize: 12, flexShrink: 0 }}>伝票を選ぶ（{s?.picks?.[f.name]?.length ?? 0} 件）</button>}
+              </div>
             );
           })}
         </div>
@@ -177,9 +202,7 @@ export function ShushiBunsekiSetup({ accent, toast }: { accent: string; toast: (
         <button type="button" data-analysis-add onClick={() => { setD((x) => [...x, newRow()]); setSel(d.length); }} style={btn(accent, false, true)}>行追加</button>
         <button type="button" data-analysis-del disabled={sel == null} onClick={() => { if (sel == null) return; setD((x) => x.filter((_, k) => k !== sel)); setSel(d.length > 1 ? Math.max(0, sel - 1) : null); }} style={{ ...btn('#c0392b', false, true), opacity: sel == null ? 0.5 : 1 }}>行削除</button>
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-          <button type="button" data-analysis-read onClick={() => fileRef.current?.click()} style={btn('#5b6773', false, true)}>設定読込</button>
-          <button type="button" data-analysis-write onClick={exportFile} style={btn('#5b6773', false, true)}>設定書込</button>
-          <input ref={fileRef} type="file" accept=".csb" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ''; }} />
+          <ImportExportButton name="収支分析表の設定" accent={accent} format="収支分析表ファイル .csb" exportDesc={null} onExport={exportFile} importDesc="読み込んだ内容は「決定」で確定します。" accept=".csb" onImport={(f) => void importFile(f)} />
         </span>
       </div>
 
@@ -194,6 +217,43 @@ export function ShushiBunsekiSetup({ accent, toast }: { accent: string; toast: (
           {cur?.diff === '計算式' && <div><span style={{ ...lbl, display: 'flex', alignItems: 'center', gap: 4 }}>計算式<HelpTip text={['収入の２行目は L2、支出の１行目は R1 と入力します', '入力例：L2-R1']} /></span><input className="field-input" data-analysis-formula value={cur.formula} onChange={(e) => sel != null && put(sel, { ...cur, formula: e.target.value.toUpperCase() })} placeholder="L2-R1" style={field} /></div>}
         </div>
       </div>
+
+      {pick && (() => {
+        const list = ledgerVouchers(pick.fund);
+        const total = list.filter((v) => pick.ids.includes(v.id)).reduce((a, v) => a + v.amount, 0);
+        const thv: CSSProperties = { ...th, position: 'sticky', top: 0 };
+        return (
+          <Modal open onClose={() => setPick(null)} width={720} title={`伝票の選択　${pick.fund}`}>
+            <div data-analysis-pick-modal style={{ padding: '14px 22px 18px', display: 'grid', gap: 12 }}>
+              <div style={{ border: '1px solid #e2e8ee', borderRadius: 8, maxHeight: 360, overflowY: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead><tr><th style={{ ...thv, width: 40 }}><input type="checkbox" aria-label="すべて選ぶ" checked={pick.ids.length === list.length} onChange={(e) => setPick({ ...pick, ids: e.target.checked ? list.map((v) => v.id) : [] })} style={{ margin: 0 }} /></th><th style={thv}>日付</th><th style={{ ...thv, textAlign: 'right' }}>Seq</th><th style={thv}>摘要</th><th style={{ ...thv, textAlign: 'right' }}>金額</th></tr></thead>
+                  <tbody>
+                    {list.map((v) => {
+                      const on = pick.ids.includes(v.id);
+                      return (
+                        <tr key={v.id} data-analysis-voucher={v.id} onClick={() => setPick({ ...pick, ids: on ? pick.ids.filter((x) => x !== v.id) : [...pick.ids, v.id] })} style={{ cursor: 'pointer', background: on ? '#f1f7f4' : undefined }}>
+                          <td style={td}><input type="checkbox" readOnly checked={on} style={{ margin: 0, pointerEvents: 'none' }} /></td>
+                          <td style={td}>{v.date}</td>
+                          <td style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{v.seq}</td>
+                          <td style={td}>{v.memo}</td>
+                          <td style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{v.amount.toLocaleString()}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span data-analysis-pick-total style={{ fontSize: 14, color: '#5b6773' }}>{pick.ids.length} 件　{total.toLocaleString()} 円</span>
+                <span style={{ flex: 1 }} />
+                <button type="button" onClick={() => setPick(null)} style={btn()}>キャンセル</button>
+                <button type="button" className="submit-btn" data-analysis-pick-ok onClick={() => { const s = cur?.[pick.key]; if (s) putSide(pick.key, { picks: { ...(s.picks ?? {}), [pick.fund]: pick.ids } }); setPick(null); }} style={btn(accent, true)}>決定</button>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
         {dirty && <span data-analysis-dirty style={{ fontSize: 12, fontWeight: 700, padding: '3px 8px', borderRadius: 8, background: '#fff7e6', color: '#8a5a00' }}>決定で変更内容を確定してください。</span>}
