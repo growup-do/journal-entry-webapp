@@ -166,7 +166,7 @@ function CompactMenu({ accent, active, onSelect, afterHome }: Omit<Props, 'compa
 }
 
 /** 折りたたみ時のアイコンボタン（44×44） */
-export const iconBtn: CSSProperties = { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, width: 56, minHeight: 44, margin: '0 auto', padding: '6px 2px 5px', border: 'none', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', background: 'transparent' };
+export const iconBtn: CSSProperties = { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, width: 56, minHeight: 44, margin: '0 auto 8px', padding: '6px 2px 5px', border: 'none', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', background: 'transparent' };
 
 /** 折りたたみ時のアイコンの下に出す分類名（確認メモ #481）。「・」の後ろで折り返す */
 export function RailLabel({ text, color }: { text: string; color: string }) {
