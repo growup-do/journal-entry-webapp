@@ -418,7 +418,7 @@ function VoucherEntry({ onNavigate, topOffset }: { onNavigate: (label: string) =
   // 参照パネルを開くと本文を左に押し出す：画面の幅が 1600px 以上のとき（確認メモ #243）
   const pushOut = usePanelPush(wide);
   const smallInput: CSSProperties = { padding: '4px 8px', border: '1px solid #cfd8e0', borderRadius: 7, fontSize: 14, fontFamily: 'inherit' };
-  /** 明細の列：コード（行番号）｜摘要・取引先｜（入力予備１）｜（入力予備２）｜（消費税コード）｜金額｜行の操作（挿入・削除）。入力予備は入力の変更で有効にしたときだけ（行ごとに持つ。確認メモ #188）、消費税コードは特殊摘要伝票のときだけ（確認メモ #190） */
+  /** 明細の列：行（行番号）｜摘要・取引先｜（入力予備１）｜（入力予備２）｜（消費税コード）｜金額｜行の操作（挿入・削除）。入力予備は入力の変更で有効にしたときだけ（行ごとに持つ。確認メモ #188）、消費税コードは特殊摘要伝票のときだけ（確認メモ #190） */
   const sp1 = inp.spare1, sp2 = inp.spare2;
   const extraCols = (sp1 ? 1 : 0) + (sp2 ? 1 : 0) + (rowTaxOn ? 1 : 0);
   const GRID = ['52px', 'minmax(0,1fr)', ...(sp1 ? ['96px'] : []), ...(sp2 ? ['96px'] : []), ...(rowTaxOn ? ['172px'] : []), extraCols ? '150px' : '170px', extraCols ? '116px' : '158px'].join(' ');
@@ -543,10 +543,10 @@ function VoucherEntry({ onNavigate, topOffset }: { onNavigate: (label: string) =
                 ))}
               </div>
 
-              {/* 3段目：明細（コード｜摘要／取引先｜金額｜行の操作）。はじめから 6 行目まで入力できる（確認メモ #155） */}
+              {/* 3段目：明細（行｜摘要／取引先｜金額｜行の操作）。はじめから 6 行目まで入力できる（確認メモ #155）。左端の列の見出しは「行」（確認メモ #513） */}
               <div className="pp-table" style={{ gridTemplateColumns: '1fr' }}>
                 <div className="pp-row" style={{ gridTemplateColumns: GRID }}>
-                  <div className="pp-lab">コード<span className="pp-sub">行</span></div>
+                  <div className="pp-lab">行</div>
                   <div className="pp-lab" style={{ fontSize: 14 }}>{children ? '特殊摘要科目（子）／取引先' : '摘要／取引先'}</div>
                   {sp1 && <div className="pp-lab" title="入力予備１（行ごとに入力します）" style={{ fontSize: 14 }}>予備１</div>}
                   {sp2 && <div className="pp-lab" title="入力予備２（行ごとに入力します）" style={{ fontSize: 14 }}>予備２</div>}

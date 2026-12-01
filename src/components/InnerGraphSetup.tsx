@@ -2,11 +2,13 @@
 //   ページごとに、印刷するグラフ（財務分析内訳グラフは分析項目、推移内訳グラフは科目）を選ぶ。
 //   1ページのグラフ数は、財務分析内訳グラフは 9 で固定、推移内訳グラフは詳細設定のグラフ数（3 か 8）。
 //   現行の「ボタンを押して1つずつ設定する」方式ではなく、ページの一覧と、そのページの枠を並べて選ぶ。
+//   グラフごとに区分を選ぶ。選べるのは起動中の区分と、その下に属する区分すべて（集計区分・入力区分とも。確認メモ #517）。
 //   設定は帳票ごとに1つ。決定で確定する。プロトタイプなので画面を読み込み直すと既定に戻る。
 
 import { useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
 import { ANALYSIS_ITEMS } from '../data';
+import { divisionLabel, flattenDivisions, useSession, type Session } from '../store/session';
 import { EXPENSE_FUNDS, INCOME_FUNDS } from './ShushiBunsekiSetup';
 import { btn, input } from './ui';
 
@@ -16,33 +18,46 @@ export type InnerGraphKind = '財務分析内訳グラフ' | '経月推移内訳
 export const innerGraphItems = (kind: InnerGraphKind): string[] =>
   kind === '財務分析内訳グラフ' ? ANALYSIS_ITEMS.map((a) => a.name) : [...INCOME_FUNDS, ...EXPENSE_FUNDS].filter((f) => !f.total && f.depth === 0).map((f) => f.name);
 
+/** 起動中の区分の下に属する区分（起動中の区分そのものは含めない。合算区分は構成する区分） */
+export function innerGraphDivisions(s: Session): string[] {
+  const merge = (s.merges ?? []).find((m) => m.name === s.division);
+  if (merge) return merge.members.filter((x) => x !== s.division);
+  const all = flattenDivisions(s.tree);
+  const hit = all.find((x) => divisionLabel(x.node) === s.division || x.node.name === s.division)?.node ?? s.tree;
+  return flattenDivisions(hit).slice(1).filter((x) => divisionLabel(x.node) !== s.division).map((x) => divisionLabel(x.node));
+}
+
+/** グラフの枠：印刷する項目と区分（div が空なら起動中の区分） */
+export interface InnerSlot { item: string; div: string }
 const MAX = 9;
-const fill = (names: string[]) => [...names, ...Array(MAX).fill('')].slice(0, MAX);
-const defaults = (kind: InnerGraphKind): string[][] => {
+const fill = (names: string[]): InnerSlot[] => [...names, ...Array(MAX).fill('')].slice(0, MAX).map((item) => ({ item, div: '' }));
+const defaults = (kind: InnerGraphKind): InnerSlot[][] => {
   const items = innerGraphItems(kind);
   const per = kind === '財務分析内訳グラフ' ? 9 : 8;
-  const pages: string[][] = [];
+  const pages: InnerSlot[][] = [];
   for (let i = 0; i < items.length && pages.length < 3; i += per) pages.push(fill(items.slice(i, i + per)));
   return pages;
 };
 
 /* ---------- 帳票ごとに1つの設定 ---------- */
-const store = new Map<InnerGraphKind, string[][]>();
+const store = new Map<InnerGraphKind, InnerSlot[][]>();
 const subs = new Set<() => void>();
 const getPages = (k: InnerGraphKind) => { if (!store.has(k)) store.set(k, defaults(k)); return store.get(k)!; };
-const setPages = (k: InnerGraphKind, p: string[][]) => { store.set(k, p); subs.forEach((f) => f()); };
+const setPages = (k: InnerGraphKind, p: InnerSlot[][]) => { store.set(k, p); subs.forEach((f) => f()); };
 export const useInnerGraphPages = (k: InnerGraphKind) => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => getPages(k));
-const clone = (p: string[][]) => p.map((x) => [...x]);
+const clone = (p: InnerSlot[][]) => p.map((x) => x.map((y) => ({ ...y })));
 
 export function InnerGraphSetup({ kind, perPage, accent, toast }: { kind: InnerGraphKind; perPage: number; accent: string; toast: (m: string) => void }) {
   const saved = useInnerGraphPages(kind);
-  const [d, setD] = useState<string[][]>(() => clone(saved));
+  const s = useSession();
+  const divs = innerGraphDivisions(s);
+  const [d, setD] = useState<InnerSlot[][]>(() => clone(saved));
   const [sel, setSel] = useState(0);
   const dirty = JSON.stringify(d) !== JSON.stringify(saved);
   const items = innerGraphItems(kind);
   const page = d[sel];
-  const used = (p: string[]) => p.slice(0, perPage).filter(Boolean).length;
-  const setSlot = (i: number, v: string) => setD((x) => x.map((p, k) => (k === sel ? p.map((y, j) => (j === i ? v : y)) : p)));
+  const used = (p: InnerSlot[]) => p.slice(0, perPage).filter((x) => x.item).length;
+  const setSlot = (i: number, v: Partial<InnerSlot>) => setD((x) => x.map((p, k) => (k === sel ? p.map((y, j) => (j === i ? { ...y, ...v } : y)) : p)));
   const move = (dir: -1 | 1) => {
     const to = sel + dir;
     if (to < 0 || to >= d.length) return;
@@ -85,13 +100,19 @@ export function InnerGraphSetup({ kind, perPage, accent, toast }: { kind: InnerG
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
               {page.slice(0, perPage).map((v, i) => (
-                <label key={i} data-inner-slot={i + 1} style={{ display: 'grid', gap: 4, padding: '8px 10px', border: '1px solid #e2e8ee', borderRadius: 8, background: v ? '#fff' : '#f7f9fa', minWidth: 0 }}>
-                  <span style={lbl}>グラフ {i + 1}</span>
-                  <select className="field-input" value={v} onChange={(e) => setSlot(i, e.target.value)} style={{ ...input, padding: '5px 8px', minWidth: 0 }}>
+                <div key={i} data-inner-slot={i + 1} style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', alignItems: 'center', gap: '4px 6px', padding: '8px 10px', border: '1px solid #e2e8ee', borderRadius: 8, background: v.item ? '#fff' : '#f7f9fa', minWidth: 0 }}>
+                  <span style={{ ...lbl, gridColumn: '1 / -1' }}>グラフ {i + 1}</span>
+                  <span style={lbl}>項目</span>
+                  <select className="field-input" aria-label={`グラフ ${i + 1} の項目`} title={v.item || undefined} value={v.item} onChange={(e) => setSlot(i, { item: e.target.value })} style={{ ...input, padding: '5px 8px', minWidth: 0 }}>
                     <option value="">（空き）</option>
                     {items.map((o) => <option key={o}>{o}</option>)}
                   </select>
-                </label>
+                  <span style={lbl}>区分</span>
+                  <select className="field-input" data-inner-div aria-label={`グラフ ${i + 1} の区分`} title={v.div || s.division} disabled={!v.item} value={v.div} onChange={(e) => setSlot(i, { div: e.target.value })} style={{ ...input, padding: '5px 8px', minWidth: 0, opacity: v.item ? 1 : 0.5 }}>
+                    <option value="">{s.division}</option>
+                    {(v.div && !divs.includes(v.div) ? [v.div, ...divs] : divs).map((o) => <option key={o}>{o}</option>)}
+                  </select>
+                </div>
               ))}
             </div>
           </div>

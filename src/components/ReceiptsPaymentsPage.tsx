@@ -69,6 +69,10 @@ export function ReceiptsPaymentsPage({ variant, accent }: Props) {
   const [stampTarget, setStampTarget] = useState(0);
   const stampFile = useRef<HTMLInputElement>(null);
   const toast = useToast();
+  /** 詳細設定を開いたときの内容（キャンセル・× で戻す。確認メモ #518） */
+  const detailSnap = useRef<{ subjects: Set<string>; signers: string[]; titles: typeof TITLES; stamps: (string | null)[] } | null>(null);
+  const openDetail = () => { detailSnap.current = { subjects: new Set(subjects), signers: [...signers], titles, stamps: [...stamps] }; setDetailOpen(true); };
+  const cancelDetail = () => { const v = detailSnap.current; if (v) { setSubjects(v.subjects); setSigners(v.signers); setTitles(v.titles); setStamps(v.stamps); } setDetailOpen(false); };
   const pickStamp = (i: number) => { setStampTarget(i); if (stampFile.current) { stampFile.current.value = ''; stampFile.current.click(); } };
   const onStampFile = (f: File | undefined) => {
     if (!f) return;
@@ -124,7 +128,7 @@ export function ReceiptsPaymentsPage({ variant, accent }: Props) {
       accent={accent}
       title="収入・支出調書 印刷"
       badge={badge}
-      tools={[{ label: '印刷', onClick: openPrint, icon: 'print', title: '収入・支出調書を印刷します' }, { label: '詳細設定', onClick: () => setDetailOpen(true), icon: 'sliders', iconOnly: true, title: '対象科目・決裁印影・タイトル／メッセージ' }, { label: '未出力数', onClick: () => setCountOpen(true), icon: 'count', iconOnly: true, title: 'まだ印刷していない伝票の数（月別）' }]}
+      tools={[{ label: '印刷', onClick: openPrint, icon: 'print', title: '収入・支出調書を印刷します' }, { label: '詳細設定', onClick: openDetail, icon: 'sliders', iconOnly: true, title: '対象科目・決裁印影・タイトル／メッセージ' }, { label: '未出力数', onClick: () => setCountOpen(true), icon: 'count', iconOnly: true, title: 'まだ印刷していない伝票の数（月別）' }]}
       // 伺の種類は一覧表のすぐ上のタブ（試算表の部の切替と同じ。← → キーでも切り替わる）
       parts={{ items: KINDS.map((x) => x.label), current: Math.max(0, KINDS.findIndex((x) => x.key === kind)), onChange: (i) => setKind(KINDS[i].key) }}
       controlsFull
@@ -194,7 +198,7 @@ export function ReceiptsPaymentsPage({ variant, accent }: Props) {
                 <span style={{ color: '#7a8794' }}>対象の伝票</span><span><b>{targets.length}</b> 件（一覧で「対象」にチェックした伝票）</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <button type="button" className="btn-outline" onClick={() => setDetailOpen(true)} style={btn()}>対象科目などの詳細設定</button>
+                <button type="button" className="btn-outline" onClick={openDetail} style={btn()}>対象科目などの詳細設定</button>
                 <span style={{ fontSize: 12, color: '#8290a0' }}>伺書の対象科目・表題・捺印欄は、画面上部の「詳細設定」と同じ内容です。</span>
               </div>
               <div style={{ fontSize: 12, color: '#8290a0', lineHeight: 1.7 }}>この画面から印刷できるのは収入・支出調書（伺書）だけです。日記帳・伝票・振替伝票は、仕訳日記帳や伝票入力の画面にある「印刷」から印刷します。</div>
@@ -205,7 +209,7 @@ export function ReceiptsPaymentsPage({ variant, accent }: Props) {
       <PreviewModal open={previewOpen} onClose={() => setPreviewOpen(false)} title={docTitle} accent={accent} data={printData} />
 
       {/* 詳細設定 */}
-      <Modal open={detailOpen} onClose={() => setDetailOpen(false)} width={1000} title="詳細設定">
+      <Modal open={detailOpen} onClose={cancelDetail} width={1000} title="詳細設定">
         <div style={{ padding: '14px 22px 20px' }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
             <div>
@@ -250,8 +254,9 @@ export function ReceiptsPaymentsPage({ variant, accent }: Props) {
           </div>
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
             <button type="button" className="btn-outline" onClick={() => { setTitles(TITLES); setSigners(['会計責任者', '出納責任者', '担 当 者']); setSubjects(new Set()); setStamps([null, null, null]); }} style={{ ...btn(), marginRight: 'auto' }}>リセット</button>
-            <button type="button" className="submit-btn" onClick={() => { setDetailOpen(false); toast.show('詳細設定を保存しました'); }} style={btn(true)}>決定</button>
-            <button type="button" onClick={() => setDetailOpen(false)} style={btn()}>中止</button>
+            {/* ボタンは キャンセル・登録 の順（確認メモ #518） */}
+            <button type="button" onClick={cancelDetail} style={btn()} data-rp-detail-cancel>キャンセル</button>
+            <button type="button" className="submit-btn" onClick={() => { setDetailOpen(false); toast.show('詳細設定を登録しました'); }} style={btn(true)} data-rp-detail-ok>登録</button>
           </div>
         </div>
       </Modal>

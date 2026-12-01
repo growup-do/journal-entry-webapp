@@ -4,7 +4,8 @@
 //   附属明細書の明細入力も、印刷の準備としてここに置く（科目設定・監視は「決算附属明細書設定」）。
 //   合算テーブル（内訳表の横軸）は、内訳表の帳票ごとに指定できるので置かない（確認メモ #493）。
 //   印刷は画面内で完結：出力先（基本条件つき）・詳細設定・設定・編集 のタブを横に並べる（収支分析表と同じ構成。確認メモ #503）。
-//   確認メモ #163：画面上部に「キャンセル」を置く。保存していない変更（注記・明細・財産目録の行設定・合算テーブル）を破棄し、最後に保存した内容へ戻す。
+//   保存は帳票ごと（確認メモ #512）：各帳票の 設定・編集 の下に「キャンセル」「保存」を置く（収支分析表と同じ構成）。
+//     キャンセルはその帳票の保存していない変更を破棄し、最後に保存した内容へ戻す。保存していない帳票は左の一覧に「未保存」と出す。
 //   確認メモ #238：メニューの「別紙」は廃止し、「帳票の印刷」の中区分の1つにした（embedded で帳票の印刷の中に描く）。
 //     小区分は 計算書類に対する注記／附属明細書（別紙3）／財産目録。表示条件（帳票選択・就労支援・授産）を満たさない別紙は一覧に出さない。
 //     ⑩⑪ は共通印刷設定＝有（印刷の詳細設定に「共通の印刷設定を反映」を置く）。
@@ -27,9 +28,9 @@ import { NUM, TD, TH } from './ReportShell';
 import { ToastView, useToast } from './Toast';
 import { HelpTip, Notice, SettingsShell, btn, card, cardHead, input, numInput, toInt, yen } from './ui';
 import { ACCOUNTS, displayName } from '../data';
-import { useSession, type Session } from '../store/session';
+import { divisionLabel, flattenDivisions, useSession, type Session } from '../store/session';
 
-type Editor = 'note' | 'detail' | 'auto' | 'inventory' | 'tsumi';
+type Editor = 'note' | 'detail' | 'auto' | 'inventory' | 'tsumi' | 'kashi';
 type Group = '計算書類に対する注記' | '附属明細書' | '財産目録';
 interface Sheet { id: string; group: Group; no: string; name: string; unit: '法人全体' | '拠点区分' | ''; editor: Editor; /** 対象事業がない（就労支援・授産）。表示条件を満たさない */ na?: boolean; /** 自動作成の元になるデータ */ source?: string; /** 表示条件の説明 */ cond?: string; /** 帳票選択の様式キー（使用にしたときだけ表示） */ form?: string; /** 共通印刷設定＝有 */ common?: boolean }
 
@@ -45,7 +46,8 @@ const DETAIL_SHEETS: [string, string, Sheet['unit'], Editor, string?, string?][]
   [MARU[2], '補助金事業等収益明細書', '法人全体', 'detail'],
   // 現行に明細入力がないので、伝票登録時に入力した明細データから自動で作成する（確認メモ #461）
   [MARU[3], '事業区分間及び拠点区分間繰入金明細書', '法人全体', 'auto', STMT_SOURCE],
-  [MARU[4], '事業区分間及び拠点区分間貸付金（借入金）残高明細書', '法人全体', 'detail'],
+  // ⑤⑭ 貸付金（借入金）残高明細書：明細の種類（短期・長期）ごとに入力する（確認メモ #515・#516）
+  [MARU[4], '事業区分間及び拠点区分間貸付金（借入金）残高明細書', '法人全体', 'kashi'],
   // 基本金明細書・サービス区分間繰入金明細書も、伝票登録時の明細データから自動で作成する（確認メモ #500・#488）
   [MARU[5], '基本金明細書', '法人全体', 'auto', STMT_SOURCE],
   [MARU[6], '国庫補助金等特別積立金明細書', '法人全体', 'detail'],
@@ -56,7 +58,7 @@ const DETAIL_SHEETS: [string, string, Sheet['unit'], Editor, string?, string?][]
   // 積立金・積立資産明細書：決算附属明細書設定で選んだ科目ごとに摘要を入れる（確認メモ #489）
   [MARU[11], '積立金・積立資産明細書', '拠点区分', 'tsumi'],
   [MARU[12], 'サービス区分間繰入金明細書', '拠点区分', 'auto', STMT_SOURCE],
-  [MARU[13], 'サービス区分間貸付金（借入金）残高明細書', '拠点区分', 'detail'],
+  [MARU[13], 'サービス区分間貸付金（借入金）残高明細書', '拠点区分', 'kashi'],
   [MARU[14], '就労支援事業別事業活動明細書', '拠点区分', 'auto', undefined, `${SHUROU}、または${SHUROU_S}`],
   [MARU[14] + '-2', '就労支援事業別事業活動明細書（多機能事業所用等）', '拠点区分', 'auto', undefined, `${SHUROU}、または${SHUROU_S}`],
   [MARU[15], '就労支援事業製造原価明細書', '拠点区分', 'auto', undefined, SHUROU],
@@ -83,7 +85,18 @@ const condText = (x: Sheet) => x.cond ?? (x.form ? formCond(x.form).label : '');
 
 /** 明細入力の列と初期データ（num＝金額の列） */
 const KURIIRE_COLS = ['繰入元の区分', '繰入先の区分', '繰入金の財源', '金額', '使用目的等'];
-const KASHI_COLS = ['貸付元の区分', '借入先の区分', '前年度末残高', '当期増加額', '当期減少額', '期末残高', '使用目的等'];
+/** ⑤⑭ 貸付金（借入金）残高明細書（確認メモ #515・#516）。
+ *  明細の種類ごとに 貸付元の区分・借入先の区分・前年度末残高・使用目的等 を入れる。区分は明細の種類に合わせて事業区分・拠点区分・サービス区分から選ぶ。
+ *  当期の増加額・減少額は伝票から集計する（プロトタイプでは 0） */
+type KashiKind = '事業区分' | '拠点区分' | 'サービス区分';
+const KASHI_GROUPS: Record<string, { name: string; kind: KashiKind }[]> = {
+  d5: [{ name: '事業区分間の短期明細', kind: '事業区分' }, { name: '事業区分間の長期明細', kind: '事業区分' }, { name: '拠点区分間の短期明細', kind: '拠点区分' }, { name: '拠点区分間の長期明細', kind: '拠点区分' }],
+  d14: [{ name: 'サービス区分間の短期明細', kind: 'サービス区分' }, { name: 'サービス区分間の長期明細', kind: 'サービス区分' }],
+};
+/** 入力の列（先頭は明細の種類） */
+const KASHI_IN_COLS = ['明細の種類', '貸付元の区分', '借入先の区分', '前年度末残高', '使用目的等'];
+/** 印刷の列 */
+const KASHI_COLS = ['明細の種類', '貸付元の区分', '借入先の区分', '前年度末残高', '当期増加額', '当期減少額', '期末残高', '使用目的等'];
 const DETAILS: Record<string, { cols: string[]; num: number[]; rows: string[][]; hint?: string; /** 一覧から選ぶ列（列の番号 → 選択肢） */ choices?: Record<number, string[]> }> = {
   // 借入金明細書：行は科目に結び付く（先頭の列＝科目）。入力は KariireDetail（確認メモ #394）
   d1: { cols: KARIIRE_COLS, num: KARIIRE_NUM, rows: KARIIRE_ROWS },
@@ -94,13 +107,13 @@ const DETAILS: Record<string, { cols: string[]; num: number[]; rows: string[][];
     ['令和8年8月3日', '法人の役職員', '施設', '500000', '500000', '002 保育事業']], hint: '伝票入力で寄附金の伝票を登録し、明細書への登録画面で「登録する」を選んだ金額は、ここに1件ずつ追加されます。' },
   d3: { cols: ['拠点名', '補助金の種類', '交付者', '目的', '当期収益額', '備考'], num: [4], rows: [['チャイルド保育園', '市区町村補助金', '○○市', '延長保育事業', '660000', ''], ['チャイルド保育園', '市区町村補助金', '○○市', '障害児保育事業', '0', '']], hint: '「科目から明細を作成する」（決算附属明細書設定）が有効な場合は、科目ごとに拠点名・目的を設定します。' },
   d4: { cols: KURIIRE_COLS, num: [3], rows: [['チャイルド保育園', '本部', '委託費収入', '1200000', '本部経費']] },
-  d5: { cols: KASHI_COLS, num: [2, 3, 4, 5], rows: [['本部', 'チャイルド保育園', '0', '0', '0', '0', '運転資金']] },
+  d5: { cols: KASHI_IN_COLS, num: [3], rows: [['拠点区分間の短期明細', '本部', 'チャイルド保育園', '500000', '運転資金']] },
   d6: { cols: ['区分', '前期末残高', '当期組入額', '当期取崩額', '当期末残高'], num: [1, 2, 3, 4], rows: [['第1号基本金', '25800000', '0', '0', '25800000'], ['第2号基本金', '0', '0', '0', '0'], ['第3号基本金', '0', '0', '0', '0']], hint: '組入・取崩が発生していなくても印刷する場合は、印刷の詳細設定で指定します。' },
   d7: { cols: ['区分並びに積立・取崩の事由', '補助金の種類', '前期繰越額', '当期積立額', '当期取崩額', '当期末残高'], num: [2, 3, 4, 5], rows: [['園舎建設', '国庫補助金', '8400000', '0', '420000', '7980000']] },
   d9: { cols: ['科目', '期首残高', '当期増加額', '当期減少額（目的使用）', '当期減少額（その他）', '期末残高'], num: [1, 2, 3, 4, 5], rows: [['賞与引当金', '1500000', '1693000', '1500000', '0', '1693000'], ['退職給付引当金', '0', '0', '0', '0', '0']] },
   d12: { cols: ['積立金・積立資産の名称', '前期末残高', '当期増加額', '当期減少額', '当期末残高', '摘要'], num: [1, 2, 3, 4], rows: [['施設整備等積立金／積立資産', '0', '0', '0', '0', ''], ['人件費積立金／積立資産', '0', '0', '0', '0', '']] },
   d13: { cols: KURIIRE_COLS, num: [3], rows: [['保育事業', '子育て支援', '委託費収入', '300000', '事業費の補填']] },
-  d14: { cols: KASHI_COLS, num: [2, 3, 4, 5], rows: [['保育事業', '一時預かり', '0', '0', '0', '0', '運転資金']] },
+  d14: { cols: KASHI_IN_COLS, num: [3], rows: [['サービス区分間の短期明細', '保育事業', '子育て支援', '200000', '運転資金']] },
 };
 
 /** 寄附金収益明細書の印刷：寄附者の属性と区分ごとにまとめ、件数・寄附金額・うち基本金組入額を集計する（明細は1件ずつ入力。確認メモ #419） */
@@ -270,10 +283,36 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
   /** 最後に保存した内容。「保存」で更新し、「キャンセル」でここへ戻す */
   const draft: Draft = { rows, notes, tables, inv, tsumiNote };
   const [saved, setSaved] = useState<Draft>(() => cloneDraft(draft));
-  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
-  const saveAll = () => { setSaved(cloneDraft(draft)); toast.show('別紙の内容を保存しました'); };
-  const restoreSaved = () => { const d = cloneDraft(saved); setRows(d.rows); setNotes(d.notes); setTables(d.tables); setInv(d.inv); setTsumiNote(d.tsumiNote); setInvSel(null); toast.show('変更を破棄し、最後に保存した内容に戻しました'); };
-  const cancelAll = () => { if (!dirty) { toast.show('保存していない変更はありません'); return; } setAsk({ msg: '保存していない変更（注記・明細・財産目録の行設定）を破棄して、最後に保存した内容に戻しますか？', ok: '変更を破棄', run: restoreSaved }); };
+  /** 帳票ごとの編集内容（確認メモ #512） */
+  const partOf = (d: Draft, x: Sheet): unknown => (x.editor === 'note' ? [d.notes[x.id], d.tables[x.id]] : x.editor === 'inventory' ? d.inv : x.editor === 'tsumi' ? d.tsumiNote : x.editor === 'detail' || x.editor === 'kashi' ? d.rows[x.id] : null);
+  /** base の、帳票 x の部分だけを from の内容にする */
+  const withPart = (base: Draft, from: Draft, x: Sheet): Draft => {
+    const n = cloneDraft(base), f = cloneDraft(from);
+    if (x.editor === 'note') { n.notes[x.id] = f.notes[x.id]; n.tables[x.id] = f.tables[x.id]; }
+    else if (x.editor === 'inventory') n.inv = f.inv;
+    else if (x.editor === 'tsumi') n.tsumiNote = f.tsumiNote;
+    else if (x.editor === 'detail' || x.editor === 'kashi') n.rows[x.id] = f.rows[x.id];
+    return n;
+  };
+  const sheetDirty = (x: Sheet) => JSON.stringify(partOf(draft, x)) !== JSON.stringify(partOf(saved, x));
+  /** 貸付元と借入先に同じ区分を選んだ行がある */
+  const kashiSame = (x: Sheet) => x.editor === 'kashi' && (rows[x.id] ?? []).some((r) => !!r[1] && r[1] === r[2]);
+  const saveSheet = (x: Sheet) => {
+    if (kashiSame(x)) { toast.show('貸付元の区分と借入先の区分に同じ区分は選べません'); return; }
+    setSaved(withPart(saved, draft, x)); toast.show(`${x.name}を保存しました`);
+  };
+  const cancelSheet = (x: Sheet) => { const n = withPart(draft, saved, x); setRows(n.rows); setNotes(n.notes); setTables(n.tables); setInv(n.inv); setTsumiNote(n.tsumiNote); setInvSel(null); toast.show('変更を取り消しました'); };
+  /** ⑤⑭ で選べる区分。サービス区分は起動中の区分が属する拠点区分の中（拠点区分より上で起動中なら全体）から選ぶ */
+  const kashiChoices = (kind: KashiKind): string[] => {
+    const all = flattenDivisions(s.tree);
+    let base = s.tree;
+    if (kind === 'サービス区分') {
+      const me = all.find((x) => divisionLabel(x.node) === s.division || x.node.name === s.division);
+      const kyoten = me && all.find((x) => x.node.kind === '拠点区分' && me.path.includes(x.node.name));
+      if (kyoten) base = kyoten.node;
+    }
+    return flattenDivisions(base).filter((x) => x.node.kind === kind).map((x) => x.node.name);
+  };
 
   const sheet = SHEETS.find((x) => x.id === cur && shown(x)) ?? SHEETS.find(shown) ?? SHEETS[0];
   /** 本文のカーソル位置に表の目印を入れる（行の途中なら前後で改行する） */
@@ -302,8 +341,9 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
   /** 左の一覧に出す状態 */
   const statusOf = (x: Sheet): { label: string; bg: string; fg: string } => {
     if (!sheetOk(x, s)) return { label: '条件外', bg: '#f1f4f6', fg: '#9aa5b1' };
+    if (sheetDirty(x)) return { label: '未保存', bg: '#fff1d6', fg: '#a05a00' };
     if (x.editor === 'auto') return { label: '自動作成', bg: '#e8f0fb', fg: '#2c5f9e' };
-    if (x.editor === 'detail') { const d = DETAILS[x.id]; const filled = (x.id === 'd9' ? hikiRowsOf(rows.d9 ?? []) : rows[x.id] ?? []).some((r) => d.num.some((i) => toInt(r[i] ?? '') !== 0)); return filled ? { label: '入力あり', bg: '#eaf5ef', fg: '#1f7a52' } : { label: '金額なし', bg: '#fff7e6', fg: '#8a5a00' }; }
+    if (x.editor === 'detail' || x.editor === 'kashi') { const d = DETAILS[x.id]; const filled = (x.id === 'd9' ? hikiRowsOf(rows.d9 ?? []) : rows[x.id] ?? []).some((r) => d.num.some((i) => toInt(r[i] ?? '') !== 0)); return filled ? { label: '入力あり', bg: '#eaf5ef', fg: '#1f7a52' } : { label: '金額なし', bg: '#fff7e6', fg: '#8a5a00' }; }
     if (x.editor === 'inventory') return Object.values(inv).some((r) => r.length) ? { label: '行設定済み', bg: '#eaf5ef', fg: '#1f7a52' } : { label: '未設定', bg: '#fff7e6', fg: '#8a5a00' };
     if (x.editor === 'tsumi') return tsumiList.length ? { label: `${tsumiList.length} 科目`, bg: '#eaf5ef', fg: '#1f7a52' } : { label: '科目なし', bg: '#fff7e6', fg: '#8a5a00' };
     return { label: '編集可', bg: '#eef2f6', fg: '#3d4a56' };
@@ -318,6 +358,7 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
     if (x.source === STMT_SOURCE && DETAILS[x.id]) { const d = DETAILS[x.id]; return { header: d.cols, rows: (rows[x.id] ?? d.rows).map((r) => r.map((c, i) => (d.num.includes(i) ? toInt(c) : c))) }; }
     if (x.id === 'd9') { const d = DETAILS.d9; return { header: d.cols, rows: hikiRowsOf(rows.d9 ?? []).map((r) => r.map((c, i) => (d.num.includes(i) ? toInt(c) : c))) }; }
     if (x.editor === 'tsumi') return { header: DETAILS.d12.cols, rows: tsumiList.map((t) => [t.name, 0, 0, 0, 0, tsumiNote[t.name] ?? '']) };
+    if (x.editor === 'kashi') return { header: KASHI_COLS, rows: (rows[x.id] ?? []).map((r) => { const p = toInt(r[3] ?? ''); return [r[0], r[1], r[2], p, 0, 0, p, r[4] ?? '']; }) };
     if (x.editor === 'detail') { const d = DETAILS[x.id]; return { header: d.cols, rows: (rows[x.id] ?? []).map((r) => r.map((c, i) => (d.num.includes(i) ? toInt(c) : c))) }; }
     if (x.editor === 'inventory') {
       const assets = invAmount(INVENTORY_TABS.slice(0, 3)), debts = invAmount(INVENTORY_TABS.slice(3));
@@ -365,19 +406,9 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
   const canPrint = sheetOk(sheet, s) || peeking;
   const tag = (label: string, bg: string, fg: string): ReactNode => <span style={{ fontSize: 12, fontWeight: 800, padding: '2px 8px', borderRadius: 8, background: bg, color: fg, whiteSpace: 'nowrap' }}>{label}</span>;
 
-  const actions = <>
-    <button type="button" className="btn-outline" onClick={cancelAll} title="保存していない変更を破棄して、最後に保存した内容に戻します" style={btn()} data-appendix-cancel>キャンセル</button>
-    <button type="button" className="submit-btn" onClick={saveAll} style={btn(accent, true)}>保存</button>
-  </>;
   const body = (
     <>
       <ToastView msg={toast.msg} />
-      {embedded && (
-        <div data-appendix-bar style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 16px', borderBottom: '1px solid #eef2f5', background: dirty ? '#fff8ea' : '#fff' }}>
-          {dirty && <span style={{ fontSize: 12, fontWeight: 700, color: '#8a5a00' }}>保存で変更内容を確定してください。</span>}
-          <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>{actions}</span>
-        </div>
-      )}
       <div style={{ display: 'grid', gridTemplateColumns: '300px minmax(0,1fr)', minHeight: 520, alignItems: 'start' }}>
         {/* 左：別紙の一覧 */}
         <nav aria-label="別紙の一覧" style={{ borderRight: '1px solid #eef2f5', padding: 10, maxHeight: 'calc(100vh - 220px)', overflow: 'auto', alignSelf: 'stretch' }}>
@@ -540,6 +571,55 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
                   <div><button type="button" onClick={goSettings} style={btn('#5b6773', false, true)}>{displayName('決算附属明細書')}を開く</button></div>
                 </>
               )}
+
+              {/* ---- ⑤⑭ 貸付金（借入金）残高明細書：明細の種類ごとの入力（確認メモ #515・#516） ---- */}
+              {sheet.editor === 'kashi' && (KASHI_GROUPS[sheet.id] ?? []).map((g) => {
+                const opts = kashiChoices(g.kind);
+                const mine = (rows[sheet.id] ?? []).map((r, ri) => ({ r, ri })).filter((x) => x.r[0] === g.name);
+                const sel = (ri: number, ci: number, v: string, same: boolean, label: string) => (
+                  <select className="field-input" aria-label={label} value={v} onChange={(e) => setCell(ri, ci, e.target.value)} aria-invalid={same} style={{ ...input, padding: '4px 8px', fontSize: 14, minWidth: 170, borderColor: same ? '#c0392b' : undefined }}>
+                    <option value="">（選択）</option>
+                    {(v && !opts.includes(v) ? [v, ...opts] : opts).map((o) => <option key={o}>{o}</option>)}
+                  </select>
+                );
+                return (
+                  <div key={g.name} data-kashi-group={g.name} style={card}>
+                    <div style={cardHead}>{g.name}<button type="button" data-kashi-add={g.name} onClick={() => setRows((d) => ({ ...d, [sheet.id]: [...(d[sheet.id] ?? []), [g.name, '', '', '0', '']] }))} style={{ ...btn(accent, false, true), marginLeft: 'auto' }}>＋ 行を追加</button></div>
+                    <div style={{ overflow: 'auto' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                        <thead><tr><th style={TH}>貸付元の区分</th><th style={TH}>借入先の区分</th><th style={{ ...TH, textAlign: 'right' }}>前年度末残高</th><th style={TH}>使用目的等</th><th style={{ ...TH, width: 50 }} /></tr></thead>
+                        <tbody>
+                          {mine.map(({ r, ri }) => {
+                            const same = !!r[1] && r[1] === r[2];
+                            return (
+                              <tr key={ri}>
+                                <td style={TD}>{sel(ri, 1, r[1] ?? '', same, '貸付元の区分')}</td>
+                                <td style={TD}>{sel(ri, 2, r[2] ?? '', same, '借入先の区分')}{same && <div role="alert" style={{ fontSize: 12, color: '#c0392b', marginTop: 4 }}>貸付元と同じ区分は選べません</div>}</td>
+                                <td style={NUM}><input className="field-input" aria-label="前年度末残高" inputMode="numeric" value={r[3] ? yen(toInt(r[3])) : ''} onChange={(e) => setCell(ri, 3, String(toInt(e.target.value)))} style={{ ...numInput, padding: '4px 8px', fontSize: 14, minWidth: 120 }} /></td>
+                                <td style={TD}><input className="field-input" aria-label="使用目的等" value={r[4] ?? ''} onChange={(e) => setCell(ri, 4, e.target.value)} style={{ ...input, padding: '4px 8px', fontSize: 14, minWidth: 200 }} /></td>
+                                <td style={TD}><button type="button" title="この行を削除" onClick={() => setRows((d) => ({ ...d, [sheet.id]: (d[sheet.id] ?? []).filter((_, i) => i !== ri) }))} style={btn('#c0392b', false, true)}>×</button></td>
+                              </tr>
+                            );
+                          })}
+                          {mine.length === 0 && <tr><td colSpan={5} style={{ ...TD, textAlign: 'center', color: '#9aa5b1', padding: 16 }}>明細がありません。</td></tr>}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* ---- 帳票ごとの保存（確認メモ #512） ---- */}
+              {sheet.editor !== 'auto' && (() => {
+                const sd = sheetDirty(sheet);
+                return (
+                  <div data-appendix-savebar style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
+                    {sd && <span data-appendix-dirty style={{ fontSize: 12, fontWeight: 700, padding: '3px 8px', borderRadius: 8, background: '#fff7e6', color: '#8a5a00' }}>保存で変更内容を確定してください。</span>}
+                    <button type="button" data-appendix-cancel disabled={!sd} onClick={() => cancelSheet(sheet)} style={{ ...btn(), opacity: sd ? 1 : 0.45 }}>キャンセル</button>
+                    <button type="button" className="submit-btn" data-appendix-save disabled={!sd} onClick={() => saveSheet(sheet)} style={{ ...btn(accent, true), opacity: sd ? 1 : 0.45 }}>保存</button>
+                  </div>
+                );
+              })()}
             </div>
             );
             if (!canPrint) return <div style={{ padding: '14px 22px 22px', display: 'grid', gap: 12 }}>{editNode}</div>;
@@ -627,7 +707,7 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
       <ImportExportDialog open={!!load} onClose={() => setLoad(null)} name={load === 'inv' ? '財産目録の行設定' : sheet.name} accent={accent} format="JSON"
         exportDesc={null}
         onExport={() => { if (load) saveFile(load); }}
-        importDesc="読み込んだ内容は画面上部の「保存」で確定します。"
+        importDesc="読み込んだ内容は「保存」で確定します。"
         accept=".json,application/json"
         onImport={(f) => onFile(f)}
         onSample={loadSample}
@@ -641,7 +721,7 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
   );
   if (embedded) return <div data-appendix-embedded>{body}</div>;
   return (
-    <SettingsShell variant={variant} title="別紙（注記・附属明細書・財産目録）" actions={actions}>
+    <SettingsShell variant={variant} title="別紙（注記・附属明細書・財産目録）">
       {body}
     </SettingsShell>
   );

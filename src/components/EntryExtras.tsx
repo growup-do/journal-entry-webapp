@@ -520,8 +520,9 @@ export function AttachedStatementModal({ items, onClose, onDone, accent }: { ite
               <span style={lbl}>積立・取崩</span><span data-stmt-kokko-side style={shown}>{kokkoSide(cur.kari, cur.kashi)}</span>
               <span style={lbl}>区分並びに積立・取崩の事由</span>
               <input data-stmt-kokko-reason className="field-input" disabled={!v.reg} value={v.purpose} onChange={(e) => set({ purpose: e.target.value })} placeholder="例：園舎建設" style={{ ...input, opacity: v.reg ? 1 : 0.5 }} />
-              <span style={lbl}>補助金の種類</span>
-              <select data-stmt-kokko-kind className="field-input" disabled={!v.reg} value={v.kubun} onChange={(e) => set({ kubun: e.target.value })} style={{ ...input, width: 220, opacity: v.reg ? 1 : 0.5 }}>{KOKKO_KINDS.map((o) => <option key={o}>{o}</option>)}</select>
+              {/* 取崩額（サービス活動・特別増減）の科目を使う伝票では、補助金の種類を出さない（確認メモ #514） */}
+              {kokkoSide(cur.kari, cur.kashi) === '積立' && <><span style={lbl}>補助金の種類</span>
+              <select data-stmt-kokko-kind className="field-input" disabled={!v.reg} value={v.kubun} onChange={(e) => set({ kubun: e.target.value })} style={{ ...input, width: 220, opacity: v.reg ? 1 : 0.5 }}>{KOKKO_KINDS.map((o) => <option key={o}>{o}</option>)}</select></>}
             </>
           ) : kurii ? (
             <>
@@ -552,7 +553,7 @@ export function AttachedStatementModal({ items, onClose, onDone, accent }: { ite
           )}
           <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
             <button type="button" onClick={onClose} style={btn()}>キャンセル</button>
-            <button type="button" className="submit-btn" disabled={!last || firstErr >= 0} title={!last ? '最後の金額まで進むと押せます' : firstErr >= 0 ? `${firstErr + 1}件目の金額を直してください` : undefined} onClick={() => onDone(vals.filter((x) => x.reg).length, items.flatMap((it, i) => (it.label === '寄附金収益明細書' && vals[i].reg ? [{ date: receivedDate(s.fiscalYear, it.date), attr: vals[i].attr, kind: vals[i].kind, amount: it.amount, kihon: toInt(vals[i].kihon), division: it.division }] : [])), items.flatMap((it, i) => (it.label === '国庫補助金等特別積立金明細書' && vals[i].reg ? [{ reason: vals[i].purpose.trim(), kind: vals[i].kubun, add: kokkoSide(it.kari, it.kashi) === '積立' ? it.amount : 0, take: kokkoSide(it.kari, it.kashi) === '取崩' ? it.amount : 0 }] : [])))} style={{ ...btn(accent, true), opacity: !last || firstErr >= 0 ? 0.5 : 1 }}>終了</button>
+            <button type="button" className="submit-btn" disabled={!last || firstErr >= 0} title={!last ? '最後の金額まで進むと押せます' : firstErr >= 0 ? `${firstErr + 1}件目の金額を直してください` : undefined} onClick={() => onDone(vals.filter((x) => x.reg).length, items.flatMap((it, i) => (it.label === '寄附金収益明細書' && vals[i].reg ? [{ date: receivedDate(s.fiscalYear, it.date), attr: vals[i].attr, kind: vals[i].kind, amount: it.amount, kihon: toInt(vals[i].kihon), division: it.division }] : [])), items.flatMap((it, i) => (it.label === '国庫補助金等特別積立金明細書' && vals[i].reg ? [{ reason: vals[i].purpose.trim(), kind: kokkoSide(it.kari, it.kashi) === '取崩' ? '' : vals[i].kubun, add: kokkoSide(it.kari, it.kashi) === '積立' ? it.amount : 0, take: kokkoSide(it.kari, it.kashi) === '取崩' ? it.amount : 0 }] : [])))} style={{ ...btn(accent, true), opacity: !last || firstErr >= 0 ? 0.5 : 1 }}>終了</button>
           </span>
         </div>
       </div>
