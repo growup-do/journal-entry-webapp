@@ -26,7 +26,7 @@ import { SettingsMenu } from './SettingsMenu';
 import { AppBrand, MenuDrawer, SideNav, useSideNav } from './SideNav';
 import { renderPage } from './pages';
 import { Footer } from './Footer';
-import { HelpTip } from './ui';
+import { HelpTip, IconButton } from './ui';
 import { BackButton, BackNavContext } from './BackNav';
 import { BackToTop } from './ListScroll';
 
@@ -420,7 +420,6 @@ function VoucherEntry({ onNavigate, topOffset }: { onNavigate: (label: string) =
   const sp1 = inp.spare1, sp2 = inp.spare2;
   const extraCols = (sp1 ? 1 : 0) + (sp2 ? 1 : 0) + (rowTaxOn ? 1 : 0);
   const GRID = ['52px', 'minmax(0,1fr)', ...(sp1 ? ['96px'] : []), ...(sp2 ? ['96px'] : []), ...(rowTaxOn ? ['172px'] : []), extraCols ? '150px' : '170px', extraCols ? '116px' : '158px'].join(' ');
-  const rowBtn: CSSProperties = { padding: '3px 7px', borderRadius: 6, border: '1px solid #cfd8e0', background: '#fff', fontSize: 12, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', color: '#5b6773' };
   const paperDate: CSSProperties = { ...dateInput, border: '1px solid transparent', borderRadius: 4, background: 'transparent' };
   const divisionName = division.replace(/^\d+\s*/, '');
   const filled = rows.filter((r) => !rowBlank(r)).length;
@@ -599,8 +598,9 @@ function VoucherEntry({ onNavigate, topOffset }: { onNavigate: (label: string) =
                       </div>
                       <div className="pp-cell pp-col" style={{ padding: '4px 6px', gap: 4, alignItems: 'center', justifyContent: 'center', background: on ? '#f7fbf9' : undefined }}>
                         {!tools.viewOnly && <div style={{ display: 'flex', gap: 4, justifyContent: 'center' }}>
-                          <button type="button" className="ef-act" tabIndex={-1} disabled={!editable} onClick={() => insertAt(i)} title={editable ? `${i + 1}行目の上に1行挿入` : tools.reason} style={rowBtn}>挿入</button>
-                          <button type="button" className="ef-act" tabIndex={-1} disabled={!editable} onClick={() => deleteAt(i)} title={editable ? `${i + 1}行目を削除` : tools.reason} style={{ ...rowBtn, color: '#c0392b', borderColor: '#f2c9c2' }}>削除</button>
+                          {/* 行の挿入・削除はアイコンだけ。名前はマウスを載せると出す（確認メモ #528 と同じ形） */}
+                          <IconButton icon="rowInsert" label="挿入" above size={30} tabIndex={-1} disabled={!editable} onClick={() => insertAt(i)} data-row-op="挿入" color="#3d4a57" />
+                          <IconButton icon="trash" label="削除" above size={30} tabIndex={-1} disabled={!editable} onClick={() => deleteAt(i)} data-row-op="削除" color="#c0392b" />
                         </div>}
                       </div>
                     </div>

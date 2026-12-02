@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { ExportDialog, type ExportSpec } from './ExportDialog';
 import { NUM, TD, TH } from './ReportShell';
 import { ToastView, useToast } from './Toast';
-import { Field, Notice, SettingsShell, Tabs, btn, input, numInput, toInt, yen, HelpTip } from './ui';
+import { Field, Notice, SettingsShell, Tabs, btn, input, numInput, toInt, yen, HelpTip, IconButton } from './ui';
 import { ScreenPrintMenu } from './ScreenPrintMenu';
 import { ACCOUNTS, SERVICES } from '../data';
 import { allocate, allocationPages, setSession, shareText, specialRatesOf, splitSpecialAmount, templatePages, useSession, type AllocationTemplate, type JournalTemplate } from '../store/session';
@@ -117,7 +117,7 @@ export function TemplateJournalPage({ variant, accent }: { variant: 'form' | 'sh
                     <td style={{ ...TD, fontWeight: 700 }}>{t.name}</td><td style={TD}>{t.form}</td>
                     <td style={{ ...TD, fontSize: 14, color: '#5b6773' }}>{templatePages(t).map((p, k) => <div key={k} style={{ opacity: p.enabled === false ? 0.55 : 1 }}><span style={{ display: 'inline-block', minWidth: 30, fontSize: 12, color: '#8290a0' }}>{k + 1}.</span>{p.lines.map((l) => `${l.tekiyo || l.kari}${l.amount ? ` ${yen(Number(l.amount))}` : ''}`).join('、') || '（行なし）'}{p.enabled === false && <span style={{ marginLeft: 6, fontSize: 12, color: '#8290a0' }}>無効</span>}</div>)}</td>
                     <td style={NUM}>{templatePages(t).length}</td>
-                    <td style={{ ...TD, textAlign: 'right' }}><div style={{ display: 'inline-flex', gap: 6 }}><button type="button" onClick={() => setWiz({ step: 2, t: JSON.parse(JSON.stringify(t)) })} style={btn('#5b6773', false, true)}>訂正</button><button type="button" onClick={() => { if (confirm(`「${t.name}」を削除しますか？`)) setSession({ templates: s.templates.filter((x) => x.id !== t.id) }); }} style={btn('#c0392b', false, true)}>削除</button></div></td>
+                    <td style={{ ...TD, textAlign: 'right' }}><div style={{ display: 'inline-flex', gap: 6 }}><IconButton icon="edit" label="訂正" above size={30} onClick={() => setWiz({ step: 2, t: JSON.parse(JSON.stringify(t)) })} color="#3d4a57" /><IconButton icon="trash" label="削除" above size={30} onClick={() => { if (confirm(`「${t.name}」を削除しますか？`)) setSession({ templates: s.templates.filter((x) => x.id !== t.id) }); }} color="#c0392b" /></div></td>
                   </tr>
                 ))}
                 {s.templates.length === 0 && <tr><td colSpan={5} style={{ ...TD, textAlign: 'center', color: '#9aa5b1', padding: 30 }}>定型仕訳がありません。</td></tr>}
@@ -139,7 +139,7 @@ export function TemplateJournalPage({ variant, accent }: { variant: 'form' | 'sh
                     <td style={{ ...TD, fontWeight: 700 }}>{a.name}</td><td style={TD}>{a.form}</td>
                     <td style={{ ...TD, fontSize: 14, color: '#5b6773' }}>{allocationPages(a).map((p, k) => <span key={k} style={{ display: 'inline-block', marginRight: 12 }}><b style={{ color: '#22303c' }}>{k + 1}枚目</b> {p.division}：{p.entries.map((e) => `${shareText(e.share)}${e.kashiShare ? `／貸方 ${shareText(e.kashiShare)}` : ''}（${e.kari || e.kashi}）`).join('、')}</span>)}</td>
                     <td style={TD}>{a.rounding}</td>
-                    <td style={{ ...TD, textAlign: 'right' }}><div style={{ display: 'inline-flex', gap: 6 }}><button type="button" onClick={() => setAwiz({ step: 3, t: JSON.parse(JSON.stringify(a)) })} style={btn('#5b6773', false, true)}>訂正</button><button type="button" onClick={() => { if (confirm(`「${a.name}」を削除しますか？`)) setSession({ allocations: s.allocations.filter((x) => x.id !== a.id) }); }} style={btn('#c0392b', false, true)}>削除</button></div></td>
+                    <td style={{ ...TD, textAlign: 'right' }}><div style={{ display: 'inline-flex', gap: 6 }}><IconButton icon="edit" label="訂正" above size={30} onClick={() => setAwiz({ step: 3, t: JSON.parse(JSON.stringify(a)) })} color="#3d4a57" /><IconButton icon="trash" label="削除" above size={30} onClick={() => { if (confirm(`「${a.name}」を削除しますか？`)) setSession({ allocations: s.allocations.filter((x) => x.id !== a.id) }); }} color="#c0392b" /></div></td>
                   </tr>
                 ))}
               </tbody>
@@ -168,7 +168,7 @@ export function TemplateJournalPage({ variant, accent }: { variant: 'form' | 'sh
                       {row.rates.map((r) => <td key={r.division} style={NUM}><input className="field-input ring" value={String(r.rate)} onChange={(e) => setSpRate(row.account, r.division, Math.max(0, Math.min(100, toInt(e.target.value))))} inputMode="numeric" aria-label={`${name}の${r.division}の按分率`} style={{ ...numInput, width: 80, padding: '4px 8px' }} /></td>)}
                       <td style={{ ...NUM, fontWeight: 700, color: sum === 100 ? '#1f7a52' : '#c0392b' }}>{sum}%</td>
                       <td style={TD}><select value={row.roundTo} onChange={(e) => setSpRoundTo(row.account, e.target.value)} aria-label={`${name}の端数の加算先区分`} style={{ ...input, padding: '4px 8px' }}>{spDivs.map((d) => <option key={d}>{d}</option>)}</select></td>
-                      <td style={{ ...TD, textAlign: 'right' }}>{row.account && <button type="button" onClick={() => removeSpAccount(row.account)} style={btn('#c0392b', false, true)}>削除</button>}</td>
+                      <td style={{ ...TD, textAlign: 'right' }}>{row.account && <IconButton icon="trash" label="削除" above size={30} onClick={() => removeSpAccount(row.account)} color="#c0392b" />}</td>
                     </tr>
                   );
                 })}

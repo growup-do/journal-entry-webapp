@@ -20,7 +20,7 @@ import { useSession, setSession } from '../store/session';
 import { useEntryDivision } from '../lib/entryDivision';
 import { inPeriod, type Period } from '../lib/period';
 import type { FormState, JournalEntry } from '../types';
-import { HelpTip } from './ui';
+import { HelpTip, IconButton } from './ui';
 
 const PINK = '#b0426a';
 const BLUE = '#2c5f9e';
@@ -266,17 +266,6 @@ export function SingleEntryPage({ variant, accent, onNavigate }: Props) {
     minWidth: 0,
   };
   const dateInput: CSSProperties = { ...textInput, width: 40, padding: '9px 2px', textAlign: 'center' };
-  const rowBtn = (color: string): CSSProperties => ({
-    padding: '4px 9px',
-    borderRadius: 6,
-    border: '1px solid #d3dbe3',
-    background: '#fff',
-    color,
-    fontSize: 12,
-    fontWeight: 700,
-    fontFamily: 'inherit',
-    cursor: 'pointer',
-  });
   const afterKashi = () => focusId('se-internal');
   const budgetTh = sess.env.budgetCheck ? sess.env.budgetThreshold : 101;
   const divisionName = division.replace(/^\d+\s*/, '');
@@ -409,8 +398,8 @@ export function SingleEntryPage({ variant, accent, onNavigate }: Props) {
                   </div>
                   <div className="pp-cell pp-right pp-num" style={{ ...c, fontWeight: 700 }}>{e.amount.toLocaleString('ja-JP')}</div>
                   <div className="pp-cell pp-right" style={{ ...c, gap: 4, padding: '7px 6px' }}>
-                    {!tools.viewOnly && <button type="button" className="ef-act" disabled={ro} title={ro ? tools.reason : 'この伝票を入力欄に戻して訂正します'} onClick={() => edit(e)} style={rowBtn('#2c5f9e')}>訂正</button>}
-                    {!tools.viewOnly && <button type="button" className="ef-act" disabled={ro} title={ro ? tools.reason : 'この伝票を削除します（確認あり）'} onClick={() => setDelTarget(e)} style={rowBtn('#c0392b')}>削除</button>}
+                    {!tools.viewOnly && <IconButton icon="edit" label="訂正" above size={30} onClick={() => edit(e)} disabled={ro} color="#2c5f9e" />}
+                    {!tools.viewOnly && <IconButton icon="trash" label="削除" above size={30} onClick={() => setDelTarget(e)} disabled={ro} color="#c0392b" />}
                   </div>
                 </div>
               );

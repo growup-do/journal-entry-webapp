@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Modal } from './Modal';
 import { FiscalMonthTabs } from './FiscalMonthTabs';
-import { Field, Notice, btn, input, numInput, toInt, yen, HelpTip } from './ui';
+import { Field, Notice, btn, input, numInput, toInt, yen, HelpTip, IconButton } from './ui';
 import { ActButton, ActDivider, ComboField, ConfirmModal, EntryMonthNote, EntryStyles, FieldLabel, FlagButtons, FundAccountLine, IssueList, ReadOnlyBanner, fieldState, fmtNum, focusId, hasError, hasWarn, judgeEntry, needsPartner, onEnter, parseEntryMonth, entryYearOf, partnerOf, scopeStyle, setPartner, toNum, useShortcuts, type Issue, FusenTab } from './EntryCommon';
 import { SERVICES } from '../data';
 import { InternalSwitch, statementItems, useStatementFlow } from './EntryExtras';
@@ -453,7 +453,6 @@ export function EditVoucherModal({ voucher, onClose, accent, returnTo, entry }: 
     if (canRow && !blankRow(st.rows[i])) { addRow(i + 1); return; }
     focusId('ed-save');
   };
-  const smallBtn: CSSProperties = { ...btn('#5b6773', false, true), padding: '3px 9px' };
   const subLab: CSSProperties = { fontSize: 12, fontWeight: 700, color: '#8290a0', flex: 'none', whiteSpace: 'nowrap' };
   const subWrap: CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 };
   const subInput: CSSProperties = { ...input, padding: '5px 8px', fontSize: 14, minWidth: 0, flex: 1 };
@@ -582,8 +581,9 @@ export function EditVoucherModal({ voucher, onClose, accent, returnTo, entry }: 
                     {!isTr && <ComboField id={`ed-r${i}-gyosha`} kind="vendor" value={r.gyosha} onChange={(v) => setRow(i, { gyosha: v })} onCommit={() => focusId(`ed-r${i}-amount`)} placeholder="取引先" disabled={ro} fontSize={14} padY={7} listWidth={300} />}
                     {!isTr && <input id={`ed-r${i}-amount`} className="ef-input" disabled={ro} value={fmtNum(r.amount)} onChange={(e) => setRow(i, { amount: e.target.value.replace(/[^0-9]/g, '') })} onKeyDown={onEnter(() => rowNext(i))} inputMode="numeric" placeholder="0" style={amountInput(!!rowErr[r.key]?.startsWith('金額'))} />}
                     {!viewOnly ? <div data-row-ops={i} style={{ display: 'flex', gap: 4, justifyContent: 'center' }}>
-                      <button type="button" className="ef-act" tabIndex={-1} disabled={!canRow} title={canRow ? `${i + 1}行目の上に1行挿入` : !editable ? reason : '1伝票1行の形式のため行は挿入できません'} onClick={() => addRow(i)} style={smallBtn}>挿入</button>
-                      <button type="button" className="ef-act" tabIndex={-1} disabled={!canRow} title={canRow ? `${i + 1}行目を削除` : !editable ? reason : '1伝票1行の形式のため行は削除できません'} onClick={() => delRow(i)} style={{ ...smallBtn, color: '#c0392b', borderColor: '#f2c9c2' }}>削除</button>
+                      {/* 行の挿入・削除はアイコンだけ。名前はマウスを載せると出す（確認メモ #528 と同じ形） */}
+                      <IconButton icon="rowInsert" label="挿入" above size={30} tabIndex={-1} disabled={!canRow} onClick={() => addRow(i)} data-row-op="挿入" color="#3d4a57" />
+                      <IconButton icon="trash" label="削除" above size={30} tabIndex={-1} disabled={!canRow} onClick={() => delRow(i)} data-row-op="削除" color="#c0392b" />
                     </div> : <div />}
                   </div>
                   {/* 行の下段：予備入力1・予備入力2 は行ごと（確認メモ #198）。振替伝票形式は摘要・取引先、振替単一形式は行ごとの内部取引と相手区分もここに置く */}

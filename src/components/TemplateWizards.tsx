@@ -7,7 +7,7 @@
 import { Modal } from './Modal';
 import { NUM, TD, TH } from './ReportShell';
 import { ToastView, useToast } from './Toast';
-import { Field, Notice, Steps, btn, input, lbl, numInput, toInt, yen } from './ui';
+import { Field, Notice, Steps, btn, input, lbl, numInput, toInt, yen, IconButton } from './ui';
 import { ACCOUNTS, SERVICES, VENDORS } from '../data';
 import { TAX_OPTS } from '../lib/transferTax';
 import { MAX_ALLOCATION_PAGES, allocationError, allocationPages, entryShare, isTransferForm, setSession, sharePct, templatePages, useSession, withPages, type AllocMode, type AllocShare, type AllocationEntry, type AllocationPage, type AllocationTemplate, type JournalTemplate, type TemplateLine, type TemplatePage } from '../store/session';
@@ -174,7 +174,7 @@ export function TemplateWizardModal({ wiz, setWiz, accent, onSaved }: { wiz: Tem
                             <td style={NUM}>{amt(l.kashiAmount ?? l.amount, (v) => updLine(i, { kashiAmount: v }), '呼出時', `${i + 1}行目の貸方金額`)}</td>
                           </>
                         ) : <td style={NUM}>{amt(l.amount, (v) => updLine(i, { amount: v }), '呼出時に入力', `${i + 1}行目の金額`)}</td>}
-                        <td style={TD}><button type="button" onClick={() => patchPage({ lines: cur.lines.filter((_, k) => k !== i) })} title="この行を削除" style={btn('#c0392b', false, true)}>行削除</button></td>
+                        <td style={TD}><IconButton icon="trash" label="行削除" above size={30} onClick={() => patchPage({ lines: cur.lines.filter((_, k) => k !== i) })} color="#c0392b" /></td>
                       </tr>)}
                     </tbody>
                   </table>
@@ -344,7 +344,7 @@ export function AllocationWizardModal({ awiz, setAwiz, accent, onSaved }: { awiz
                         <td style={TD}><input className="field-input" aria-label={`${i + 1}行目の摘要`} value={e.tekiyo} onChange={(ev) => updEntry(i, { tekiyo: ev.target.value })} style={{ ...input, padding: '5px 8px', fontSize: 14 }} /></td>
                         <td style={TD}>{sel(e.gyosha ?? '', (v) => updEntry(i, { gyosha: v || undefined }), VENDORS.filter((x) => x !== '（なし）'), 'なし')}</td>
                         {!transfer && <td style={TD}>{shareCell(e.share, (v) => v && updEntry(i, { share: v }), `${i + 1}行目の按分率`)}</td>}
-                        {!single && <td style={TD}><button type="button" onClick={() => patchPage({ entries: cur.entries.filter((_, k) => k !== i) })} title={`現在カーソルのある行（${i + 1}行目）を削除します`} style={btn('#c0392b', false, true)}>行削除</button></td>}
+                        {!single && <td style={TD}><IconButton icon="trash" label="行削除" above size={30} onClick={() => patchPage({ entries: cur.entries.filter((_, k) => k !== i) })} color="#c0392b" /></td>}
                       </tr>)}
                     </tbody>
                   </table>

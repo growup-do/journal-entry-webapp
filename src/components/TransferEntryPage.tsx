@@ -22,7 +22,7 @@ import { addVoucher, updateVoucher } from '../store/journalStore';
 import { setSession, useSession } from '../store/session';
 import { useEntryDivision } from '../lib/entryDivision';
 import { TAX_OPTS, taxAmountOf, taxDefaultOf } from '../lib/transferTax';
-import { HelpTip } from './ui';
+import { HelpTip, IconButton } from './ui';
 
 const PINK = '#b0426a';
 const BLUE = '#2c5f9e';
@@ -590,8 +590,9 @@ export function TransferEntryPage({ variant, accent, single, onNavigate }: Props
                       <div className="pp-cell pp-band pp-center" style={{ ...bandCell, gap: 4, paddingTop: 4 }}>
                         {!tools.viewOnly ? (
                           <>
-                            <button type="button" className="ef-act" tabIndex={-1} disabled={ro} onClick={() => insertAt(i)} title={ro ? tools.reason : `${i + 1}行目の上に1行挿入`} style={rowBtn}>挿入</button>
-                            <button type="button" className="ef-act" tabIndex={-1} disabled={ro} onClick={() => deleteAt(i)} title={ro ? tools.reason : `${i + 1}行目を削除`} style={{ ...rowBtn, color: '#c0392b', borderColor: '#f2c9c2' }}>削除</button>
+                            {/* 行の挿入・削除はアイコンだけ。名前はマウスを載せると出す（確認メモ #528 と同じ形） */}
+                            <IconButton icon="rowInsert" label="挿入" above size={30} tabIndex={-1} disabled={ro} onClick={() => insertAt(i)} data-row-op="挿入" color="#3d4a57" />
+                            <IconButton icon="trash" label="削除" above size={30} tabIndex={-1} disabled={ro} onClick={() => deleteAt(i)} data-row-op="削除" color="#c0392b" />
                           </>
                         ) : null}
                       </div>

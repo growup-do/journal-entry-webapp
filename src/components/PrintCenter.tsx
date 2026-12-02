@@ -1114,7 +1114,7 @@ export function CommonPrintSettingsPage({ variant, accent }: { variant: 'form' |
             <tr key={r} data-foot-report={r} className="row-hover" onClick={() => { setFoot(r); setFootText(p.footnotes[r] ?? ''); }}>
               <td style={{ ...TD, fontSize: 14 }}>{r}</td>
               <td style={{ ...TD, fontSize: 12, color: '#7a8794' }}>{p.footnotes[r] ? p.footnotes[r].slice(0, 24) + (p.footnotes[r].length > 24 ? '…' : '') : '（未設定）'}</td>
-              <td style={{ ...TD, textAlign: 'right' }}><button type="button" onClick={() => { setFoot(r); setFootText(p.footnotes[r] ?? ''); }} style={btn('#5b6773', false, true)}>編集</button></td>
+              <td style={{ ...TD, textAlign: 'right' }}><IconButton icon="edit" label="編集" above size={30} onClick={() => { setFoot(r); setFootText(p.footnotes[r] ?? ''); }} color="#3d4a57" /></td>
             </tr>
           ))}</tbody></table>
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button type="button" onClick={() => setFootList(false)} style={btn()}>キャンセル</button></div>

@@ -12,7 +12,7 @@ import { Modal } from './Modal';
 import { NUM, TD, TH } from './ReportShell';
 import { ToastView, useToast } from './Toast';
 import { ACCOUNTS, JOURNAL_ROWS, SUMMARIES, VENDORS, displayName } from '../data';
-import { Tabs, SubAction, SubCheck, SettingsShell } from './ui';
+import { Tabs, SubAction, SubCheck, SettingsShell, IconButton } from './ui';
 import { TAX_MODES, setSession, setTaxMode, taxModeUsesTax, useSession, type TaxMode } from '../store/session';
 import { DivisionTreeEditor } from './DivisionTreeEditor';
 import { ScreenPrintMenu } from './ScreenPrintMenu';
@@ -248,7 +248,7 @@ function MasterPage({ variant, accent, label, tabs, title }: { variant: 'form' |
               <tr key={r._id} style={{ opacity: r._on === '1' ? 1 : 0.5 }}>
                 {cfg.fields.map((f) => <td key={f.key} style={f.align === 'right' ? NUM : TD}>{f.type === 'color' ? <span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 4, background: r[f.key], verticalAlign: 'middle' }} /> : f.type === 'number' && r[f.key] ? (f.key === 'rate' ? `${r[f.key]}%` : yen(Number(r[f.key]))) : f.key === 'sum' && !r[f.key] ? <span style={{ color: '#9aa5b1' }}>（未設定）</span> : r[f.key]}</td>)}
                 <td style={TD}><span onClick={() => setRows((rs) => rs.map((x) => (x._id === r._id ? { ...x, _on: x._on === '1' ? '0' : '1' } : x)))} role="switch" aria-checked={r._on === '1'} style={{ display: 'inline-block', width: 34, height: 18, borderRadius: 9, background: r._on === '1' ? accent : '#cfd8e0', position: 'relative', cursor: 'pointer' }}><span style={{ position: 'absolute', top: 2, left: r._on === '1' ? 18 : 2, width: 14, height: 14, borderRadius: '50%', background: '#fff', transition: 'left .15s' }} /></span></td>
-                <td style={{ ...TD, textAlign: 'right' }}><div style={{ display: 'inline-flex', gap: 6 }}><button type="button" className="btn-outline" onClick={() => setEdit({ ...r })} style={{ ...btn(), padding: '4px 10px', fontSize: 12 }}>編集</button><button type="button" className="btn-outline" data-master-del={r.code ?? r._id} onClick={() => askDelete(r)} style={{ ...btn('#c0392b'), padding: '4px 10px', fontSize: 12 }}>削除</button></div></td>
+                <td style={{ ...TD, textAlign: 'right' }}><div style={{ display: 'inline-flex', gap: 6 }}><IconButton icon="edit" label="編集" above size={30} onClick={() => setEdit({ ...r })} color="#3d4a57" /><IconButton icon="trash" label="削除" above size={30} onClick={() => askDelete(r)} data-master-del={r.code ?? r._id} color="#c0392b" /></div></td>
               </tr>
             ))}
             {list.length === 0 && <tr><td colSpan={cfg.fields.length + 2} style={{ ...TD, textAlign: 'center', color: '#9aa5b1', padding: 40 }}>該当するデータがありません。</td></tr>}
