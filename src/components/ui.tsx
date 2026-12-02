@@ -213,7 +213,7 @@ export const rowClick = (fn: () => void) => () => {
 /* ------------------------------------------------------------------ */
 /* アイコン・アイコンだけのボタン（右上の機能ボタンを文字なしにそろえる）                    */
 /* ------------------------------------------------------------------ */
-export type IconName = 'print' | 'gear' | 'log' | 'search' | 'recalc' | 'link' | 'switch' | 'sliders' | 'sum' | 'undo' | 'count' | 'import' | 'approve' | 'trash' | 'trend' | 'bars' | 'carry' | 'eye' | 'copy' | 'book' | 'alert';
+export type IconName = 'print' | 'gear' | 'log' | 'search' | 'recalc' | 'link' | 'switch' | 'sliders' | 'sum' | 'undo' | 'count' | 'import' | 'approve' | 'trash' | 'trend' | 'bars' | 'carry' | 'eye' | 'copy' | 'book' | 'alert' | 'rowInsert' | 'rowSpecial' | 'edit';
 const ICON_PATHS: Record<IconName, ReactNode> = {
   print: <><path d="M6 9V3h12v6" /><rect x="3" y="9" width="18" height="9" rx="2" /><path d="M7 14h10v7H7z" /></>,
   gear: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>,
@@ -234,6 +234,10 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
   undo: <><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></>,
   import: <><path d="M12 3v12" /><path d="M7 10l5 5 5-5" /><path d="M5 21h14" /></>,
   approve: <><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></>,
+  // 出納帳の行の操作（確認メモ #528）：行の挿入・特殊行・編集
+  rowInsert: <><path d="M12 3v8M8 7h8" /><path d="M3 16h18M3 20h18" /></>,
+  rowSpecial: <><path d="M4 5h16" /><path d="M4 10h10" /><path d="M4 16h16M4 20h16" /></>,
+  edit: <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></>,
   trash: <><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" /></>,
   count: <><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><path d="M9 12h6M9 16h4" /></>,
 };
@@ -276,7 +280,7 @@ export function SubCheck({ label, checked, onChange, title, style, ...rest }: { 
     </label>
   );
 }
-export function IconButton({ icon, label, color = '#5b6773', solid = false, size = 42, badge, tipOnly = false, below = false, style, onMouseEnter, onFocus, ...rest }: { icon: IconName; label: string; color?: string; solid?: boolean; size?: number; /** 右上の赤い数字（承認待ちの件数など）。0 は出さない */ badge?: number; /** 枠を広げず、マウスを載せたときにツールチップ（印刷ボタンと同じ小さな表記）で名前だけを出す */ tipOnly?: boolean; /** 枠を広げず、マウスを載せたときにボタンの下へ名前を出す（確認メモ #485） */ below?: boolean } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'color' | 'title'>) {
+export function IconButton({ icon, label, color = '#5b6773', solid = false, size = 42, badge, tipOnly = false, below = false, above = false, style, onMouseEnter, onFocus, ...rest }: { icon: IconName; label: string; color?: string; solid?: boolean; size?: number; /** 右上の赤い数字（承認待ちの件数など）。0 は出さない */ badge?: number; /** 枠を広げず、マウスを載せたときにツールチップ（印刷ボタンと同じ小さな表記）で名前だけを出す */ tipOnly?: boolean; /** 枠を広げず、マウスを載せたときにボタンの下へ名前を出す（確認メモ #485） */ below?: boolean; /** below と同じ表示を、ボタンの上に出す（表の行の中など、下が切れるところ） */ above?: boolean } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'color' | 'title'>) {
   // ふだんはアイコンだけの正方形。マウスを載せると枠の幅が広がってアイコンの横にメニュー名が出て、並んでいるほかのボタンは動いて場所を空ける（styles.css の .icon-btn-label）。
   // 右寄せのボタン列では名前をアイコンの左に出す。こうするとマウスを載せたボタン（アイコン）は動かず、左側のボタンが左へ動く
   const iconSize = size >= 40 ? 19 : 16;
@@ -289,7 +293,7 @@ export function IconButton({ icon, label, color = '#5b6773', solid = false, size
   useLayoutEffect(() => { if (ref.current) measure(ref.current); }, [label]);
   const pickSide = () => {
     const b = ref.current;
-    if (!b || tipOnly || below) return;
+    if (!b || tipOnly || below || above) return;
     measure(b);
     // 右寄せの並び（margin-left: auto、または右詰め）かどうか。ボタンを包む要素があれば 1 つ上も見る
     const rightAligned = (el: HTMLElement | null) => {
@@ -307,7 +311,7 @@ export function IconButton({ icon, label, color = '#5b6773', solid = false, size
       className="icon-btn"
       data-icon-btn={label}
       data-solid={solid || undefined}
-      data-expand={tipOnly || below ? undefined : toLeft ? 'left' : 'right'}
+      data-expand={tipOnly || below || above ? undefined : toLeft ? 'left' : 'right'}
       title={tipOnly ? label : undefined}
       {...rest}
       onMouseEnter={(e) => { pickSide(); onMouseEnter?.(e); }}
@@ -316,8 +320,8 @@ export function IconButton({ icon, label, color = '#5b6773', solid = false, size
       style={{ position: 'relative', minWidth: size, height: size, boxSizing: 'border-box', flex: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: `0 ${(size - 2 - iconSize) / 2}px`, borderRadius: 8, border: '1px solid ' + (solid ? color : '#cfd8e0'), background: solid ? color : '#fff', color: solid ? '#fff' : color, cursor: rest.disabled ? 'not-allowed' : 'pointer', opacity: rest.disabled ? 0.45 : 1, fontFamily: 'inherit', ...style }}
     >
       <Icon name={icon} size={iconSize} />
-      {!tipOnly && !below && <span className="icon-btn-label" aria-hidden="true"><span>{label}</span></span>}
-      {below && <span className="icon-btn-below" aria-hidden="true">{label}</span>}
+      {!tipOnly && !below && !above && <span className="icon-btn-label" aria-hidden="true"><span>{label}</span></span>}
+      {(below || above) && <span className="icon-btn-below" data-above={above || undefined} aria-hidden="true">{label}</span>}
       {!!badge && <span aria-hidden="true" style={{ position: 'absolute', top: -7, right: -7, minWidth: 18, height: 18, padding: '0 5px', boxSizing: 'border-box', borderRadius: 9, background: '#c0392b', color: '#fff', fontSize: 12, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{badge}</span>}
     </button>
   );
