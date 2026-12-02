@@ -845,7 +845,7 @@ export function CashbookPage({ kind, variant, accent }: Props) {
     const locked = !!r.aggregated || (!!r.special && !canIns);
     const line = !!r.special && r.special !== '摘要行'; // 小計行・改ページ・締切線は削除だけ
     return (
-      <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
+      <div data-row-ops style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
         {!line && rowBtn('rowInsert', '挿入', () => openInsert(r), { off: !canIns })}
         {!line && rowBtn('rowSpecial', '特殊行', () => openSpecial(r), { off: !canIns })}
         {!line && rowBtn('edit', '編集', () => openEdit(r), { off: locked })}

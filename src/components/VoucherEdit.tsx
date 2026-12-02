@@ -580,7 +580,7 @@ export function EditVoucherModal({ voucher, onClose, accent, returnTo, entry }: 
                     {!isTr && <ComboField id={`ed-r${i}-tekiyo`} kind="summary" freeText value={r.tekiyo} onChange={(v) => setRow(i, { tekiyo: v })} onCommit={() => focusId(`ed-r${i}-gyosha`)} placeholder="摘要" disabled={ro} fontSize={14} padY={7} listWidth={340} />}
                     {!isTr && <ComboField id={`ed-r${i}-gyosha`} kind="vendor" value={r.gyosha} onChange={(v) => setRow(i, { gyosha: v })} onCommit={() => focusId(`ed-r${i}-amount`)} placeholder="取引先" disabled={ro} fontSize={14} padY={7} listWidth={300} />}
                     {!isTr && <input id={`ed-r${i}-amount`} className="ef-input" disabled={ro} value={fmtNum(r.amount)} onChange={(e) => setRow(i, { amount: e.target.value.replace(/[^0-9]/g, '') })} onKeyDown={onEnter(() => rowNext(i))} inputMode="numeric" placeholder="0" style={amountInput(!!rowErr[r.key]?.startsWith('金額'))} />}
-                    {!viewOnly ? <div data-row-ops={i} style={{ display: 'flex', gap: 4, justifyContent: 'center' }}>
+                    {!viewOnly ? <div data-row-ops={i} style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
                       {/* 行の挿入・削除はアイコンだけ。名前はマウスを載せると出す（確認メモ #528 と同じ形） */}
                       <IconButton icon="rowInsert" label="挿入" above size={30} tabIndex={-1} disabled={!canRow} onClick={() => addRow(i)} data-row-op="挿入" color="#3d4a57" />
                       <IconButton icon="trash" label="削除" above size={30} tabIndex={-1} disabled={!canRow} onClick={() => delRow(i)} data-row-op="削除" color="#c0392b" />

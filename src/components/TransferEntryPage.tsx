@@ -587,7 +587,7 @@ export function TransferEntryPage({ variant, accent, single, onNavigate }: Props
                       <div className="pp-cell pp-auto pp-col" style={bandCell}>
                         <div style={{ marginTop: -8 }}><BudgetHintLive account={r.kashi} threshold={budgetTh} onOpen={() => setGraphAcct(r.kashi)} /></div>
                       </div>
-                      <div className="pp-cell pp-band pp-center" style={{ ...bandCell, gap: 4, paddingTop: 4 }}>
+                      <div className="pp-cell pp-band pp-center" data-row-ops style={{ ...bandCell, gap: 6, paddingTop: 4 }}>
                         {!tools.viewOnly ? (
                           <>
                             {/* 行の挿入・削除はアイコンだけ。名前はマウスを載せると出す（確認メモ #528 と同じ形） */}

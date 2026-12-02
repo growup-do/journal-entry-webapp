@@ -242,13 +242,13 @@ function MasterPage({ variant, accent, label, tabs, title }: { variant: 'form' |
       </div>
       <ListScroll>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead><tr>{cfg.fields.map((f) => <th key={f.key} style={{ ...TH, width: f.width, textAlign: f.align ?? 'left' }}>{f.label}</th>)}<th style={{ ...TH, width: 70 }}>有効</th><th style={{ ...TH, width: 130, textAlign: 'right' }}>操作</th></tr></thead>
+          <thead><tr>{cfg.fields.map((f) => <th key={f.key} style={{ ...TH, width: f.width, textAlign: f.align ?? 'left' }}>{f.label}</th>)}<th style={{ ...TH, width: 70 }}>有効</th><th style={{ ...TH, width: 110, textAlign: 'center' }}>操作</th></tr></thead>
           <tbody>
             {list.map((r) => (
               <tr key={r._id} style={{ opacity: r._on === '1' ? 1 : 0.5 }}>
                 {cfg.fields.map((f) => <td key={f.key} style={f.align === 'right' ? NUM : TD}>{f.type === 'color' ? <span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 4, background: r[f.key], verticalAlign: 'middle' }} /> : f.type === 'number' && r[f.key] ? (f.key === 'rate' ? `${r[f.key]}%` : yen(Number(r[f.key]))) : f.key === 'sum' && !r[f.key] ? <span style={{ color: '#9aa5b1' }}>（未設定）</span> : r[f.key]}</td>)}
                 <td style={TD}><span onClick={() => setRows((rs) => rs.map((x) => (x._id === r._id ? { ...x, _on: x._on === '1' ? '0' : '1' } : x)))} role="switch" aria-checked={r._on === '1'} style={{ display: 'inline-block', width: 34, height: 18, borderRadius: 9, background: r._on === '1' ? accent : '#cfd8e0', position: 'relative', cursor: 'pointer' }}><span style={{ position: 'absolute', top: 2, left: r._on === '1' ? 18 : 2, width: 14, height: 14, borderRadius: '50%', background: '#fff', transition: 'left .15s' }} /></span></td>
-                <td style={{ ...TD, textAlign: 'right' }}><div style={{ display: 'inline-flex', gap: 6 }}><IconButton icon="edit" label="編集" above size={30} onClick={() => setEdit({ ...r })} color="#3d4a57" /><IconButton icon="trash" label="削除" above size={30} onClick={() => askDelete(r)} data-master-del={r.code ?? r._id} color="#c0392b" /></div></td>
+                <td style={{ ...TD, textAlign: 'center' }}><div style={{ display: 'inline-flex', gap: 6 }}><IconButton icon="edit" label="編集" above size={30} onClick={() => setEdit({ ...r })} color="#3d4a57" /><IconButton icon="trash" label="削除" above size={30} onClick={() => askDelete(r)} data-master-del={r.code ?? r._id} color="#c0392b" /></div></td>
               </tr>
             ))}
             {list.length === 0 && <tr><td colSpan={cfg.fields.length + 2} style={{ ...TD, textAlign: 'center', color: '#9aa5b1', padding: 40 }}>該当するデータがありません。</td></tr>}

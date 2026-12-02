@@ -268,7 +268,7 @@ export function DivisionTreeEditor({ accent, compact }: { accent: string; compac
           {s.merges.map((m) => (
             <div key={m.name} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', borderBottom: '1px solid #f1f4f6', fontSize: 14, flexWrap: 'wrap' }}>
               <b>{m.name}</b><span style={{ color: '#7a8794', fontSize: 14 }}>{m.members.join('・')}</span>
-              <IconButton icon="trash" label="削除" above size={30} onClick={() => { if (confirm(`「${m.name}」を削除しますか？`)) setSession({ merges: s.merges.filter((x) => x.name !== m.name) }); }} color="#c0392b" />
+              <IconButton icon="trash" label="削除" above size={30} onClick={() => { if (confirm(`「${m.name}」を削除しますか？`)) setSession({ merges: s.merges.filter((x) => x.name !== m.name) }); }} color="#c0392b" style={{ marginLeft: 'auto' }} />
             </div>
           ))}
           <div style={{ marginTop: 10 }}><Notice>合算区分で起動すると、試算表・決算書で配下区分の内訳を表示できます。</Notice></div>

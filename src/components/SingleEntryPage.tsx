@@ -397,7 +397,7 @@ export function SingleEntryPage({ variant, accent, onNavigate }: Props) {
                     </div>
                   </div>
                   <div className="pp-cell pp-right pp-num" style={{ ...c, fontWeight: 700 }}>{e.amount.toLocaleString('ja-JP')}</div>
-                  <div className="pp-cell pp-right" style={{ ...c, gap: 4, padding: '7px 6px' }}>
+                  <div className="pp-cell pp-center" data-row-ops style={{ ...c, gap: 6, padding: '7px 6px', justifyContent: 'center' }}>
                     {!tools.viewOnly && <IconButton icon="edit" label="訂正" above size={30} onClick={() => edit(e)} disabled={ro} color="#2c5f9e" />}
                     {!tools.viewOnly && <IconButton icon="trash" label="削除" above size={30} onClick={() => setDelTarget(e)} disabled={ro} color="#c0392b" />}
                   </div>

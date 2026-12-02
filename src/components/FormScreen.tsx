@@ -597,7 +597,7 @@ function VoucherEntry({ onNavigate, topOffset }: { onNavigate: (label: string) =
                         />
                       </div>
                       <div className="pp-cell pp-col" style={{ padding: '4px 6px', gap: 4, alignItems: 'center', justifyContent: 'center', background: on ? '#f7fbf9' : undefined }}>
-                        {!tools.viewOnly && <div style={{ display: 'flex', gap: 4, justifyContent: 'center' }}>
+                        {!tools.viewOnly && <div data-row-ops style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
                           {/* 行の挿入・削除はアイコンだけ。名前はマウスを載せると出す（確認メモ #528 と同じ形） */}
                           <IconButton icon="rowInsert" label="挿入" above size={30} tabIndex={-1} disabled={!editable} onClick={() => insertAt(i)} data-row-op="挿入" color="#3d4a57" />
                           <IconButton icon="trash" label="削除" above size={30} tabIndex={-1} disabled={!editable} onClick={() => deleteAt(i)} data-row-op="削除" color="#c0392b" />

@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Modal } from './Modal';
-import { btn, input, numInput } from './ui';
+import { btn, input, numInput, IconButton } from './ui';
 import { ComboField, ENTRY_DATE_RANGE, EntryMonthNote, FORMAT_KIND, autoInternalSide, fmtNum, focusId, isInternalAccount, judgeEntry, onEnter, parseEntryDate, scopeStyle, setPartner, toNum, type EntryFormat } from './EntryCommon';
 import { addVoucher, getVouchers } from '../store/journalStore';
 import { setSession, templatePages, useSession, withPages, type EnvSettings, type JournalTemplate, type TemplateLine, type TemplatePage } from '../store/session';
@@ -394,7 +394,7 @@ export function SerialTemplateModal({ open, onClose, accent, format, service, ye
                       <div style={td}><ComboField id={`st-l${l.id}-gyo`} kind="vendor" value={l.gyosha} onChange={(v) => patchLine(l.id, { gyosha: v })} onCommit={() => focusId(`st-l${l.id}-amt`)} placeholder="取引先（任意）" padY={7} listWidth={280} /></div>
                       <div style={td}><input id={`st-l${l.id}-amt`} aria-label={`${i + 1}行目の金額`} inputMode="numeric" value={fmtNum(l.amount)} onChange={(e) => patchLine(l.id, { amount: e.target.value.normalize('NFKC').replace(/\D/g, '').slice(0, 12) })} onKeyDown={onEnter(() => afterAmount(i))} placeholder="0" style={{ ...numInput, padding: '8px 10px' }} /></div>
                       <div style={{ ...td, textAlign: 'center' }}>
-                        {multi && <button type="button" className="ef-act" aria-label={`${i + 1}行目を削除`} title="この行を削除" onClick={() => removeLine(l.id)} disabled={cur.lines.length <= 1} style={{ ...btn('#c0392b', false, true), padding: '6px 8px' }}>×</button>}
+                        {multi && <IconButton icon="trash" label="行削除" above size={30} onClick={() => removeLine(l.id)} disabled={cur.lines.length <= 1} color="#c0392b" />}
                       </div>
                     </div>
                   ))}

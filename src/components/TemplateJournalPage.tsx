@@ -110,14 +110,14 @@ export function TemplateJournalPage({ variant, accent }: { variant: 'form' | 'sh
           <Notice>伝票入力の「連続定型」で呼び出し、日付・金額を入れて登録します。1 つの定型に複数のページ（1 ページ＝伝票 1 枚）を持てて、伝票画面ではページごとに有効・無効を切り替えます。</Notice>
           <ListScroll>
             <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 12 }}>
-              <thead><tr><th style={TH}>名称</th><th style={{ ...TH, width: 110 }}>伝票の形式</th><th style={TH}>内容</th><th style={{ ...TH, width: 80, textAlign: 'right' }}>ページ</th><th style={{ ...TH, width: 150, textAlign: 'right' }}>操作</th></tr></thead>
+              <thead><tr><th style={TH}>名称</th><th style={{ ...TH, width: 110 }}>伝票の形式</th><th style={TH}>内容</th><th style={{ ...TH, width: 80, textAlign: 'right' }}>ページ</th><th style={{ ...TH, width: 110, textAlign: 'center' }}>操作</th></tr></thead>
               <tbody>
                 {s.templates.map((t) => (
                   <tr key={t.id}>
                     <td style={{ ...TD, fontWeight: 700 }}>{t.name}</td><td style={TD}>{t.form}</td>
                     <td style={{ ...TD, fontSize: 14, color: '#5b6773' }}>{templatePages(t).map((p, k) => <div key={k} style={{ opacity: p.enabled === false ? 0.55 : 1 }}><span style={{ display: 'inline-block', minWidth: 30, fontSize: 12, color: '#8290a0' }}>{k + 1}.</span>{p.lines.map((l) => `${l.tekiyo || l.kari}${l.amount ? ` ${yen(Number(l.amount))}` : ''}`).join('、') || '（行なし）'}{p.enabled === false && <span style={{ marginLeft: 6, fontSize: 12, color: '#8290a0' }}>無効</span>}</div>)}</td>
                     <td style={NUM}>{templatePages(t).length}</td>
-                    <td style={{ ...TD, textAlign: 'right' }}><div style={{ display: 'inline-flex', gap: 6 }}><IconButton icon="edit" label="訂正" above size={30} onClick={() => setWiz({ step: 2, t: JSON.parse(JSON.stringify(t)) })} color="#3d4a57" /><IconButton icon="trash" label="削除" above size={30} onClick={() => { if (confirm(`「${t.name}」を削除しますか？`)) setSession({ templates: s.templates.filter((x) => x.id !== t.id) }); }} color="#c0392b" /></div></td>
+                    <td style={{ ...TD, textAlign: 'center' }}><div style={{ display: 'inline-flex', gap: 6 }}><IconButton icon="edit" label="訂正" above size={30} onClick={() => setWiz({ step: 2, t: JSON.parse(JSON.stringify(t)) })} color="#3d4a57" /><IconButton icon="trash" label="削除" above size={30} onClick={() => { if (confirm(`「${t.name}」を削除しますか？`)) setSession({ templates: s.templates.filter((x) => x.id !== t.id) }); }} color="#c0392b" /></div></td>
                   </tr>
                 ))}
                 {s.templates.length === 0 && <tr><td colSpan={5} style={{ ...TD, textAlign: 'center', color: '#9aa5b1', padding: 30 }}>定型仕訳がありません。</td></tr>}
@@ -132,14 +132,14 @@ export function TemplateJournalPage({ variant, accent }: { variant: 'form' | 'sh
           <Notice>水道代・ガス代などを、あらかじめ設定した比率で複数の区分（事務費／事業費など）の伝票に分けて登録します。伝票入力の「自動按分」で総金額と日付を入れると、1回の操作で複数枚の伝票を登録できます。</Notice>
           <ListScroll>
             <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 12 }}>
-              <thead><tr><th style={TH}>名称</th><th style={{ ...TH, width: 90 }}>形式</th><th style={TH}>伝票（区分：按分率）</th><th style={{ ...TH, width: 90 }}>端数処理</th><th style={{ ...TH, width: 200, textAlign: 'right' }}>操作</th></tr></thead>
+              <thead><tr><th style={TH}>名称</th><th style={{ ...TH, width: 90 }}>形式</th><th style={TH}>伝票（区分：按分率）</th><th style={{ ...TH, width: 90 }}>端数処理</th><th style={{ ...TH, width: 110, textAlign: 'center' }}>操作</th></tr></thead>
               <tbody>
                 {s.allocations.map((a) => (
                   <tr key={a.id}>
                     <td style={{ ...TD, fontWeight: 700 }}>{a.name}</td><td style={TD}>{a.form}</td>
                     <td style={{ ...TD, fontSize: 14, color: '#5b6773' }}>{allocationPages(a).map((p, k) => <span key={k} style={{ display: 'inline-block', marginRight: 12 }}><b style={{ color: '#22303c' }}>{k + 1}枚目</b> {p.division}：{p.entries.map((e) => `${shareText(e.share)}${e.kashiShare ? `／貸方 ${shareText(e.kashiShare)}` : ''}（${e.kari || e.kashi}）`).join('、')}</span>)}</td>
                     <td style={TD}>{a.rounding}</td>
-                    <td style={{ ...TD, textAlign: 'right' }}><div style={{ display: 'inline-flex', gap: 6 }}><IconButton icon="edit" label="訂正" above size={30} onClick={() => setAwiz({ step: 3, t: JSON.parse(JSON.stringify(a)) })} color="#3d4a57" /><IconButton icon="trash" label="削除" above size={30} onClick={() => { if (confirm(`「${a.name}」を削除しますか？`)) setSession({ allocations: s.allocations.filter((x) => x.id !== a.id) }); }} color="#c0392b" /></div></td>
+                    <td style={{ ...TD, textAlign: 'center' }}><div style={{ display: 'inline-flex', gap: 6 }}><IconButton icon="edit" label="訂正" above size={30} onClick={() => setAwiz({ step: 3, t: JSON.parse(JSON.stringify(a)) })} color="#3d4a57" /><IconButton icon="trash" label="削除" above size={30} onClick={() => { if (confirm(`「${a.name}」を削除しますか？`)) setSession({ allocations: s.allocations.filter((x) => x.id !== a.id) }); }} color="#c0392b" /></div></td>
                   </tr>
                 ))}
               </tbody>
@@ -157,7 +157,7 @@ export function TemplateJournalPage({ variant, accent }: { variant: 'form' | 'sh
           <Notice>配下に伝票入力区分を含む集合区分で起動したとき、金額の先頭に「＋」を付けて入力すると【特殊金額入力】が開き、ここで設定した按分率を初期値として区分別の金額を入力できます（合計100%）。按分率は<b>科目ごと</b>に設定でき、設定のない科目には「共通」の按分率を使います。按分で出た端数（区分ごとに円未満を切り捨てた残り）は「端数の加算先区分」に加算します。</Notice>
           <ListScroll>
             <table data-special-rates style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead><tr><th style={TH}>科目</th>{spDivs.map((d) => <th key={d} style={{ ...TH, width: 130, textAlign: 'right' }}>{d}（%）</th>)}<th style={{ ...TH, width: 80, textAlign: 'right' }}>合計</th><th style={{ ...TH, width: 190 }}>端数の加算先区分</th><th style={{ ...TH, width: 80, textAlign: 'right' }}>操作</th></tr></thead>
+              <thead><tr><th style={TH}>科目</th>{spDivs.map((d) => <th key={d} style={{ ...TH, width: 130, textAlign: 'right' }}>{d}（%）</th>)}<th style={{ ...TH, width: 80, textAlign: 'right' }}>合計</th><th style={{ ...TH, width: 190 }}>端数の加算先区分</th><th style={{ ...TH, width: 80, textAlign: 'center' }}>操作</th></tr></thead>
               <tbody>
                 {spRows.map((row) => {
                   const sum = row.rates.reduce((a, r) => a + r.rate, 0);
@@ -168,7 +168,7 @@ export function TemplateJournalPage({ variant, accent }: { variant: 'form' | 'sh
                       {row.rates.map((r) => <td key={r.division} style={NUM}><input className="field-input ring" value={String(r.rate)} onChange={(e) => setSpRate(row.account, r.division, Math.max(0, Math.min(100, toInt(e.target.value))))} inputMode="numeric" aria-label={`${name}の${r.division}の按分率`} style={{ ...numInput, width: 80, padding: '4px 8px' }} /></td>)}
                       <td style={{ ...NUM, fontWeight: 700, color: sum === 100 ? '#1f7a52' : '#c0392b' }}>{sum}%</td>
                       <td style={TD}><select value={row.roundTo} onChange={(e) => setSpRoundTo(row.account, e.target.value)} aria-label={`${name}の端数の加算先区分`} style={{ ...input, padding: '4px 8px' }}>{spDivs.map((d) => <option key={d}>{d}</option>)}</select></td>
-                      <td style={{ ...TD, textAlign: 'right' }}>{row.account && <IconButton icon="trash" label="削除" above size={30} onClick={() => removeSpAccount(row.account)} color="#c0392b" />}</td>
+                      <td style={{ ...TD, textAlign: 'center' }}>{row.account && <IconButton icon="trash" label="削除" above size={30} onClick={() => removeSpAccount(row.account)} color="#c0392b" />}</td>
                     </tr>
                   );
                 })}
