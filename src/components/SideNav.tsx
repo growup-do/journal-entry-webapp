@@ -1,7 +1,7 @@
 // 左側のメニュー列（サイドバー）。1600×768 の画面で使う人が多いため、上部のメニューバーをやめてここに置いた（11/10）。
 //   ロゴ（ホームへ）＋システム名＋バージョンは、会計期間と同じヘッダーの左端に置く（AppBrand。名前を省略せずに出すため 11/26）
 //   サイドバーは折りたたんだ形（アイコンだけの細い列）だけにした。「各種設定 › メニューボタン表示設定」で アイコンだけ／表示しない を選ぶ（確認メモ #387。名前付きの形と広げるボタンは廃止）。
-//   表示しないときは、ヘッダーのロゴの左の ≡ からメニュー（MenuDrawer）を開く。
+//   表示しないときは、ヘッダーのロゴの左の ≡ からメニュー（MenuDrawer）を開く。サイドバーの一番下の「メニューを消す」でも表示しないに切り替わる。
 //   中：ホーム／お気に入りメニュー（ホームのすぐ下）／大メニュー（6分類）。「機能から探す」はホームと同じ一覧のため廃止
 //   分類にマウスを載せると項目が右に出る。表示する／しないはブラウザに覚える。
 // 画面の高さに合わせて固定（スクロールしない）。本文の右に出る参照パネル・元帳パネルは本文に重ねて表示する（本文を押し出さない）。
@@ -118,6 +118,13 @@ export function SideNav({ accent, active, onSelect, top = 0 }: Props) {
       {/* メニュー本体。フライアウトが切れないよう overflow を解放 */}
       <div style={{ flex: 1, minHeight: 0, overflowY: collapsed ? 'visible' : 'auto', overflowX: 'visible', padding: collapsed ? '8px 0' : '8px 8px 8px' }}>
         <SideMenu accent={accent} active={active} onSelect={onSelect} compact={collapsed} afterHome={core ? <Favorites accent={accent} active={active} onNavigate={onSelect} compact={collapsed} /> : undefined} />
+      </div>
+      {/* 一番下：メニューを消す。消すとヘッダーのロゴの左の ≡ から開く形になる */}
+      <div style={{ flex: 'none', borderTop: '1px solid #eef2f5', padding: '8px 0 4px' }}>
+        <button type="button" data-sidenav-hide className="menu-item-v" onClick={() => setSideNavShown(false)} aria-label="メニューを消す" title="メニューを消す" style={{ ...iconBtn, background: 'transparent', marginBottom: 4 }}>
+          <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3d4a56" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M16 9.5 13.5 12l2.5 2.5" /></svg>
+          <span aria-hidden data-rail-label style={{ fontSize: 10.5, fontWeight: 700, lineHeight: 1.2, color: '#3d4a56', textAlign: 'center', letterSpacing: '-.02em' }}>メニューを<br />消す</span>
+        </button>
       </div>
 
     </aside>
