@@ -14,7 +14,7 @@ import { DONATION_KINDS, DONOR_ATTRS, getDonations } from '../store/donationStor
 import { getKokko } from '../store/kokkoStore';
 import { stmtAccounts } from './AttachedStatementsPage';
 import { DEP_ASSETS } from './DepreciationPage';
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { DepPrintPanel } from './DepPrintModal';
 import { ExportDialog, runExport, type ExportSpec } from './ExportDialog';
@@ -50,7 +50,8 @@ const DETAIL_SHEETS: [string, string, Sheet['unit'], Editor, string?, string?][]
   [MARU[4], '事業区分間及び拠点区分間貸付金（借入金）残高明細書', '法人全体', 'kashi'],
   // 基本金明細書・サービス区分間繰入金明細書も、伝票登録時の明細データから自動で作成する（確認メモ #500・#488）
   [MARU[5], '基本金明細書', '法人全体', 'auto', STMT_SOURCE],
-  [MARU[6], '国庫補助金等特別積立金明細書', '法人全体', 'detail'],
+  // 国庫補助金等特別積立金明細書：伝票登録時の明細データから作る（確認メモ #522）
+  [MARU[6], '国庫補助金等特別積立金明細書', '法人全体', 'auto', STMT_SOURCE],
   [MARU[7], '基本財産及びその他の固定資産（有形・無形固定資産）の明細書', '拠点区分', 'auto', '固定資産台帳（減価償却）'],
   [MARU[8], '引当金明細書', '拠点区分', 'detail'],
   [MARU[9], '拠点区分資金収支明細書', '拠点区分', 'auto', '伝票（サービス区分ごとの集計）'],
@@ -144,22 +145,44 @@ const INV_KINDS: { kind: InvKind; note: string }[] = [
   { kind: '通常行【勘定科目指定】', note: '減価償却の金額を参照する行（会計の科目を指定して集計）' },
   { kind: '通常行【固定資産指定】', note: '減価償却の金額を参照する行（減価の資産コードを指定して集計）' },
   { kind: '小計行', note: '指定した通常行の小計額を計算する行' },
-  { kind: '合計行', note: '指定した種類の行の合計額を計算する行' },
+  { kind: '合計行', note: '流動資産合計・資産合計など、合計の種類を選んで計算する行' },
 ];
 /** 金額を持つ通常の行（小計・合計の対象） */
 const NORMAL_KINDS: InvKind[] = ['通常行', '通常行【勘定科目指定】', '通常行【固定資産指定】'];
-/** 財産目録の1行。refs は 固定資産指定＝資産コード、小計行＝行の id、合計行＝行の種類 */
-interface InvRow { id: string; kind: InvKind; name: string; place: string; amount: string; src?: '手入力' | '会計'; acct?: string; refs?: string[] }
+/** 合計行の種類（確認メモ #521） */
+const TOTAL_KINDS = ['流動資産合計', '基本財産合計', 'その他の固定資産合計', '固定資産合計', '資産合計', '流動負債合計', '固定負債合計', '負債合計', '差引純資産'] as const;
+type TotalKind = (typeof TOTAL_KINDS)[number];
+/** 合計の種類ごとに、足すタブと引くタブ */
+const TOTAL_DEF: Record<TotalKind, [string[], string[]]> = {
+  流動資産合計: [[INVENTORY_TABS[0]], []], 基本財産合計: [[INVENTORY_TABS[1]], []], その他の固定資産合計: [[INVENTORY_TABS[2]], []],
+  固定資産合計: [INVENTORY_TABS.slice(1, 3), []], 資産合計: [INVENTORY_TABS.slice(0, 3), []],
+  流動負債合計: [[INVENTORY_TABS[3]], []], 固定負債合計: [[INVENTORY_TABS[4]], []], 負債合計: [INVENTORY_TABS.slice(3), []],
+  差引純資産: [INVENTORY_TABS.slice(0, 3), INVENTORY_TABS.slice(3)],
+};
+/** タブで合計行を足したときの既定の種類 */
+const TAB_TOTAL: Record<string, TotalKind> = { [INVENTORY_TABS[0]]: '流動資産合計', [INVENTORY_TABS[1]]: '基本財産合計', [INVENTORY_TABS[2]]: 'その他の固定資産合計', [INVENTORY_TABS[3]]: '流動負債合計', [INVENTORY_TABS[4]]: '固定負債合計' };
+/** 固定資産のタブ（建物の取得年度、取得価額・減価償却累計額の印刷。確認メモ #519・#520） */
+const FIXED_TABS = INVENTORY_TABS.slice(1, 3);
+/** 取得価額・減価償却累計額の金額の取り方（通常行） */
+interface InvAmt { src: '手入力' | '会計'; amount: string; acct?: string }
+/** 財産目録の1行。refs は 固定資産指定＝資産コード、小計行＝行の id */
+interface InvRow { id: string; kind: InvKind; name: string; place: string; amount: string; src?: '手入力' | '会計'; acct?: string; refs?: string[];
+  /** 建物である。チェックしたときだけ取得年度を入れる（確認メモ #519） */ building?: boolean; year?: string;
+  /** 取得価額・減価償却累計額を印刷する。通常行は金額の取り方をそれぞれ指定する（確認メモ #520） */ costPrint?: boolean; cost?: InvAmt; accum?: InvAmt;
+  /** 合計行に加算する。省略時は通常行は加算し、小計行は加算しない（確認メモ #521） */ sum?: boolean;
+  /** 合計行の種類（確認メモ #521） */ total?: TotalKind }
 let invSeq = 0;
 const newInvId = () => 'r' + Date.now().toString(36) + (invSeq++);
 const toInvRow = (r: string[], id: string): InvRow => ({ id, kind: '通常行', name: String(r[0] ?? ''), place: String(r[1] ?? ''), amount: String(r[2] ?? ''), src: '手入力' });
+const normAmt = (x: unknown): InvAmt | undefined => { if (!x || typeof x !== 'object') return undefined; const o = x as Partial<InvAmt>; return { src: o.src === '会計' ? '会計' : '手入力', amount: String(o.amount ?? ''), acct: o.acct ? String(o.acct) : undefined }; };
 /** 読み込んだ行（以前の [科目, 場所, 金額] の形にも対応） */
 const normInvRow = (x: unknown): InvRow | null => {
   if (Array.isArray(x)) return toInvRow(x.map(String), newInvId());
   if (!x || typeof x !== 'object') return null;
   const o = x as Partial<InvRow>;
   const kind = INV_KINDS.some((k) => k.kind === o.kind) ? (o.kind as InvKind) : '通常行';
-  return { id: String(o.id ?? newInvId()), kind, name: String(o.name ?? ''), place: String(o.place ?? ''), amount: String(o.amount ?? ''), src: o.src === '会計' ? '会計' : '手入力', acct: o.acct ? String(o.acct) : undefined, refs: Array.isArray(o.refs) ? o.refs.map(String) : undefined };
+  return { id: String(o.id ?? newInvId()), kind, name: String(o.name ?? ''), place: String(o.place ?? ''), amount: String(o.amount ?? ''), src: o.src === '会計' ? '会計' : '手入力', acct: o.acct ? String(o.acct) : undefined, refs: Array.isArray(o.refs) ? o.refs.map(String) : undefined,
+    building: !!o.building, year: o.year ? String(o.year) : undefined, costPrint: !!o.costPrint, cost: normAmt(o.cost), accum: normAmt(o.accum), sum: typeof o.sum === 'boolean' ? o.sum : undefined, total: TOTAL_KINDS.includes(o.total as TotalKind) ? o.total : undefined };
 };
 /** 既定の行設定（貸借対照表の科目から作成。減価償却の金額を参照する行・小計行の見本を含む） */
 const cloneInv = (): Record<string, InvRow[]> => {
@@ -177,6 +200,10 @@ const cloneInv = (): Record<string, InvRow[]> => {
   ];
   return out;
 };
+/** 財産目録の表は列が多いので、セルの余白を詰める */
+const TDI = { ...TD, padding: '4px 6px' };
+const THI = { ...TH, padding: '6px 6px' };
+const NUMI = { ...NUM, padding: '4px 6px' };
 /** 減価償却の資産から集計する科目 */
 const DEP_ACCOUNTS = [...new Set(DEP_ASSETS.map((a) => a.account))];
 /** 会計の金額を参照する科目（貸借対照表の科目） */
@@ -184,15 +211,32 @@ const INV_ACCTS = [...ACCOUNTS.filter((g) => ['現金及び預金', '事業未�
 /** 会計の残高（見本：科目名から決まる金額） */
 const acctSample = (name: string) => { let h = 0; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 1000003; return (10 + (h % 90)) * 10000; };
 /** 行の金額（空白行は null） */
-const invAmountOf = (r: InvRow, list: InvRow[]): number | null => {
+const invAmountOf = (r: InvRow, list: InvRow[], all: Record<string, InvRow[]> = {}): number | null => {
   switch (r.kind) {
     case '空白行': return null;
     case '通常行': return r.src === '会計' ? (r.acct ? acctSample(r.acct) : 0) : toInt(r.amount);
     case '通常行【勘定科目指定】': return DEP_ASSETS.filter((a) => a.account === r.acct).reduce((n, a) => n + a.book, 0);
     case '通常行【固定資産指定】': return DEP_ASSETS.filter((a) => (r.refs ?? []).includes(a.code)).reduce((n, a) => n + a.book, 0);
     case '小計行': return list.filter((x) => (r.refs ?? []).includes(x.id) && NORMAL_KINDS.includes(x.kind)).reduce((n, x) => n + (invAmountOf(x, list) ?? 0), 0);
-    case '合計行': return list.filter((x) => x.id !== r.id && x.kind !== '合計行' && (r.refs ?? NORMAL_KINDS).includes(x.kind)).reduce((n, x) => n + (invAmountOf(x, list) ?? 0), 0);
+    case '合計行': return totalAmount(r.total ?? '資産合計', all);
   }
+};
+/** 合計行に加算する行か（確認メモ #521） */
+const addsToTotal = (r: InvRow) => (NORMAL_KINDS.includes(r.kind) || r.kind === '小計行') && (r.sum ?? r.kind !== '小計行');
+const tabSum = (t: string, all: Record<string, InvRow[]>) => { const list = all[t] ?? []; return list.filter(addsToTotal).reduce((n, x) => n + (invAmountOf(x, list, all) ?? 0), 0); };
+/** 合計の種類ごとの金額：各タブの「合計行に加算する」行を足す */
+const totalAmount = (k: TotalKind, all: Record<string, InvRow[]>) => { const [plus, minus] = TOTAL_DEF[k]; return plus.reduce((n, t) => n + tabSum(t, all), 0) - minus.reduce((n, t) => n + tabSum(t, all), 0); };
+/** 減価償却累計額の科目（通常行で会計の金額を参照するとき） */
+const ACCUM_ACCTS = ['建物減価償却累計額', '構築物減価償却累計額', '器具及び備品減価償却累計額', 'ソフトウェア償却累計額'];
+const amtOf = (a: InvAmt | undefined) => (!a ? 0 : a.src === '会計' ? (a.acct ? acctSample(a.acct) : 0) : toInt(a.amount));
+/** 取得価額と減価償却累計額（印刷するときだけ。勘定科目指定・固定資産指定は減価償却の資産から集計する。確認メモ #520） */
+const costOf = (r: InvRow): { cost: number; accum: number } | null => {
+  if (!r.costPrint) return null;
+  if (r.kind === '通常行') return { cost: amtOf(r.cost), accum: amtOf(r.accum) };
+  const list = r.kind === '通常行【勘定科目指定】' ? DEP_ASSETS.filter((a) => a.account === r.acct) : r.kind === '通常行【固定資産指定】' ? DEP_ASSETS.filter((a) => (r.refs ?? []).includes(a.code)) : null;
+  if (!list) return null;
+  const cost = list.reduce((n, a) => n + a.cost, 0);
+  return { cost, accum: cost - list.reduce((n, a) => n + a.book, 0) };
 };
 
 const NOTE_DEFAULT = `1. 継続事業の前提に関する注記
@@ -333,6 +377,9 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
   const def = DETAILS[sheet.id];
   const myRows = sheet.id === 'd9' ? hikiRowsOf(rows.d9 ?? []) : rows[sheet.id] ?? [];
   const invRows = inv[invTab] ?? [];
+  const fixedTab = FIXED_TABS.includes(invTab);
+  /** 財産目録の表の列の数 */
+  const cols = 7;
   const setInvRows = (list: InvRow[]) => setInv((v) => ({ ...v, [invTab]: list }));
   const setInvRow = (id: string, p: Partial<InvRow>) => setInvRows(invRows.map((r) => (r.id === id ? { ...r, ...p } : r)));
   const pick = (id: string) => { setCur(id); setMode('出力先'); setInvSel(null); setPeek(false); };
@@ -350,7 +397,6 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
   };
 
   /** 印刷に使う表データ */
-  const invAmount = (tabs: string[]) => tabs.reduce((a, t) => { const list = inv[t] ?? []; return a + list.filter((r) => NORMAL_KINDS.includes(r.kind)).reduce((b, r) => b + (invAmountOf(r, list) ?? 0), 0); }, 0);
   const tableOf = (x: Sheet): TableData | undefined => {
     if (x.id === 'd1') return kariireTable(rows.d1 ?? [], s.kariireAccts ?? []);
     if (x.id === 'd2') return donationTable(rows.d2 ?? []);
@@ -361,8 +407,10 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
     if (x.editor === 'kashi') return { header: KASHI_COLS, rows: (rows[x.id] ?? []).map((r) => { const p = toInt(r[3] ?? ''); return [r[0], r[1], r[2], p, 0, 0, p, r[4] ?? '']; }) };
     if (x.editor === 'detail') { const d = DETAILS[x.id]; return { header: d.cols, rows: (rows[x.id] ?? []).map((r) => r.map((c, i) => (d.num.includes(i) ? toInt(c) : c))) }; }
     if (x.editor === 'inventory') {
-      const assets = invAmount(INVENTORY_TABS.slice(0, 3)), debts = invAmount(INVENTORY_TABS.slice(3));
-      return { header: ['区分', '貸借対照表科目', '場所・物量等', '金額'], rows: [...INVENTORY_TABS.flatMap((t) => (inv[t] ?? []).map((r): (string | number)[] => { const a = invAmountOf(r, inv[t] ?? []); return [t, r.name, r.place, a ?? '']; })), ['資産合計', '', '', assets], ['負債合計', '', '', debts], ['差引純資産', '', '', assets - debts]] };
+      // 合計行で作っていない合計（資産合計・負債合計・差引純資産）は末尾に足す
+      const used = new Set(Object.values(inv).flat().filter((r) => r.kind === '合計行').map((r) => r.total));
+      const tail = (['資産合計', '負債合計', '差引純資産'] as TotalKind[]).filter((k) => !used.has(k)).map((k): (string | number)[] => [k, '', '', '', '', '', totalAmount(k, inv)]);
+      return { header: ['区分', '貸借対照表科目', '場所・物量等', '取得年度', '取得価額', '減価償却累計額', '金額'], rows: [...INVENTORY_TABS.flatMap((t) => (inv[t] ?? []).map((r): (string | number)[] => { const a = invAmountOf(r, inv[t] ?? [], inv); const c = FIXED_TABS.includes(t) ? costOf(r) : null; return [t, r.name, r.place, FIXED_TABS.includes(t) && r.building ? r.year ?? '' : '', c ? c.cost : '', c ? c.accum : '', a ?? '']; })), ...tail] };
     }
     if (x.editor === 'note') return { header: [x.name], rows: (notes[x.id] ?? '').split('\n').map((l) => [l.replace(/@@表(\d)@@/g, (_, n) => `［表${n}.${NOTE_TABLE_DEFS[Number(n) - 1]?.name ?? ''}］`)]) };
     return undefined;
@@ -384,7 +432,7 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
       const r0 = o.rows as Record<string, unknown> | undefined;
       if (!r0 || typeof r0 !== 'object') return toast.show('財産目録の行設定ファイルではありません');
       const next: Record<string, InvRow[]> = {};
-      INVENTORY_TABS.forEach((t) => { const r = r0[t]; next[t] = Array.isArray(r) ? r.map(normInvRow).filter((x): x is InvRow => !!x) : []; });
+      INVENTORY_TABS.forEach((t) => { const r = r0[t]; next[t] = Array.isArray(r) ? r.map(normInvRow).filter((x): x is InvRow => !!x).map((x) => (x.kind === '合計行' && !x.total ? { ...x, total: TAB_TOTAL[t] } : x)) : []; });
       setInv(next); setInvSel(null); toast.show(`${label} から財産目録の行設定を読み込みました（${Object.values(next).reduce((a, r) => a + r.length, 0)} 行）`);
     } else {
       if (typeof o.note !== 'string') return toast.show('注記の設定ファイルではありません');
@@ -513,19 +561,20 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
                     </div>
                     <div style={{ ...card, overflowX: 'auto' }}>
                       <table data-inv-table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                        <thead><tr><th style={{ ...TH, width: 34 }}>#</th><th style={{ ...TH, width: 184 }}>行の種類</th><th style={TH}>名称（貸借対照表科目）</th><th style={TH}>場所・物量等</th><th style={{ ...TH, width: 170 }}>金額の取り方</th><th style={{ ...TH, textAlign: 'right', width: 116 }}>金額</th></tr></thead>
+                        <thead><tr><th style={{ ...THI, width: 34 }}>#</th><th style={{ ...THI, width: 184 }}>行の種類</th><th style={THI}>名称（貸借対照表科目）</th><th style={THI}>場所・物量等</th><th style={{ ...THI, width: 170 }}>金額の取り方</th><th style={{ ...THI, textAlign: 'right', width: 116 }}>金額</th><th style={{ ...THI, width: 64, textAlign: 'center', lineHeight: 1.3 }}>合計行に<br />加算</th></tr></thead>
                         <tbody>{invRows.map((r, i) => {
-                          const amt = invAmountOf(r, invRows);
+                          const amt = invAmountOf(r, invRows, inv);
                           const normal = NORMAL_KINDS.includes(r.kind);
                           const bg = invSel === i ? '#eef2f6' : r.kind === '小計行' ? '#fff8d6' : r.kind === '合計行' ? '#efe6fb' : 'transparent';
                           const cellIn = { ...input, padding: '4px 8px', fontSize: 14 };
                           return (
-                            <tr key={r.id} data-inv-row={r.kind} onClick={() => setInvSel(i)} style={{ background: bg, cursor: 'pointer' }}>
-                              <td style={TD}>{i + 1}</td>
-                              <td style={TD}><select className="field-input" aria-label={`${i + 1}行目の種類`} value={r.kind} onFocus={() => setInvSel(i)} onChange={(e) => { const k = e.target.value as InvKind; setInvRow(r.id, { kind: k, refs: k === '合計行' ? [...NORMAL_KINDS] : [], src: '手入力', acct: undefined }); }} style={{ ...cellIn, width: '100%', minWidth: 168 }}>{INV_KINDS.map((k) => <option key={k.kind} value={k.kind}>{k.kind}</option>)}</select></td>
-                              <td style={TD}><input className="field-input" aria-label={`${i + 1}行目の名称`} value={r.name} onFocus={() => setInvSel(i)} onChange={(e) => setInvRow(r.id, { name: e.target.value })} style={{ ...cellIn, width: '100%', minWidth: 120, boxSizing: 'border-box' }} /></td>
-                              <td style={TD}>{normal ? <input className="field-input" aria-label={`${i + 1}行目の場所・物量等`} value={r.place} onFocus={() => setInvSel(i)} onChange={(e) => setInvRow(r.id, { place: e.target.value })} style={{ ...cellIn, width: '100%', minWidth: 96, boxSizing: 'border-box' }} /> : null}</td>
-                              <td style={TD}>
+                            <Fragment key={r.id}>
+                            <tr data-inv-row={r.kind} onClick={() => setInvSel(i)} style={{ background: bg, cursor: 'pointer' }}>
+                              <td style={TDI}>{i + 1}</td>
+                              <td style={TDI}><select className="field-input" aria-label={`${i + 1}行目の種類`} value={r.kind} onFocus={() => setInvSel(i)} onChange={(e) => { const k = e.target.value as InvKind; setInvRow(r.id, { kind: k, refs: [], src: '手入力', acct: undefined, total: k === '合計行' ? TAB_TOTAL[invTab] : undefined, name: k === '合計行' && !r.name ? TAB_TOTAL[invTab] : r.name }); }} style={{ ...cellIn, width: '100%', minWidth: 150 }}>{INV_KINDS.map((k) => <option key={k.kind} value={k.kind}>{k.kind}</option>)}</select></td>
+                              <td style={TDI}><input className="field-input" aria-label={`${i + 1}行目の名称`} value={r.name} onFocus={() => setInvSel(i)} onChange={(e) => setInvRow(r.id, { name: e.target.value })} style={{ ...cellIn, width: '100%', minWidth: 120, boxSizing: 'border-box' }} /></td>
+                              <td style={TDI}>{normal ? <input className="field-input" aria-label={`${i + 1}行目の場所・物量等`} value={r.place} onFocus={() => setInvSel(i)} onChange={(e) => setInvRow(r.id, { place: e.target.value })} style={{ ...cellIn, width: '100%', minWidth: 96, boxSizing: 'border-box' }} /> : null}</td>
+                              <td style={TDI}>
                                 {r.kind === '通常行' && (
                                   <div style={{ display: 'flex', gap: 4, minWidth: 150 }}>
                                     <select className="field-input" aria-label={`${i + 1}行目の金額の取り方`} value={r.src ?? '手入力'} onFocus={() => setInvSel(i)} onChange={(e) => setInvRow(r.id, { src: e.target.value as '手入力' | '会計' })} style={{ ...cellIn, width: r.src === '会計' ? 76 : '100%' }}><option value="手入力">手入力</option><option value="会計">会計</option></select>
@@ -535,16 +584,51 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
                                 {r.kind === '通常行【勘定科目指定】' && <select className="field-input" aria-label={`${i + 1}行目の科目`} value={r.acct ?? ''} onFocus={() => setInvSel(i)} onChange={(e) => setInvRow(r.id, { acct: e.target.value })} style={{ ...cellIn, width: '100%', minWidth: 150 }}><option value="">（科目を選ぶ）</option>{DEP_ACCOUNTS.map((a) => <option key={a}>{a}</option>)}</select>}
                                 {r.kind === '通常行【固定資産指定】' && <button type="button" data-inv-pick="assets" onClick={() => { setInvSel(i); setInvPick({ id: r.id, sel: [...(r.refs ?? [])] }); }} style={btn('#5b6773', false, true)}>資産を選ぶ（{(r.refs ?? []).length} 件）</button>}
                                 {r.kind === '小計行' && <button type="button" data-inv-pick="rows" onClick={() => { setInvSel(i); setInvPick({ id: r.id, sel: [...(r.refs ?? [])] }); }} style={btn('#5b6773', false, true)}>行を選ぶ（{(r.refs ?? []).length} 行）</button>}
-                                {r.kind === '合計行' && <button type="button" data-inv-pick="kinds" onClick={() => { setInvSel(i); setInvPick({ id: r.id, sel: [...(r.refs ?? NORMAL_KINDS)] }); }} style={btn('#5b6773', false, true)}>種類を選ぶ（{(r.refs ?? NORMAL_KINDS).length} 種類）</button>}
+                                {r.kind === '合計行' && <select className="field-input" data-inv-total aria-label={`${i + 1}行目の合計の種類`} value={r.total ?? TAB_TOTAL[invTab]} onFocus={() => setInvSel(i)} onChange={(e) => { const k = e.target.value as TotalKind; setInvRow(r.id, { total: k, name: !r.name || r.name === (r.total ?? TAB_TOTAL[invTab]) || r.name === `${invTab}合計` ? k : r.name }); }} style={{ ...cellIn, width: '100%', minWidth: 150 }}>{TOTAL_KINDS.map((k) => <option key={k}>{k}</option>)}</select>}
                               </td>
-                              <td style={NUM}>{r.kind === '通常行' && r.src !== '会計' ? <input className="field-input" aria-label={`${i + 1}行目の金額`} value={r.amount} onFocus={() => setInvSel(i)} onChange={(e) => setInvRow(r.id, { amount: e.target.value })} onBlur={() => setInvRow(r.id, { amount: r.amount.trim() ? yen(toInt(r.amount)) : '' })} inputMode="numeric" style={{ ...numInput, padding: '4px 8px', fontSize: 14, width: 104 }} /> : amt == null ? '' : <b style={{ fontWeight: r.kind === '小計行' || r.kind === '合計行' ? 800 : 600 }}>{yen(amt)}</b>}</td>
+                              <td style={NUMI}>{r.kind === '通常行' && r.src !== '会計' ? <input className="field-input" aria-label={`${i + 1}行目の金額`} value={r.amount} onFocus={() => setInvSel(i)} onChange={(e) => setInvRow(r.id, { amount: e.target.value })} onBlur={() => setInvRow(r.id, { amount: r.amount.trim() ? yen(toInt(r.amount)) : '' })} inputMode="numeric" style={{ ...numInput, padding: '4px 8px', fontSize: 14, width: 104 }} /> : amt == null ? '' : <b style={{ fontWeight: r.kind === '小計行' || r.kind === '合計行' ? 800 : 600 }}>{yen(amt)}</b>}</td>
+                              <td style={{ ...TDI, textAlign: 'center' }}>{(normal || r.kind === '小計行') && <input type="checkbox" data-inv-sum aria-label={`${i + 1}行目を合計行に加算する`} checked={addsToTotal(r)} onChange={(e) => setInvRow(r.id, { sum: e.target.checked })} />}</td>
                             </tr>
+                            {/* 固定資産のタブ：建物である（取得年度）と、取得価額・減価償却累計額の印刷（確認メモ #519・#520） */}
+                            {fixedTab && normal && (() => {
+                              const c = costOf(r);
+                              return (
+                              <tr data-inv-sub-row style={{ background: invSel === i ? '#eef2f6' : '#fafbfc' }} onClick={() => setInvSel(i)}>
+                                <td style={TDI} />
+                                <td colSpan={cols - 1} style={{ ...TDI, padding: '2px 6px 4px' }}>
+                                  <div style={{ display: 'flex', gap: '6px 18px', flexWrap: 'wrap', alignItems: 'center', fontSize: 14 }}>
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', cursor: 'pointer' }}><input type="checkbox" data-inv-building checked={!!r.building} onChange={(e) => setInvRow(r.id, { building: e.target.checked })} />建物である</label>
+                                      <input className="field-input" data-inv-year aria-label={`${i + 1}行目の取得年度`} disabled={!r.building} value={r.year ?? ''} onFocus={() => setInvSel(i)} onChange={(e) => setInvRow(r.id, { year: e.target.value })} placeholder="取得年度" style={{ ...cellIn, width: 110, opacity: r.building ? 1 : 0.45 }} />
+                                    </span>
+                                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', cursor: 'pointer' }}><input type="checkbox" data-inv-costprint checked={!!r.costPrint} onChange={(e) => setInvRow(r.id, { costPrint: e.target.checked, ...(e.target.checked && r.kind === '通常行' ? { cost: r.cost ?? { src: '手入力', amount: '' }, accum: r.accum ?? { src: '手入力', amount: '' } } : {}) })} />取得価額・減価償却累計額を印刷する</label>
+                                    {r.costPrint && r.kind !== '通常行' && c && <span data-inv-cost-auto style={{ color: '#5b6773', fontVariantNumeric: 'tabular-nums' }}>取得価額 {yen(c.cost)}　減価償却累計額 {yen(c.accum)}</span>}
+                                    {r.costPrint && r.kind === '通常行' && ([['cost', '取得価額', DEP_ACCOUNTS], ['accum', '減価償却累計額', ACCUM_ACCTS]] as const).map(([key, label, accts]) => {
+                                      const a = r[key] ?? { src: '手入力' as const, amount: '' };
+                                      const setA = (p: Partial<InvAmt>) => setInvRow(r.id, { [key]: { ...a, ...p } });
+                                      return (
+                                        <span key={key} data-inv-amt={key} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                          <b style={{ fontSize: 12, color: '#5b6773' }}>{label}</b>
+                                          <select className="field-input" aria-label={`${i + 1}行目の${label}の取り方`} value={a.src} onChange={(e) => setA({ src: e.target.value as InvAmt['src'] })} style={{ ...cellIn, width: 86 }}><option value="手入力">手入力</option><option value="会計">会計</option></select>
+                                          {a.src === '会計'
+                                            ? <select className="field-input" aria-label={`${i + 1}行目の${label}の科目`} value={a.acct ?? ''} onChange={(e) => setA({ acct: e.target.value })} style={{ ...cellIn, width: 180 }}><option value="">（科目）</option>{accts.map((x) => <option key={x}>{x}</option>)}</select>
+                                            : <input className="field-input" aria-label={`${i + 1}行目の${label}`} inputMode="numeric" value={a.amount} onChange={(e) => setA({ amount: e.target.value })} onBlur={() => setA({ amount: a.amount.trim() ? yen(toInt(a.amount)) : '' })} style={{ ...numInput, padding: '4px 8px', fontSize: 14, width: 120 }} />}
+                                          {a.src === '会計' && <span style={{ fontVariantNumeric: 'tabular-nums' }}>{yen(amtOf(a))}</span>}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                </td>
+                              </tr>
+                              );
+                            })()}
+                            </Fragment>
                           );
-                        })}{invRows.length === 0 && <tr><td colSpan={6} style={{ ...TD, textAlign: 'center', color: '#9aa5b1', padding: 24 }}>行がありません。</td></tr>}</tbody>
+                        })}{invRows.length === 0 && <tr><td colSpan={cols} style={{ ...TDI, textAlign: 'center', color: '#9aa5b1', padding: 24 }}>行がありません。</td></tr>}</tbody>
                       </table>
                     </div>
                   <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: 14, padding: '8px 12px', background: '#f8fafc', borderRadius: 10, fontVariantNumeric: 'tabular-nums' }}>
-                    <span>資産合計 <b>{yen(invAmount(INVENTORY_TABS.slice(0, 3)))}</b></span><span>負債合計 <b>{yen(invAmount(INVENTORY_TABS.slice(3)))}</b></span><span>差引純資産 <b>{yen(invAmount(INVENTORY_TABS.slice(0, 3)) - invAmount(INVENTORY_TABS.slice(3)))}</b></span>
+                    <span>資産合計 <b>{yen(totalAmount('資産合計', inv))}</b></span><span>負債合計 <b>{yen(totalAmount('負債合計', inv))}</b></span><span>差引純資産 <b>{yen(totalAmount('差引純資産', inv))}</b></span>
                   </div>
                 </>
               )}
@@ -656,7 +740,7 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
             <button type="button" onClick={() => setInvAdd(null)} style={btn()}>キャンセル</button>
             <button type="button" className="submit-btn" data-inv-add-ok onClick={() => {
               const k = invAdd.kind;
-              const row: InvRow = { id: newInvId(), kind: k, name: k === '小計行' ? '小計' : k === '合計行' ? `${invTab}合計` : '', place: '', amount: '', src: '手入力', refs: k === '合計行' ? [...NORMAL_KINDS] : [] };
+              const row: InvRow = { id: newInvId(), kind: k, name: k === '小計行' ? '小計' : k === '合計行' ? TAB_TOTAL[invTab] : '', place: '', amount: '', src: '手入力', refs: [], total: k === '合計行' ? TAB_TOTAL[invTab] : undefined };
               setInvRows([...invRows.slice(0, invAdd.at), row, ...invRows.slice(invAdd.at)]);
               setInvSel(invAdd.at); setInvAdd(null);
             }} style={btn(accent, true)}>決定</button>
@@ -671,8 +755,8 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
           ? DEP_ASSETS.map((a) => ({ key: a.code, label: <><span style={{ width: 52, color: '#7a8794', fontVariantNumeric: 'tabular-nums' }}>{a.code}</span><span style={{ flex: 1 }}>{a.name}<span style={{ fontSize: 12, color: '#9aa5b1', marginLeft: 6 }}>{a.account}</span></span><span style={{ fontVariantNumeric: 'tabular-nums' }}>{yen(a.book)}</span></> }))
           : row.kind === '小計行'
             ? invRows.map((x, i) => ({ x, i })).filter(({ x }) => NORMAL_KINDS.includes(x.kind)).map(({ x, i }) => ({ key: x.id, label: <><span style={{ width: 28, color: '#7a8794' }}>{i + 1}</span><span style={{ flex: 1 }}>{x.name || '（名称なし）'}</span><span style={{ fontVariantNumeric: 'tabular-nums' }}>{yen(invAmountOf(x, invRows) ?? 0)}</span></> }))
-            : [...NORMAL_KINDS, '小計行'].map((k) => ({ key: k, label: <span style={{ flex: 1 }}>{k}</span> }));
-        const title = row.kind === '通常行【固定資産指定】' ? '集計する固定資産' : row.kind === '小計行' ? '小計する行' : '合計する行の種類';
+            : [];
+        const title = row.kind === '通常行【固定資産指定】' ? '集計する固定資産' : '小計する行';
         return (
           <Modal open onClose={() => setInvPick(null)} width={600} title={title}>
             <div style={{ padding: '14px 22px 18px', display: 'grid', gap: 12 }}>

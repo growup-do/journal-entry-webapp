@@ -146,7 +146,8 @@ export function DivisionTreeEditor({ accent, compact }: { accent: string; compac
     if (!node || !dest || parentIdOf(id) === parentId) return;
     const removed = mapTree(s.tree, (x) => (x.id === id ? null : x))!;
     setSession({ tree: mapTree(removed, (x) => (x.id === parentId ? { ...x, children: [...(x.children ?? []), node] } : x))! });
-    toast.show(`${divisionLabel(node)} の集計区分を「${dest.name}」に変更しました`);
+    // 入力済みの伝票・残高・予算は、変更前の月も含めて移動先で集計し直す（確認メモ #472）
+    toast.show(`${divisionLabel(node)} の集計区分を「${dest.name}」に変更しました。変更前の月も移動先で集計し直します`);
   };
 
   /** カードの右に置く「＋」（配下に区分を追加）。入力区分には出さない */
@@ -213,7 +214,7 @@ export function DivisionTreeEditor({ accent, compact }: { accent: string; compac
         <>
           <Field label="区分コード"><input className="field-input ring" value={sel.code} onChange={(e) => update(sel.id, { code: e.target.value.replace(/[^0-9]/g, '').slice(0, 3) })} style={input} /></Field>
           <Field label="内部コード"><div style={{ ...input, background: '#f5f7f9', color: '#9aa5b1' }}>{sel.id}（自動）</div></Field>
-          <Field label="集計区分"><select data-parent-select value={parentIdOf(sel.id)} onChange={(e) => moveTo(sel.id, e.target.value)} style={input}>{parentsFor(sel).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+          <Field label="集計区分"><div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><select data-parent-select value={parentIdOf(sel.id)} onChange={(e) => moveTo(sel.id, e.target.value)} style={{ ...input, flex: 1, minWidth: 0 }}>{parentsFor(sel).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select><HelpTip text={['集計区分を変えると、区分は選んだ集計区分の配下へ移ります', '入力済みの伝票・残高・予算は、変更前の月も含めて移動先で集計し直します']} /></div></Field>
           <Field label="事業種別"><select value={sel.category ?? ''} onChange={(e) => update(sel.id, { category: e.target.value })} style={input}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></Field>
           <Field label="カラー（一覧・元帳の背景色）" span={2}><DivisionColorPicker value={sel.color} onChange={(c) => update(sel.id, { color: c })} /></Field>
           <Field label="開始年度"><div style={ro}>{sel.startYear}</div></Field>

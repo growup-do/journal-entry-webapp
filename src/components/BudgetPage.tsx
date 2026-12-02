@@ -222,7 +222,7 @@ export function BudgetPage({ variant, accent }: { variant: 'form' | 'sheet'; acc
                         {editable ? cell(it.code, curVal(it.code), true) : <td style={{ ...NUM, fontWeight: 600 }}>{yen(c)}</td>}
                         <td style={{ ...NUM, fontWeight: 600 }}>{yen(a)}</td>
                         <td style={{ ...NUM, color: '#5b6773' }}>{yen(Math.round(rollup(it, (x) => totalOf(cur, x, 13)) * 0.42))}</td>
-                        <td style={TD}>{editable && <input className="field-input" placeholder="摘要" style={{ ...input, padding: '4px 8px', fontSize: 14 }} />}</td>
+                        <td style={TD}>{/* 摘要は科目だけでなく項目にも入れられる（確認メモ #527） */}{it.level >= 1 && <input className="field-input" aria-label={`${it.name}の摘要`} placeholder="摘要" style={{ ...input, padding: '4px 8px', fontSize: 14 }} />}</td>
                       </tr>
                     );
                   })}

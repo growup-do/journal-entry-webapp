@@ -80,9 +80,7 @@ export interface EnvSettings {
    *  確認メモ #170・#172・#173・#174：noFurigana／oneSideInternal／specialPopup／backupDest／backupFolder の設定欄は環境設定の画面から削除した（保存済みデータとの互換のためフィールドは残す） */
   noFurigana: boolean; printSpeed: boolean;
   negativePos: '前' | '後'; backupDest: 'クラウド（標準）' | 'フォルダ指定' | 'Dropbox'; backupFolder: string;
-  bgMode: '色' | '画像'; bgColor: string; bgColorRight: string; autoAmountFont: boolean;
-  /** 画面背景の画像（縮小した画像のデータ）とファイル名。背景の種類が「画像」のとき本文の背景に使う */
-  bgImage: string; bgImageName: string;
+  bgColor: string; bgColorRight: string; autoAmountFont: boolean;
   /** 補正予算額の入力方式（依頼書 5.5.5：切替は「予算額の設定」画面内で行う。区分ごと） */
   supplementMode: '補正額' | '補正後予算額';
   /** 付箋の色の意味（全区分共通）。付箋ボタンのツールチップ・検索条件・印刷の絞り込みに表示する */
@@ -98,7 +96,7 @@ export const DEFAULT_ENV: EnvSettings = {
   eraGannen: true, trialCalc: '費目行に表記されている計算方式で計算する', reserveOutput: '予備費を標準方式で印字', noteOnExcel: true,
   budgetInternalOffset: true, onePageRow: false, hideCorpName: false, transferWatch: '収入で監視',
   noFurigana: false, printSpeed: false,
-  negativePos: '前', backupDest: 'クラウド（標準）', backupFolder: '', bgMode: '色', bgColor: '#e8ecf0', bgColorRight: '#ffffff', bgImage: '', bgImageName: '', autoAmountFont: true,
+  negativePos: '前', backupDest: 'クラウド（標準）', backupFolder: '', bgColor: '#e8ecf0', bgColorRight: '#ffffff', autoAmountFont: true,
   supplementMode: '補正額',
   fusenNames: { 赤: '', 青: '', 黄: '', 緑: '' },
 };

@@ -487,7 +487,7 @@ export interface ReportDef {
   /** 一覧の帳票名の下に出す補足（様式番号など短いものだけ） */ note?: string; detail: DetailSection[]; scope?: boolean;
   /** 開発用のメモ（現行との違いなど）。画面には出さない */ memo?: string;
   /** 年次の帳票（期間は会計年度の期首〜期末。月の指定なし） */ annual?: boolean;
-  /** 詳細設定の横に［設定・編集］タブを置く（収支分析表の行の設定。確認メモ #465） */ setupTab?: 'shushiBunseki' | 'innerGraph';
+  /** 詳細設定の横に［設定・編集］タブを置く（収支分析表の行の設定。確認メモ #465） */ setupTab?: 'shushiBunseki' | 'innerGraph' | 'subPick';
   /** 詳細設定の見出しに、設定の画面のタブへ移るボタンを置く（確認メモ #467） */ openTab?: { screen: string; tab: string };
   /** WAMNET連携出力：印刷ではなく WAMNET連携のダイアログを開く */ wamnet?: boolean;
   /** 共通印刷設定＝有（詳細設定に「共通の印刷設定を反映」を置く） */ common?: boolean;
@@ -646,7 +646,12 @@ export function fillReportName(name: string, s: Pick<Session, 'tree' | 'division
 export function localizeReports(s: Session): ReportDef[] {
   const subs = subLedgerNames(s);
   return REPORTS.flatMap((r): ReportDef[] => {
-    if (r.id === 's1') return subs.length ? subs.map((n) => ({ ...r, id: 's1:' + n, name: `${n} 明細表`, title: `${n}明細表` })) : [r];
+    // 明細表内に印刷する金額：水色は不要、黄色は必ず伝票を選択なので、どちらも詳細設定に出さない。黄色は 設定・編集 タブで伝票を選ぶ（確認メモ #525・#526）
+    if (r.id === 's1') return subs.length ? subs.map((n) => {
+      const yellow = !!(s.subLedger?.[n] || s.subLedger?.['#' + n]);
+      const detail = r.detail.map((sec) => ({ ...sec, items: sec.items.filter((it) => it.k !== 'amt') }));
+      return { ...r, id: 's1:' + n, name: `${n} 明細表`, title: `${n}明細表`, detail, ...(yellow ? { setupTab: 'subPick' as const } : {}) };
+    }) : [r];
     return [{ ...r, name: fillReportName(r.name, s) }];
   });
 }

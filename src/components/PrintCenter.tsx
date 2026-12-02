@@ -11,6 +11,7 @@
 
 import { ShushiBunsekiSetup, analysisTable, useAnalysisRows } from './ShushiBunsekiSetup';
 import { InnerGraphSetup, type InnerGraphKind } from './InnerGraphSetup';
+import { SubLedgerPick, subPickCount, subPickTable } from './SubLedgerPick';
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { FISCAL_MONTHS, FiscalMonthTabs } from './FiscalMonthTabs';
@@ -496,7 +497,7 @@ export function PrintFlow({ report, accent, data, onPreview, onClose, extraTab, 
   const curMonth: MonthFilter = p.mCur !== undefined ? p.mCur : p.months.length === 1 ? p.months[0] : null;
   /** 補正予算書で年度・第〇次を印字しないときは、ヘッダーのタイトル欄を使い、タイトル（印刷様式）は押せない（確認メモ #455） */
   const altOn = report.budget === '補正' && usesAltTitle(p.detail);
-  const table = (): TableData => { const base = data ?? sampleReportData(report.name); return p.zeroHide ? dropZeroRows(base).data : base; };
+  const table = (): TableData => { const base = data ?? (report.setupTab === 'subPick' ? subPickTable(report.id.slice(3)) : sampleReportData(report.name)); return p.zeroHide ? dropZeroRows(base).data : base; };
   const preview = () => noAcct ? toast.show('印刷する科目にチェックを付けてください') : onPreview(report.name, { from: p.from, to: p.to, output: OUTPUTS[1], hideZero: p.zeroHide });
   const run = () => {
     if (noAcct) { toast.show('印刷する科目にチェックを付けてください'); return; }
@@ -524,6 +525,8 @@ export function PrintFlow({ report, accent, data, onPreview, onClose, extraTab, 
         onClose={onClose}
         extraTab={report.setupTab === 'shushiBunseki' ? { label: '設定・編集', summary: analysisRows.length + ' 行', node: <ShushiBunsekiSetup accent={accent} toast={toast.show} /> }
           // 内訳グラフはページごとの印刷内容（確認メモ #497・#499）。1ページのグラフ数は財務分析内訳グラフが 9、推移内訳グラフは詳細設定のグラフ数
+          // 補助簿（黄色）は明細にする伝票を選ぶ（確認メモ #526）
+          : report.setupTab === 'subPick' ? { label: '設定・編集', summary: subPickCount(report.id.slice(3)) + ' 件', node: <SubLedgerPick name={report.id.slice(3)} accent={accent} toast={toast.show} /> }
           : report.setupTab === 'innerGraph' ? { label: '設定・編集', node: <InnerGraphSetup kind={report.name as InnerGraphKind} perPage={report.name === '財務分析内訳グラフ' ? 9 : Number(p.detail.graphs ?? 8) || 8} accent={accent} toast={toast.show} /> }
           : extraTab}
         tab={tab}

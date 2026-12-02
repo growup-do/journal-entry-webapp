@@ -116,14 +116,12 @@ export function FormScreen({ page, onNavigate, onLogout }: Props) {
     renderPage(page, 'form', GREEN, GREEN_RGB, pageNav, onLogout)
   );
 
-  // 動作環境の「画面背景」（色／画像）を本文の背景にする
+  // 動作環境の「画面背景」の色を本文の背景にする（画像の設定は削除。確認メモ #474）
   const env = useSession().env;
-  const pageBg: CSSProperties = env.bgMode === '画像' && env.bgImage
-    ? { backgroundColor: env.bgColor, backgroundImage: `url(${env.bgImage})`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundAttachment: 'fixed' }
-    : { background: env.bgColor };
+  const pageBg: CSSProperties = { background: env.bgColor };
   return (
     <BackNavContext.Provider value={backValue}>
-    <div data-page-bg={env.bgMode} style={{ minHeight: 'calc(100vh / var(--app-zoom, 1))', display: 'flex', flexDirection: 'column', ...pageBg }}>
+    <div data-page-bg style={{ minHeight: 'calc(100vh / var(--app-zoom, 1))', display: 'flex', flexDirection: 'column', ...pageBg }}>
         {/* アプリバー＋年度帯：画面の幅いっぱい・上部に固定（スクロールしない）。ロゴとシステム名も同じ帯に置き、名前を省略せずに出す */}
         <div ref={headerRef} data-app-top style={{ position: 'sticky', top: 0, zIndex: 102 }}>
           <header

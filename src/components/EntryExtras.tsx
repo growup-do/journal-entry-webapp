@@ -522,7 +522,7 @@ export function AttachedStatementModal({ items, onClose, onDone, accent }: { ite
               <input data-stmt-kokko-reason className="field-input" disabled={!v.reg} value={v.purpose} onChange={(e) => set({ purpose: e.target.value })} placeholder="例：園舎建設" style={{ ...input, opacity: v.reg ? 1 : 0.5 }} />
               {/* 取崩額（サービス活動・特別増減）の科目を使う伝票では、補助金の種類を出さない（確認メモ #514） */}
               {kokkoSide(cur.kari, cur.kashi) === '積立' && <><span style={lbl}>補助金の種類</span>
-              <select data-stmt-kokko-kind className="field-input" disabled={!v.reg} value={v.kubun} onChange={(e) => set({ kubun: e.target.value })} style={{ ...input, width: 220, opacity: v.reg ? 1 : 0.5 }}>{KOKKO_KINDS.map((o) => <option key={o}>{o}</option>)}</select></>}
+              <span role="radiogroup" aria-label="補助金の種類" data-stmt-kokko-kind style={{ display: 'flex', alignItems: 'center', gap: '4px 16px', flexWrap: 'wrap', fontSize: 14, opacity: v.reg ? 1 : 0.5 }}>{KOKKO_KINDS.map((o) => <label key={o} style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="radio" data-stmt-kokko-kind-opt={o} disabled={!v.reg} checked={v.kubun === o} onChange={() => set({ kubun: o })} />{o}</label>)}</span></>}
             </>
           ) : kurii ? (
             <>
