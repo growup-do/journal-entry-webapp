@@ -119,7 +119,7 @@ const NODES: Node[] = [
   N('corpprint', '法人印刷', 'modal', 'print', { open: '法人印刷' }),
   // オプション
   N('petty', '小口現金出納', 'page', 'option', { open: '小口現金', note: '翌年度の予備月（4〜6月）も入力できる。勘定科目・取引先は直接入力で候補を出す（#504・#505）。上部のアイコンは下に名前を出す（#485）' }),
-  N('pettyrow', '明細の挿入・編集', 'modal', 'option', { open: '小口現金', note: '行の右の「挿入」「編集」。集計済みの行は不可。勘定科目・取引先は直接入力で候補を出す' }),
+  N('pettyrow', '明細の挿入・編集', 'modal', 'option', { open: '小口現金', note: '行の右の「挿入」「編集」。集計済みの行は不可。勘定科目・取引先は直接入力で候補を出す。預金出納帳も同じ' }),
   N('pettyset', '小口の設定', 'modal', 'option', { open: '小口現金', note: 'ユーザーオプション／印刷設定／色の設定（現行のユーザー設定と同じ項目）。ボタンは キャンセル・登録 の順（#510）' }),
   N('pettyprint', '集計内訳表・仕訳伝票の印刷', 'modal', 'option', { open: '小口現金', note: '集計単位で選ぶ／月で選ぶ。集計データが無いときはお知らせを表示' }),
   N('pettybook', '出納帳印刷', 'modal', 'option', { open: '小口現金', note: '印刷ページ範囲・様式・用紙位置調整。［出納帳設定］で小口の設定の印刷設定へ' }),
@@ -136,7 +136,7 @@ const NODES: Node[] = [
   N('depmove', '移管先の区分を選んで移管', 'modal', 'option', { open: '減価償却', note: '会計と同じ区分の組織図／一覧から移管先を選び、その場で移管する' }),
   N('depprint', '帳票印刷の条件と詳細設定', 'modal', 'option', { open: '減価償却', note: '印刷位置調整はスピンボタンを横に並べる（#457・#460）。別紙の ⑧ 固定資産の明細書の印刷タブも同じ画面（#425）。フォントは各名称・項目名・金額ごとに書体と文字サイズ（#426）。会計の印刷と同じ見た目（題名「〇〇 の印刷」、出力先のタブに基本条件＝印刷範囲・集計期間、詳細設定は「この帳票の詳細設定」の枠）。台帳 2 種には償却方法の印字設定' }),
   N('depslip', '作成した決算伝票（会計の伝票画面）', 'modal', 'option', { open: '減価償却', note: '決算処理で伝票を作成すると表示。仕訳一覧から開く「伝票の訂正」と同じ画面' }),
-  N('bank', '預金出納帳', 'page', 'option', { open: '預金出納', note: 'インポート伝票一括削除は取込の単位（取込日時・ファイル名）ごとに一覧し、チェックで選んだ単位を削除の確認のあと削除。見本として銀行CSVの取込が2単位入っている' }),
+  N('bank', '預金出納帳', 'page', 'option', { open: '預金出納', note: 'インポート伝票一括削除は取込の単位（取込日時・ファイル名）ごとに一覧し、チェックで選んだ単位を削除の確認のあと削除。見本として銀行CSVの取込が2単位入っている。行の右に 挿入・特殊行・編集・削除（小口現金と同じ。#528）' }),
   N('bankswitch', '区分の切替（出納帳の追加）', 'modal', 'option', { open: '預金出納', note: '「＋出納帳追加」で出納帳を追加' }),
   N('receipt', '伺い書（収入・支出調書）', 'page', 'option', { open: '収入支出', note: '「印刷」で出力先（プリンター／Excel／PDF）を選ぶ。詳細設定のボタンは キャンセル・登録 の順（#518）' }),
   // 各種設定
@@ -204,7 +204,7 @@ const EDGES: Edge[] = [
   E('template', 'saveastpl', '入力中の伝票を定型に登録', true), E('vedit', 'saveastpl', '連続定型に登録', true),
   E('printflow', 'innergraph', '設定・編集タブ（内訳グラフ）', true), E('printflow', 'subpick', '設定・編集タブ（補助簿）', true), E('printflow', 'anpick', '伝票を選ぶ（収支分析表）', true),
   E('petty', 'pettyrow', '行の「挿入」「編集」', true), E('petty', 'pettyset', '小口の設定', true), E('petty', 'pettydenom', '印刷 ▾', true), E('petty', 'cashlink', '会計連動', true), E('petty', 'cashunagg', '集計取消', true), E('petty', 'pettyprint', '印刷 ▾ › 集計内訳表／仕訳伝票', true), E('petty', 'pettybook', '印刷 ▾ › 小口現金出納帳', true), E('pettybook', 'pettyset', '出納帳設定', true), E('bank', 'bankset', '預金の設定', true), E('dep', 'depprint', '機能一覧の帳票／印刷 ▾', true), E('dep', 'depasset', '固定資産を登録／全項目手入力で登録', true), E('dep', 'depequip', '備品を登録／備品台帳の「変更」', true), E('dep', 'depmove', '除却・売却・移管 › 移管先を選んで移管', true), E('depasset', 'depcapex', '資本的支出', true), E('dep', 'depslip', '決算処理 › 伝票を作成する', true), E('bank', 'cashlink', '会計連動', true), E('cashlink', 'cashlinkwarn', '連動済みの期間と重なるとき', true), E('cashlinkwarn', 'cashslip', '続ける', true), E('cashlink', 'cashslip', '連動のあと・「伝票を見る」', true),
-  E('bank', 'bankswitch', '区分の切替', true), E('s-vendor', 'vendordel', '削除', true),
+  E('bank', 'bankswitch', '区分の切替', true), E('bank', 'pettyrow', '行の「挿入」「編集」', true), E('s-vendor', 'vendordel', '削除', true),
   E('usersettings', 'login', 'ログアウト（確認なし）', true), E('usersettings', 'accessdenied', '利用できる機能にない画面', true), E('s-fin', 'unsavedconfirm', '未保存のまま移動', true), E('s-carry', 'unsavedconfirm', '未保存のまま移動', true), E('s-deprlink', 'unsavedconfirm', '未保存のまま移動', true),
   E('e-voucher', 'dep', '固定資産科目の登録時', true),
 ];

@@ -837,7 +837,7 @@ export function CashbookPage({ kind, variant, accent }: Props) {
   const rowBtn = (label: string, onClick: () => void, o: { off?: boolean; danger?: boolean; title: string }) => (
     <button type="button" className="btn-outline" onClick={onClick} title={o.title} style={{ padding: '3px 7px', border: '1px solid #d3dbe3', borderRadius: 6, background: '#fff', color: o.off ? '#c3ccd4' : o.danger ? '#c0392b' : '#3d4a57', fontSize: 12, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' }}>{label}</button>
   );
-  /** 行の右の操作（確認メモ #206／#207／#209）。小口現金：挿入・特殊行・編集・削除。預金出納：削除。
+  /** 行の右の操作（確認メモ #206／#207／#209）。挿入・特殊行・編集・削除。預金出納も小口現金と同じ（確認メモ #528）。
    *  集計済みの行と、それより前の位置では使えない（押すと理由を表示する） */
   const rowOps = (r: Row) => {
     const canIns = canInsertAt(r.id);
@@ -845,9 +845,9 @@ export function CashbookPage({ kind, variant, accent }: Props) {
     const line = !!r.special && r.special !== '摘要行'; // 小計行・改ページ・締切線は削除だけ
     return (
       <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-        {isPetty && !line && rowBtn('挿入', () => openInsert(r), { off: !canIns, title: canIns ? 'この行の上に明細を 1 行挿入します' : '集計済みの明細より前には、行を挿入できません' })}
-        {isPetty && !line && rowBtn('特殊行', () => openSpecial(r), { off: !canIns, title: canIns ? 'この行の上に特殊行（小計行・改ページ・締切線・摘要行）を挿入します' : '集計済みの明細より前には、行を挿入できません' })}
-        {isPetty && !line && rowBtn('編集', () => openEdit(r), { off: locked, title: locked ? '集計済みの明細は訂正できません' : 'この行を訂正します' })}
+        {!line && rowBtn('挿入', () => openInsert(r), { off: !canIns, title: canIns ? 'この行の上に明細を 1 行挿入します' : '集計済みの明細より前には、行を挿入できません' })}
+        {!line && rowBtn('特殊行', () => openSpecial(r), { off: !canIns, title: canIns ? 'この行の上に特殊行（小計行・改ページ・締切線・摘要行）を挿入します' : '集計済みの明細より前には、行を挿入できません' })}
+        {!line && rowBtn('編集', () => openEdit(r), { off: locked, title: locked ? '集計済みの明細は訂正できません' : 'この行を訂正します' })}
         {rowBtn('削除', () => askDelete(r), { off: locked, danger: true, title: locked ? '集計済みの明細は削除できません' : '行の削除' })}
       </div>
     );
@@ -954,7 +954,7 @@ export function CashbookPage({ kind, variant, accent }: Props) {
               {inRight && thIn}
               <th style={{ ...TH, textAlign: 'right', width: W.amt }}>出金額</th>
               <th style={{ ...TH, textAlign: 'right', width: W.bal }}>残高</th>
-              <th style={{ ...TH, width: isPetty ? 204 : 70 }} />
+              <th style={{ ...TH, width: 204 }} />
             </tr>
             ); })()}
             {/* 入力行（登録欄）。見出しのすぐ下に置き、一覧をスクロールしても上に張り付く（確認メモ #236）。Enter の進み順は設定（年月・入金額欄のスキップ）に合わせる */}
