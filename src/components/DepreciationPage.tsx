@@ -83,7 +83,7 @@ const ASSETS: Asset[] = [
 ];
 /** 財産目録の「通常行【勘定科目指定】」「通常行【固定資産指定】」で参照する資産（帳簿価額は期首帳簿価額。確認メモ #487） */
 export const DEP_ASSETS = ASSETS.filter((a) => a.status !== '移管年度').map((a) => ({ code: a.code, name: a.name, account: a.account, book: a.opening, cost: a.cost }));
-interface Equip { code: string; name: string; acquired: string; cost: number; account?: string; qty?: number; subsidy?: number; /** 並び順項目・備品処分等（備品の変更画面で引き継ぐ。確認メモ #430） */ sort?: string; disposal?: string; disposalAmt?: string; disposalDate?: string }
+interface Equip { code: string; name: string; acquired: string; cost: number; account?: string; qty?: number; subsidy?: number; /** 並び順項目・備品処分等（備品の変更画面で引き継ぐ。確認メモ #430） */ sort?: string; disposal?: string; disposalAmt?: string; disposalDate?: string; /** 補助金の登録方法（固定資産と同じ。確認メモ #532） */ subMode?: SubMode }
 const EQUIPS: Equip[] = [
   { code: '00001', name: 'ノートパソコン（事務室）', acquired: '令和6年 4月10日', cost: 98000, account: '消耗器具備品費', qty: 1, subsidy: 0 },
   { code: '00002', name: '掃除機', acquired: '令和7年 6月 2日', cost: 32800, account: '消耗器具備品費', qty: 1, subsidy: 0 },
@@ -1740,6 +1740,9 @@ function EquipForm({ edit, accent, equips, sortItems, imageSrc, onSave, onCancel
     ? { code: edit.code, sort: edit.sort ?? '', account: edit.account ?? '', name: edit.name, acquired: edit.acquired, qty: String(edit.qty ?? 1), unit: String(Math.round(edit.cost / Math.max(1, edit.qty ?? 1))), subsidy: String(edit.subsidy ?? 0), disposal: edit.disposal ?? '設定なし', disposalAmt: edit.disposalAmt ?? '', disposalDate: edit.disposalDate ?? '' }
     : { code: String(equips.reduce((m, e) => Math.max(m, Number(e.code)), 0) + 1).padStart(5, '0'), sort: '', account: '', name: '', acquired: '令和8年 4月 1日', qty: '1', unit: '', subsidy: '0', disposal: '設定なし', disposalAmt: '', disposalDate: '' });
   const [subsidies, setSubsidies] = useState<SubsidyRow[]>([]);
+  /** 補助金の登録方法（固定資産と同じ。既定は会計伝票の参照、登録した年度だけ変更できる。確認メモ #532） */
+  const [subMode, setSubMode] = useState<SubMode>(edit?.subMode ?? '伝票');
+  const subModeLocked = !!edit && (fiscalYearOf(edit.acquired) ?? THIS_FY) < THIS_FY;
   const [subOpen, setSubOpen] = useState(false);
   const num = numOf;
   const total = num(f.qty) * num(f.unit);
@@ -1768,7 +1771,9 @@ function EquipForm({ edit, accent, equips, sortItems, imageSrc, onSave, onCancel
             <div><span style={lbl}>単価</span><input className="field-input ring" value={f.unit ? yen(num(f.unit)) : ''} onChange={(e) => setF({ ...f, unit: e.target.value.replace(/[^0-9]/g, '') })} inputMode="numeric" placeholder="0" style={{ ...input, textAlign: 'right' }} /></div>
             <div style={{ textAlign: 'center', paddingBottom: 8 }}>＝</div>
             <div><span style={lbl}>合計額</span><div style={{ ...input, textAlign: 'right', background: '#f5f7f9' }}>{yen(total)}</div></div>
-            <div style={{ display: 'flex', gap: 6, alignItems: 'end' }}><div style={{ flex: 1 }}><span style={lbl}>うち補助金</span><input className="field-input" value={yen(num(f.subsidy))} onChange={(e) => setF({ ...f, subsidy: e.target.value.replace(/[^0-9]/g, '') })} inputMode="numeric" style={{ ...input, textAlign: 'right' }} /></div><button type="button" className="btn-outline" onClick={() => setSubOpen(true)} style={btn()}>補助金設定{subsidies.length > 0 && `（${subsidies.length}件）`}</button></div>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'end' }}><div style={{ flex: 1 }}><span style={lbl}>うち補助金</span>{subMode === '手入力'
+              ? <input className="field-input" data-equip-subsidy value={yen(num(f.subsidy))} onChange={(e) => setF({ ...f, subsidy: e.target.value.replace(/[^0-9]/g, '') })} inputMode="numeric" style={{ ...input, textAlign: 'right' }} />
+              : <div data-equip-subsidy style={{ ...input, textAlign: 'right', background: '#f5f7f9', whiteSpace: 'nowrap', overflow: 'hidden' }}>{yen(num(f.subsidy))}</div>}</div><button type="button" className="btn-outline" onClick={() => setSubOpen(true)} style={btn()}>補助金設定{subsidies.length > 0 && `（${subsidies.length}件）`}</button></div>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -1777,7 +1782,7 @@ function EquipForm({ edit, accent, equips, sortItems, imageSrc, onSave, onCancel
           <button type="button" className="btn-outline" onClick={() => onLog(f.code)} style={btn()}>操作ログ・詳細情報</button>
           <button type="button" className="btn-outline" onClick={() => onImage(f.code, f.name)} style={{ ...btn(), display: 'inline-flex', alignItems: 'center', gap: 6 }}>{img && <img src={img} alt="" style={{ width: 18, height: 18, objectFit: 'cover', borderRadius: 3 }} />}備品画像</button>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-            <button type="button" className="submit-btn" onClick={() => { if (!f.name.trim()) return toast('備品名称を入力してください'); if (!total) return toast('取得価額を入力してください'); onSave({ code: f.code, name: f.name.trim(), acquired: f.acquired, cost: total, account: f.account || undefined, qty: num(f.qty), subsidy: num(f.subsidy), sort: f.sort || undefined, disposal: f.disposal, disposalAmt: f.disposalAmt, disposalDate: f.disposalDate }); if (edit) return; setF({ ...f, code: String(num(f.code) + 1).padStart(5, '0'), name: '', unit: '', subsidy: '0' }); setSubsidies([]); }} style={{ ...btn(accent, true), padding: '9px 26px', fontSize: 14 }}>登録</button>
+            <button type="button" className="submit-btn" onClick={() => { if (!f.name.trim()) return toast('備品名称を入力してください'); if (!total) return toast('取得価額を入力してください'); onSave({ code: f.code, name: f.name.trim(), acquired: f.acquired, cost: total, account: f.account || undefined, qty: num(f.qty), subsidy: num(f.subsidy), sort: f.sort || undefined, disposal: f.disposal, disposalAmt: f.disposalAmt, disposalDate: f.disposalDate, subMode }); if (edit) return; setF({ ...f, code: String(num(f.code) + 1).padStart(5, '0'), name: '', unit: '', subsidy: '0' }); setSubsidies([]); }} style={{ ...btn(accent, true), padding: '9px 26px', fontSize: 14 }}>登録</button>
             <button type="button" onClick={onCancel} style={{ ...btn(), padding: '9px 20px', fontSize: 14 }}>キャンセル</button>
           </div>
         </div>
@@ -1789,7 +1794,7 @@ function EquipForm({ edit, accent, equips, sortItems, imageSrc, onSave, onCancel
           <tbody>{equips.map((e) => <tr key={e.code}><td style={TD}>{e.code}</td><td style={TD}>{e.name}</td><td style={TD}>{e.acquired}</td><td style={NUM}>{yen(e.cost)}</td></tr>)}</tbody>
         </table>
       </div>
-      {subOpen && <SubsidyModal accent={accent} rows={subsidies} cost={total} toast={toast} onClose={() => setSubOpen(false)} onSave={(rows) => { setSubsidies(rows); setF((s) => ({ ...s, subsidy: String(rows.reduce((a, r) => a + r.amount, 0)) })); toast('補助金を設定しました'); }} />}
+      {subOpen && <SubsidyModal accent={accent} rows={subsidies} cost={total} toast={toast} mode={subMode} modeLocked={subModeLocked} onClose={() => setSubOpen(false)} onSave={(rows, m) => { setSubsidies(rows); if (m) setSubMode(m); setF((s) => ({ ...s, subsidy: String(rows.reduce((a, r) => a + r.amount, 0)) })); toast('補助金を設定しました'); }} />}
     </div>
   );
 }
