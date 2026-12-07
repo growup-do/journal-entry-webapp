@@ -15,6 +15,8 @@ import { Modal } from './Modal';
 import { PreviewModal, type TableData } from './PrintCenter';
 import { SECTION_TAG, NUM, ReportShell, TD, TH, yen } from './ReportShell';
 import { ToastView, useToast } from './Toast';
+import { IconButton } from './ui';
+import { askConfirm } from './ConfirmDialog';
 
 import { JOURNAL_COUNTS, JOURNAL_ROWS, type JournalRow } from '../data';
 import type { MonthFilter } from '../types';
@@ -47,6 +49,9 @@ const SUBJECT_TREE: { name: string; level: number }[] = [
   { name: '事業費支出', level: 0 }, { name: '給食費支出', level: 1 }, { name: '保育材料費支出', level: 1 }, { name: '水道光熱費支出', level: 1 }, { name: '事務費支出', level: 0 }, { name: '通信運搬費支出', level: 1 }, { name: '賃借料支出', level: 1 },
 ];
 
+const rowKeyOf = (r: JournalRow) => `${r.no}:${r.kari}:${r.amount}`;
+const monthOf = (r: JournalRow) => r.date.split('/')[0];
+
 interface Props {
   variant: 'form' | 'sheet';
   accent: string;
@@ -58,7 +63,8 @@ export function ReceiptsPaymentsPage({ variant, accent }: Props) {
   /** 集計期間の範囲（月の範囲・日付の範囲。確認メモ #57／#58） */
   const [range, setRange] = useState<Period | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
-  const [exported, setExported] = useState<Set<string>>(new Set());
+  /** 出力済みの伝票。4〜7月は出力済み（サンプル） */
+  const [exported, setExported] = useState<Set<string>>(() => new Set(JOURNAL_ROWS.filter((r) => ['4', '5', '6', '7'].includes(monthOf(r))).map(rowKeyOf)));
   const [detailOpen, setDetailOpen] = useState(false);
   const [countOpen, setCountOpen] = useState(false);
   const [subjects, setSubjects] = useState<Set<string>>(new Set());
@@ -88,7 +94,17 @@ export function ReceiptsPaymentsPage({ variant, accent }: Props) {
     toast.show(`${['左', '中', '右'][i]} の印影を削除しました`);
   };
   const k = KINDS.find((x) => x.key === kind)!;
-  const rowKey = (r: JournalRow) => `${r.no}:${r.kari}:${r.amount}`;
+  const rowKey = rowKeyOf;
+  /** 月の出力済み件数 */
+  const outOf = (m: string) => JOURNAL_ROWS.filter((r) => `${monthOf(r)}月` === m && exported.has(rowKeyOf(r))).length;
+  /** 出力済情報の削除：その月の出力済みを未出力に戻す（確認メモ #531。現行のシフト＋ダブルクリックの置き換え） */
+  const clearOut = async (m: string) => {
+    const n = outOf(m);
+    const ok = await askConfirm({ title: '出力済情報の削除', message: <>{m}の出力済 <b>{n} 件</b>を、未出力に戻しますか？</>, okLabel: '未出力に戻す', danger: true });
+    if (!ok) return;
+    setExported((s) => { const x = new Set(s); JOURNAL_ROWS.forEach((r) => { if (`${monthOf(r)}月` === m) x.delete(rowKeyOf(r)); }); return x; });
+    toast.show(`${m}の出力済 ${n} 件を未出力に戻しました`);
+  };
   const rows = useMemo(() => JOURNAL_ROWS.filter((r) => (range ? inPeriod(r.date, range) : month == null || r.date.split('/')[0] === month) && k.filter(r)), [month, range, k]);
   // ページ送り（確認メモ #477）。条件を変えたら 1 ページ目に戻る
   const { rows: pageRows, pager } = usePager(rows, [kind, month, range]);
@@ -265,11 +281,12 @@ export function ReceiptsPaymentsPage({ variant, accent }: Props) {
       <Modal open={countOpen} onClose={() => setCountOpen(false)} width={520} title="未出力　仕訳数の確認">
         <div style={{ padding: '6px 20px 18px' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead><tr><th style={TH}>月</th><th style={{ ...TH, textAlign: 'right' }}>仕訳数 合計</th><th style={{ ...TH, textAlign: 'right' }}>未出力 仕訳数</th><th style={{ ...TH, textAlign: 'right' }}>出力済 仕訳数</th></tr></thead>
+            <thead><tr><th style={TH}>月</th><th style={{ ...TH, textAlign: 'right' }}>仕訳数 合計</th><th style={{ ...TH, textAlign: 'right' }}>未出力 仕訳数</th><th style={{ ...TH, textAlign: 'right' }}>出力済 仕訳数</th><th style={{ ...TH, width: 60, textAlign: 'center' }}>操作</th></tr></thead>
             <tbody>
               {JOURNAL_COUNTS.map((r) => {
-                const out = r.month === '8月' ? exported.size : 0;
-                return <tr key={r.month} style={{ color: r.c[0] === 0 ? '#9aa5b1' : undefined }}><td style={TD}>{r.month === '決算' ? '決算月' : r.month}</td><td style={NUM}>{r.c[0]}</td><td style={NUM}>{Math.max(0, r.c[0] - out)}</td><td style={NUM}>{out}</td></tr>;
+                const out = outOf(r.month);
+                return <tr key={r.month} style={{ color: r.c[0] === 0 ? '#9aa5b1' : undefined }}><td style={TD}>{r.month === '決算' ? '決算月' : r.month}</td><td style={NUM}>{r.c[0]}</td><td style={NUM}>{Math.max(0, r.c[0] - out)}</td><td style={NUM}>{out}</td>
+                  <td style={{ ...TD, padding: '3px 6px', textAlign: 'center' }}><IconButton icon="trash" label="出力済情報の削除" above size={30} disabled={out === 0} onClick={() => clearOut(r.month)} data-rp-clear-out={r.month} color={out === 0 ? '#c3ccd4' : '#c0392b'} style={{ margin: '0 auto', cursor: out === 0 ? 'default' : 'pointer' }} /></td></tr>;
               })}
             </tbody>
           </table>

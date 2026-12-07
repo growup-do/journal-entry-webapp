@@ -393,33 +393,38 @@ const OPEN_PL: { code: string; name: string; side: 'l' | 'r'; v: number[]; mid: 
   { code: '440', name: '事務費', side: 'l', v: [0, 3480000], mid: [0, 1150000] },
   { code: '450', name: '減価償却費', side: 'l', v: [0, 3034380], mid: [0, 0] },
 ];
-/** 資金科目。mid＝期中（導入月の前月まで）の実績。l＝収入、r＝支出。拠点ごと（サンプル） */
-const OPEN_FUND: { code: string; name: string; side: 'l' | 'r'; mid: number[] }[] = [
-  { code: '100', name: '委託費収入', side: 'l', mid: [0, 13662150] },
-  { code: '110', name: '利用者等利用料収入', side: 'l', mid: [0, 84000] },
-  { code: '120', name: '補助金事業収入', side: 'l', mid: [0, 660000] },
-  { code: '130', name: '人件費支出', side: 'r', mid: [0, 9600000] },
-  { code: '140', name: '事業費支出', side: 'r', mid: [0, 1720000] },
-  { code: '150', name: '事務費支出', side: 'r', mid: [0, 1150000] },
+/** 資金科目。mid＝期中（導入月の前月まで）の実績。l＝収入、r＝支出。himoku＝資金費目。拠点ごと（サンプル） */
+const OPEN_FUND: { code: string; name: string; side: 'l' | 'r'; himoku: number; mid: number[] }[] = [
+  { code: '100', name: '委託費収入', side: 'l', himoku: 1, mid: [0, 13662150] },
+  { code: '110', name: '利用者等利用料収入', side: 'l', himoku: 1, mid: [0, 84000] },
+  { code: '120', name: '補助金事業収入', side: 'l', himoku: 1, mid: [0, 660000] },
+  { code: '130', name: '人件費支出', side: 'r', himoku: 2, mid: [0, 9600000] },
+  { code: '140', name: '事業費支出', side: 'r', himoku: 2, mid: [0, 1720000] },
+  { code: '150', name: '事務費支出', side: 'r', himoku: 2, mid: [0, 1150000] },
+  { code: '160', name: '施設整備等補助金収入', side: 'l', himoku: 4, mid: [0, 0] },
+  { code: '170', name: '固定資産取得支出', side: 'r', himoku: 5, mid: [0, 180000] },
 ];
+/** 資金費目ごとに入力できる側（確認メモ #529）。収入だけ＝1・4・7・12、支出だけ＝2・5・8・10・21〜24 */
+const FUND_IN_ONLY = [1, 4, 7, 12];
+const FUND_OUT_ONLY = [2, 5, 8, 10, 21, 22, 23, 24];
 /** 内部取引の額のサンプル（チャイルド保育園。INNER_LEVELS の順） */
 const OPEN_BS_INNER: Record<string, number[] | undefined> = { 事業未収金: [0, 0, 50000, 0], 事業未払金: [0, 0, 50000, 0] };
 const OPEN_BS_PRIOR_INNER: Record<string, number[] | undefined> = { 事業未収金: [0, 0, 60000, 0], 事業未払金: [0, 0, 60000, 0] };
 const OPEN_PL_INNER: Record<string, number[] | undefined> = { 保育事業収益: [0, 0, 180000, 0], 事業費: [0, 0, 180000, 0] };
-/** 貸借科目の期中の発生額［借方, 貸方］のサンプル（チャイルド保育園） */
-const OPEN_BS_MID: Record<string, [number, number] | undefined> = { 小口現金: [120000, 98400], '普通預金（保育園）': [14406150, 12470000], 職員預り金: [610000, 655000] };
+/** 貸借科目の期中の発生額のサンプル（チャイルド保育園）。科目の貸借の側に入る */
+const OPEN_BS_MID: Record<string, number | undefined> = { 小口現金: 21600, '普通預金（保育園）': 1936150, 職員預り金: 45000 };
 const openCell = (l = 0, r = 0, inner?: number[]): OpenCell => ({ l, r, inner: inner ? [...inner] : INNER_LEVELS.map(() => 0) });
 const openSided = (side: 'l' | 'r', v: number, inner?: number[]): OpenCell => (side === 'l' ? openCell(v, 0, inner) : openCell(0, v, inner));
 /** タブ → 拠点 → 科目 の入力値（初期値） */
 const initOpening = (): Record<string, OpenCell[][]> => ({
   貸借科目繰越残高: OPENING_SITES.map((_, s) => OPEN_BS.map((it) => openSided(it.side, it.v[s], s === 1 ? OPEN_BS_INNER[it.name] : undefined))),
   事業科目前年実績: OPENING_SITES.map((_, s) => OPEN_PL.map((it) => openSided(it.side, it.v[s], s === 1 ? OPEN_PL_INNER[it.name] : undefined))),
-  貸借科目期中入力: OPENING_SITES.map((_, s) => OPEN_BS.map((it) => { const m = s === 1 ? OPEN_BS_MID[it.name] : undefined; return openCell(m?.[0] ?? 0, m?.[1] ?? 0); })),
+  貸借科目期中入力: OPENING_SITES.map((_, s) => OPEN_BS.map((it) => openSided(it.side, s === 1 ? OPEN_BS_MID[it.name] ?? 0 : 0))),
   事業科目期中入力: OPENING_SITES.map((_, s) => OPEN_PL.map((it) => openSided(it.side, it.mid[s]))),
   資金科目期中入力: OPENING_SITES.map((_, s) => OPEN_FUND.map((it) => openSided(it.side, it.mid[s]))),
 });
 /** タブごとの表の定義。inner＝内部取引の列を出す（繰越残高・前年実績だけ。期中入力は内部取引の入力に対応しない＝現行と同じ） */
-const OPENING_DEFS: Record<string, { items: { code: string; name: string }[]; cols: [string, string]; inner: boolean; note: string }> = {
+const OPENING_DEFS: Record<string, { items: { code: string; name: string; side: 'l' | 'r'; himoku?: number }[]; cols: [string, string]; inner: boolean; note: string }> = {
   貸借科目繰越残高: { items: OPEN_BS, cols: ['借方', '貸方'], inner: true, note: '年度更新をすると自動で設定されるため、通常は初年度のみ入力します。' },
   事業科目前年実績: { items: OPEN_PL, cols: ['借方', '貸方'], inner: true, note: '年度更新をすると自動で設定されるため、通常は初年度のみ入力します。' },
   貸借科目期中入力: { items: OPEN_BS, cols: ['借方', '貸方'], inner: false, note: '期首から導入月の前月までの発生額を登録します。' },
@@ -468,6 +473,15 @@ function OpeningBalancePage({ variant, accent }: { variant: 'form' | 'sheet'; ac
   const cnum: CSSProperties = { ...NUM, padding: '4px 10px' };
   const cellIn: CSSProperties = { ...input, textAlign: 'right', padding: '5px 8px', fontVariantNumeric: 'tabular-nums', background: '#fffbe6' };
   const total: CSSProperties = { ...cnum, fontWeight: 700, paddingRight: 19 };
+  /** 科目ごとに入力できる側（'l'／'r'。null は両方）。
+   *  資金科目は費目で決める（確認メモ #529）。それ以外は科目マスターの「貸借」の側だけ（確認メモ #530）。内部取引の列は常に入力できる */
+  const sideOf = (it: { side: 'l' | 'r'; himoku?: number }): 'l' | 'r' | null => {
+    if (tab !== '資金科目期中入力') return it.side;
+    if (it.himoku != null && FUND_IN_ONLY.includes(it.himoku)) return 'l';
+    if (it.himoku != null && FUND_OUT_ONLY.includes(it.himoku)) return 'r';
+    return null;
+  };
+  const offCell: CSSProperties = { ...cnum, background: '#f1f4f7' };
   return (
     <Shell variant={variant} title="開始残高" unsaved={dirty} actions={<>
       {/* 入力の補助的な機能は小さめのメニュー（アイコン＋文字） */}
@@ -533,8 +547,11 @@ function OpeningBalancePage({ variant, accent }: { variant: 'form' | 'sheet'; ac
                 <tr key={it.code}>
                   <td style={{ ...ctd, color: '#8290a0' }}>{it.code}</td>
                   <td style={ctd}>{it.name}</td>
-                  <td style={cnum}><input className="field-input ring" value={cl.l ? yen(cl.l) : ''} onChange={(e) => patch(i, (x) => ({ ...x, l: num(e.target.value) }))} inputMode="numeric" aria-label={`${it.name}の${def.cols[0]}`} style={cellIn} /></td>
-                  <td style={cnum}><input className="field-input ring" value={cl.r ? yen(cl.r) : ''} onChange={(e) => patch(i, (x) => ({ ...x, r: num(e.target.value) }))} inputMode="numeric" aria-label={`${it.name}の${def.cols[1]}`} style={cellIn} /></td>
+                  {(['l', 'r'] as const).map((k2, n) => {
+                    const only = sideOf(it);
+                    if (only && only !== k2) return <td key={k2} data-opening-off style={offCell} />;
+                    return <td key={k2} style={cnum}><input className="field-input ring" value={cl[k2] ? yen(cl[k2]) : ''} onChange={(e) => patch(i, (x) => ({ ...x, [k2]: num(e.target.value) }))} inputMode="numeric" aria-label={`${it.name}の${def.cols[n]}`} style={cellIn} /></td>;
+                  })}
                   {def.inner && INNER_LEVELS.map((l, k) => (
                     <td key={l} style={{ ...cnum, borderLeft: k === 0 ? '1px solid #e2e8ee' : undefined }}><input className="field-input ring" data-opening-inner value={cl.inner[k] ? yen(cl.inner[k]) : ''} onChange={(e) => patch(i, (x) => ({ ...x, inner: x.inner.map((v, n) => (n === k ? num(e.target.value) : v)) }))} inputMode="numeric" aria-label={`${it.name}の内部取引（${l}）`} title={over ? '内部取引の合計が、この科目の金額を超えています' : undefined} style={{ ...cellIn, color: over ? '#c0392b' : undefined }} /></td>
                   ))}

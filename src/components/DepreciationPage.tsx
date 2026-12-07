@@ -54,7 +54,9 @@ function ManualEntryIcon({ size = 18, bare }: { size?: number; bare?: boolean })
   );
 }
 
-interface Asset { code: string; name: string; account: string; acquired: string; life: number; cost: number; /** 移管取込＝移管取込で登録した資産、移管年度＝移管(元)として移管した資産（確認メモ #286） */ status: '償却中' | '償却終了' | '対象外' | '移管取込' | '移管年度'; opening: number; subsidy: number; method: string; qty: number; place?: string; purpose?: string; transferIn?: boolean; depStart?: string; manualRows?: Record<YrTab, MRow[]>; /** 全項目手入力で登録した資産（確認メモ #281） */ manual?: boolean; /** 資本的支出として登録した資産の、元の固定資産の資産コード（確認メモ #279） */ capexOf?: string; capexKind?: CapexKind; /** 除却・売却・移管(元)の処理（一覧の状態に出す。確認メモ #306） */ disposal?: { proc: string; date: string }; /** 全項目手入力で入力した償却率（確認メモ #302） */ rate?: string }
+interface Asset { code: string; name: string; account: string; acquired: string; life: number; cost: number; /** 移管取込＝移管取込で登録した資産、移管年度＝移管(元)として移管した資産（確認メモ #286） */ status: '償却中' | '償却終了' | '対象外' | '移管取込' | '移管年度'; opening: number; subsidy: number; method: string; qty: number; place?: string; purpose?: string; transferIn?: boolean; depStart?: string; manualRows?: Record<YrTab, MRow[]>; /** 全項目手入力で登録した資産（確認メモ #281） */ manual?: boolean; /** 資本的支出として登録した資産の、元の固定資産の資産コード（確認メモ #279） */ capexOf?: string; capexKind?: CapexKind; /** 除却・売却・移管(元)の処理（一覧の状態に出す。確認メモ #306） */ disposal?: { proc: string; date: string }; /** 全項目手入力で入力した償却率（確認メモ #302） */ rate?: string; /** 補助金の登録方法（確認メモ #532）。既定は会計伝票の参照 */ subMode?: SubMode }
+/** 補助金の登録方法：会計伝票から参照／手入力のどちらか一方（確認メモ #532） */
+type SubMode = '伝票' | '手入力';
 /** 資本的支出の方法（確認メモ #279。現行システムの「資本的支出の方法選択画面」と同じ 2 通り） */
 type CapexKind = '新たな固定資産' | '特例合算';
 const CAPEX_LABEL: Record<CapexKind, string> = { 新たな固定資産: '新たな固定資産として登録', 特例合算: '特例合算' };
@@ -369,7 +371,7 @@ const depLag = (a: Asset) => Math.max(0, depStartFy(a) - acqFy(a));
 /** 償却方法（確認メモ #258） */
 const METHODS = ['定額法', '旧定額法', '旧定額法（備忘）', 'リース定額法', '減価償却対象外'];
 /** 償却計算表で直接編集できる金額（取得価額の行の A〜D と、国庫補助金等の行の A〜D） */
-type CalcKey = 'A' | 'B' | 'C' | 'D' | 'sA' | 'sB' | 'sC' | 'sD';
+type CalcKey = 'A' | 'B' | 'C' | 'D' | 'sA' | 'sB' | 'sC' | 'sD' | 'rC';
 const blankRows = (): MRow[] => Array.from({ length: MAX_YEARS }, () => ({ a: 0, b: 0, c: 0, d: 0 }));
 /** 期末帳簿価額（償還補助金は期末未入金額） */
 const endOf = (r: MRow, redeemTab: boolean) => (redeemTab ? r.a - r.b : r.a + r.b - r.c - r.d);
@@ -595,18 +597,34 @@ function RoundingModal({ value, onClose, onSave, accent }: { value: Rounding; on
 }
 
 /** 補助金設定（複数の補助金の内訳）。行は会計の国庫補助金の伝票を選んで追加する（手入力の行追加はしない。確認メモ #277） */
-function SubsidyModal({ rows, cost, onClose, onSave, accent, toast }: { rows: SubsidyRow[]; cost: number; onClose: () => void; onSave: (rows: SubsidyRow[]) => void; accent: string; toast: (m: string) => void }) {
+function SubsidyModal({ rows, cost, onClose, onSave, accent, toast, mode: mode0, modeLocked }: { rows: SubsidyRow[]; cost: number; onClose: () => void; onSave: (rows: SubsidyRow[], mode?: SubMode) => void; accent: string; toast: (m: string) => void; /** 登録方法（確認メモ #532）。指定しないときは伝票から選ぶだけ */ mode?: SubMode; /** 登録した年度の翌年度からは登録方法を変えられない */ modeLocked?: boolean }) {
   const [rs, setRs] = useState<SubsidyRow[]>(rows);
   const [pick, setPick] = useState(false);
+  const [mode, setMode] = useState<SubMode | undefined>(mode0);
+  const changeMode = async (m: SubMode) => {
+    if (m === mode || modeLocked) return;
+    if (rs.length > 0) {
+      const ok = await askConfirm({ title: '登録方法の変更', message: <>登録方法を「{m === '伝票' ? '会計伝票から参照' : '手入力'}」に変えると、設定済みの補助金 <b>{rs.length} 件</b>は削除されます。変更しますか？</>, okLabel: '変更する', danger: true });
+      if (!ok) return;
+      setRs([]);
+    }
+    setMode(m);
+  };
+  const manualMode = mode === '手入力';
   const upd = (i: number, p: Partial<SubsidyRow>) => setRs((a) => a.map((r, k) => (k === i ? { ...r, ...p } : r)));
   const total = rs.reduce((s, r) => s + r.amount, 0);
   const redeem = rs.reduce((s, r) => s + r.redeem, 0);
   return (
     <Modal open onClose={onClose} width={940} title="補助金設定">
       <div style={{ padding: '12px 22px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {mode && <div data-sub-mode={mode} style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 14, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: '#8290a0' }}>登録方法</span>
+          {(['伝票', '手入力'] as const).map((m) => <label key={m} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: modeLocked ? 'default' : 'pointer', color: modeLocked && mode !== m ? '#aab4be' : undefined }}><input type="radio" name="sub-mode" checked={mode === m} disabled={modeLocked} onChange={() => changeMode(m)} data-sub-mode-opt={m} />{m === '伝票' ? '会計伝票から参照' : '手入力'}</label>)}
+          <HelpTip size={14} text={modeLocked ? ['登録した年度の翌年度からは、登録方法を変更できません'] : ['会計伝票から参照と手入力は、どちらか一方だけ使えます', '登録した年度の翌年度からは変更できません']} />
+        </div>}
         <div style={{ border: '1px solid #e2e8ee', borderRadius: 10, overflow: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead><tr><th style={TH}>補助金名称</th><th style={{ ...TH, textAlign: 'right' }}>国庫補助金等の額</th><th style={{ ...TH, textAlign: 'right' }}>うち償還補助金額</th><th style={TH}>交付年月日</th><th style={{ ...TH, width: 60 }} /></tr></thead>
+            <thead><tr><th style={TH}>補助金名称</th><th style={{ ...TH, textAlign: 'right' }}>国庫補助金等の額</th><th style={{ ...TH, textAlign: 'right' }}>うち償還補助金額</th><th style={TH}>交付年月日</th><th style={{ ...TH, width: 60, textAlign: 'center' }}>操作</th></tr></thead>
             <tbody>
               {rs.map((r, i) => <tr key={i}>
                 <td style={{ ...TD, minWidth: 300 }}>{r.src ? <><div style={{ fontSize: 14, fontWeight: 700 }}>{r.name}</div><div data-sub-src style={{ fontSize: 12, color: '#7a8794', marginTop: 2 }}>伝票 {r.src} から（伝票の金額 {yen(r.max ?? 0)}）</div></> : <input className="field-input" value={r.name} onChange={(e) => upd(i, { name: e.target.value })} style={IN} />}</td>
@@ -620,13 +638,15 @@ function SubsidyModal({ rows, cost, onClose, onSave, accent, toast }: { rows: Su
           </table>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 14 }}>
-          <button type="button" className="btn-outline" data-subsidy-pick onClick={() => setPick(true)} style={BTN()}>国庫補助金の伝票から選ぶ</button>
+          {manualMode
+            ? <button type="button" className="btn-outline" data-subsidy-add onClick={() => setRs((a) => [...a, { name: '', amount: 0, redeem: 0, date: '' }])} style={BTN()}>＋ 補助金を追加</button>
+            : <button type="button" className="btn-outline" data-subsidy-pick onClick={() => setPick(true)} style={BTN()}>国庫補助金の伝票から選ぶ</button>}
           <span style={{ marginLeft: 'auto' }}>補助金総合計 <b style={{ fontSize: 14 }} data-sub-total>{yen(total)}</b>　（うち償還補助金 <b data-sub-redeem-total>{yen(redeem)}</b>）</span>
         </div>
-        <div style={{ fontSize: 12, color: '#7a8794', lineHeight: 1.7 }}>金額は伝票の金額までの範囲で一部に変えられます。補助金総合計は「国庫補助金等の額」の合計です。償還補助金は国庫補助金等の内訳のため、総合計には加算しません。</div>
+        <div style={{ fontSize: 12, color: '#7a8794', lineHeight: 1.7 }}>{!manualMode && '金額は伝票の金額までの範囲で一部に変えられます。'}補助金総合計は「国庫補助金等の額」の合計です。償還補助金は国庫補助金等の内訳のため、総合計には加算しません。</div>
         {pick && <SubsidyVoucherPicker accent={accent} toast={toast} used={rs.map((r) => r.src ?? '').filter(Boolean)} onClose={() => setPick(false)} onAdd={(add) => setRs((a) => [...a.filter((r) => r.amount > 0 || r.name || r.src), ...add])} />}
         {cost > 0 && total > cost && <Notice tone="warn">補助金の合計が取得価額（{yen(cost)}）を超えています。</Notice>}
-        <div style={FOOT}><button type="button" onClick={onClose} style={BTN()}>キャンセル</button><button type="button" className="submit-btn" onClick={() => { if (cost > 0 && total > cost) return toast('補助金の合計が取得価額を超えています'); onSave(rs.filter((r) => r.amount > 0 || r.name).map((r) => ({ ...r, redeem: Math.min(r.redeem, r.amount) }))); onClose(); }} style={BTN(accent, true)}>設定</button></div>
+        <div style={FOOT}><button type="button" onClick={onClose} style={BTN()}>キャンセル</button><button type="button" className="submit-btn" onClick={() => { if (cost > 0 && total > cost) return toast('補助金の合計が取得価額を超えています'); onSave(rs.filter((r) => r.amount > 0 || r.name).map((r) => ({ ...r, redeem: Math.min(r.redeem, r.amount) })), mode); onClose(); }} style={BTN(accent, true)}>設定</button></div>
       </div>
     </Modal>
   );
@@ -1307,6 +1327,8 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
   // ダイアログで設定する付随情報
   const [rounding, setRounding] = useState<Rounding>(DEFAULT_ROUNDING);
   const [subsidies, setSubsidies] = useState<SubsidyRow[]>([]);
+  /** 補助金の登録方法（確認メモ #532）。既定は会計伝票の参照 */
+  const [subMode, setSubMode] = useState<SubMode>(asset?.subMode ?? '伝票');
   const [partial, setPartial] = useState<PartialDisposal | null>(null);
   const [calcChange, setCalcChange] = useState<CalcChange | null>(null);
   /** 資本的支出：選んだ方法と、登録画面を開き直すためのキー（変更リセット） */
@@ -1333,6 +1355,8 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
   const fyAcq = fiscalYearOf(f.acquired) ?? THIS_FY;
   const fyStart = (f.useStart ? fiscalYearOf(f.startDate) : null) ?? fyAcq;
   const fy0 = Math.min(fyAcq, fyStart);
+  /** 補助金の登録方法は、登録した年度だけ変えられる（年度更新の後は変えられない。確認メモ #532） */
+  const subModeLocked = !!asset && fyAcq < THIS_FY;
   /** 取得した年度から償却を開始する年度までの年数（この間は償却しない） */
   const lag = Math.max(0, fyStart - fyAcq);
   /** 当期にあたる行（償却を開始する年度を先頭の行として数える） */
@@ -1450,7 +1474,7 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
   const box: CSSProperties = capexFor ? { border: '1px solid #e3c065', background: '#fff6d6', borderRadius: 10, padding: 10 } : { border: '1px solid #f0c8cc', background: '#fff5f6', borderRadius: 10, padding: 10 };
   const btn = (color = '#5b6773', solid = false): CSSProperties => ({ padding: '7px 12px', borderRadius: 7, border: '1px solid ' + (solid ? color : '#cfd8e0'), background: solid ? color : '#fff', color: solid ? '#fff' : color, fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' });
   const tag = (t: string) => <span style={{ fontSize: 12, fontWeight: 700, padding: '2px 7px', borderRadius: 6, background: '#e8f0fb', color: '#2c5f9e', whiteSpace: 'nowrap' }}>{t}</span>;
-  const current = (): Asset => ({ code: f.code, name: f.name.trim() || '（未入力）', account: f.account, acquired: f.acquired, life, cost: totalCost, status: f.disposal === '移管(元)' || asset?.status === '移管年度' ? '移管年度' : asset?.status === '移管取込' ? '移管取込' : f.method === '減価償却対象外' || !life ? '対象外' : E <= num(f.memo) ? '償却終了' : '償却中', opening: E, subsidy: sub, method: f.method, qty, place: f.place, purpose: f.purpose, transferIn: asset?.transferIn || f.transferNew, depStart: f.useStart && f.startDate.trim() ? f.startDate.trim() : undefined, manualRows: manual ? mRows : asset?.manualRows, manual: manual || asset?.manual || undefined, capexOf: capexFor?.parent.code ?? asset?.capexOf, capexKind: capexFor?.kind ?? asset?.capexKind, rate: manual ? f.rate.trim() || undefined : asset?.rate, disposal: f.disposal !== '設定なし' ? { proc: f.disposal, date: f.disposalDate } : undefined });
+  const current = (): Asset => ({ code: f.code, name: f.name.trim() || '（未入力）', account: f.account, acquired: f.acquired, life, cost: totalCost, status: f.disposal === '移管(元)' || asset?.status === '移管年度' ? '移管年度' : asset?.status === '移管取込' ? '移管取込' : f.method === '減価償却対象外' || !life ? '対象外' : E <= num(f.memo) ? '償却終了' : '償却中', opening: E, subsidy: sub, method: f.method, qty, place: f.place, purpose: f.purpose, transferIn: asset?.transferIn || f.transferNew, depStart: f.useStart && f.startDate.trim() ? f.startDate.trim() : undefined, manualRows: manual ? mRows : asset?.manualRows, manual: manual || asset?.manual || undefined, capexOf: capexFor?.parent.code ?? asset?.capexOf, capexKind: capexFor?.kind ?? asset?.capexKind, rate: manual ? f.rate.trim() || undefined : asset?.rate, subMode, disposal: f.disposal !== '設定なし' ? { proc: f.disposal, date: f.disposalDate } : undefined });
   const save = (next?: boolean) => {
     if (!f.name.trim()) return toast('資産名称を入力してください');
     if (!cost) return toast('取得価額（数量×単価）を入力してください');
@@ -1496,7 +1520,9 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
   const setOv = (k: CalcKey, v: number) => setCalcOv((o) => ({ ...o, [k]: v }));
   const calcInput = (k: CalcKey, v: number) => <input className="field-input" data-calc-edit={k} value={yen(v)} onChange={(e) => setOv(k, num(e.target.value))} onFocus={(e) => e.target.select()} inputMode="numeric" style={{ ...numIn, padding: '3px 5px', fontSize: 13, background: calcOv[k] != null ? '#fffbea' : '#fff' }} />;
   const calcEdited = Object.keys(calcOv).length > 0;
-  const redeemRow = manual ? [sc.a, sc.b, sc.c, sc.d, scE].map(redeemPart) : [A, B, C, D, E].map(redeemOf);
+  // うち償還補助金の当期減価償却額は、編集で書き換えられる（確認メモ #533）
+  const rv = [redeemOf(A), redeemOf(B), pick('rC', redeemOf(C)), redeemOf(D)];
+  const redeemRow = manual ? [sc.a, sc.b, sc.c, sc.d, scE].map(redeemPart) : [...rv, calcOv.rC != null ? rv[0] + rv[1] - rv[2] - rv[3] : redeemOf(E)];
 
   // 償却計算表の見出しは 2 行に分ける（列の幅を金額に合わせ、横にはみ出さないように）
   const calcHead = ['期首帳簿価額\n(A)', '当期増加額\n(B)', '当期減価償却額\n(C)', '当期減少額\n(D)', '期末帳簿価額\n(E=A+B-C-D)', '減価償却累計額\n(F)', '期末取得原価\n(G=E+F)'];
@@ -1547,8 +1573,8 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
           </div>
         </div>
 
-        {/* 資産処分等の枠は処分年月日が1行に収まる幅（272px）を上限に、狭いときは従来の割合（41%）。残りを取得価額の枠にする（確認メモ #429） */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0, min(272px, 41%))', gap: 8 }}>
+        {/* 資産処分等は取得価額の下の段に、横幅いっぱいで 1 行に並べる（確認メモ #535） */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={box}>
             <span style={sec}>取得価額</span>
             <div style={{ display: 'grid', gridTemplateColumns: '64px 12px minmax(0,1fr) 12px minmax(0,1fr)', gap: 6, alignItems: 'end' }}>
@@ -1561,8 +1587,13 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,0.8fr) minmax(0,0.8fr) minmax(0,1.2fr) minmax(0,1.2fr) auto', gap: 6, alignItems: 'end', marginTop: 6 }}>
               <div><span style={lbl}>備忘価額</span><input className="field-input" value={f.memo} onChange={(e) => set('memo', e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" style={numIn} /></div>
               <div><span style={lbl}>残存価額</span><input className="field-input" value={f.residual} onChange={(e) => set('residual', e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" style={numIn} /></div>
-              <div><span style={lbl}>補助金総合計</span><input className="field-input" data-subsidy-total value={yen(sub)} onChange={(e) => set('subsidy', e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" style={numIn} /></div>
-              <div><span style={lbl}>うち償還補助金</span><input className="field-input" data-redeem-input value={yen(num(f.redeem))} onChange={(e) => set('redeem', e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" title="補助金総合計のうち、償還補助金にあたる額（補助金総合計を超えては計算しません）" style={{ ...numIn, ...(num(f.redeem) > sub ? { border: '1px solid #c0392b', background: '#fdeee9' } : {}) }} /></div>
+              {/* 会計伝票から参照するときは、補助金設定で選んだ伝票の合計を表示するだけ（確認メモ #532） */}
+              <div><span style={lbl}>補助金総合計</span>{subMode === '手入力'
+                ? <input className="field-input" data-subsidy-total value={yen(sub)} onChange={(e) => set('subsidy', e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" style={numIn} />
+                : <div data-subsidy-total style={{ ...numIn, background: '#f5f7f9', whiteSpace: 'nowrap', overflow: 'hidden' }}>{yen(sub)}</div>}</div>
+              <div><span style={lbl}>うち償還補助金</span>{subMode === '手入力'
+                ? <input className="field-input" data-redeem-input value={yen(num(f.redeem))} onChange={(e) => set('redeem', e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" title="補助金総合計のうち、償還補助金にあたる額（補助金総合計を超えては計算しません）" style={{ ...numIn, ...(num(f.redeem) > sub ? { border: '1px solid #c0392b', background: '#fdeee9' } : {}) }} />
+                : <div data-redeem-input style={{ ...numIn, background: '#f5f7f9', whiteSpace: 'nowrap', overflow: 'hidden' }}>{yen(num(f.redeem))}</div>}</div>
               <button type="button" className="btn-outline" onClick={() => setDlg('subsidy')} style={{ ...btn(), padding: '5px 10px' }}>補助金設定{subsidies.length > 0 && `（${subsidies.length}件）`}</button>
             </div>
           </div>
@@ -1573,20 +1604,20 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
             return (
               <div data-capex-parent style={{ border: '2px solid #eea2ab', background: '#fff', borderRadius: 10, padding: '8px 10px' }}>
                 <span style={{ ...sec, color: '#b03a48', background: '#fdecee' }}>資本的支出を行う固定資産の情報</span>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: '4px 8px' }}>{it('資産コード', p.code)}{it('資産名称', p.name, 2)}{it('取得年月日', p.acquired)}{it('耐用年数', `${p.life}年`)}{it('償却方法', p.method)}{it('取得価額', yen(p.cost))}{it('期首帳簿価額', yen(p.opening))}</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0,1fr))', gap: '4px 8px' }}>{it('資産コード', p.code)}{it('資産名称', p.name, 2)}{it('取得年月日', p.acquired)}{it('耐用年数', `${p.life}年`)}{it('償却方法', p.method)}{it('取得価額', yen(p.cost))}{it('期首帳簿価額', yen(p.opening))}</div>
               </div>
             );
           })()}
-          {!capexFor && <div style={box}>
-            <span style={sec}>資産処分等</span>
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 6 }}>
-              <select value={f.disposal} onChange={(e) => { set('disposal', e.target.value); if (e.target.value !== '設定なし') setPartial(null); }} style={input}>{['設定なし', '除却', '売却', '移管(元)'].map((o) => <option key={o}>{o}</option>)}</select>
+          {!capexFor && <div data-disp-box style={box}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <span style={{ ...sec, marginBottom: 0, flex: 'none' }}>資産処分等</span>
+              <select value={f.disposal} onChange={(e) => { set('disposal', e.target.value); if (e.target.value !== '設定なし') setPartial(null); }} style={{ ...input, width: 110, flex: 'none' }}>{['設定なし', '除却', '売却', '移管(元)'].map((o) => <option key={o}>{o}</option>)}</select>
               {/* 除却・移管(元)は当期減少額を自動で入れる。売却は売却額を入力する（確認メモ #287） */}
               {f.disposal === '除却' || f.disposal === '移管(元)'
-                ? <div data-disp-amt title={`${f.disposal}額：当期減少額（D）を自動で表示します`} style={{ ...numIn, background: '#f5f7f9', whiteSpace: 'nowrap', overflow: 'hidden' }}><span style={{ float: 'left', fontSize: 12, color: '#7a8794' }}>{f.disposal}額</span>{yen(D)}</div>
-                : <input className="field-input" data-disp-amt value={f.disposalAmt ? yen(num(f.disposalAmt)) : ''} onChange={(e) => set('disposalAmt', e.target.value.replace(/[^0-9]/g, ''))} placeholder={f.disposal === '売却' ? '売却額を入力' : '除却／売却／移管(元)額'} title={f.disposal === '売却' ? '売却額を入力します' : undefined} disabled={f.disposal === '設定なし'} inputMode="numeric" style={{ ...numIn, ...disabledBg(f.disposal !== '設定なし') }} />}
-              <div style={{ gridColumn: '1 / -1' }}><WarekiDate value={f.disposalDate} onChange={(v) => set('disposalDate', v)} disabled={f.disposal === '設定なし'} title="処分年月日" accent={accent} /></div>
-              <button type="button" className="btn-outline" title="一部 除却／売却／移管(元)（数量の一部を処分する）" onClick={() => { const replay = isMemoReplaying(); if (!cost && !replay) return toast('先に取得価額を入力してください'); if (f.disposal !== '設定なし' && !replay) return toast('全数量の処分が設定されています。一部処分は「設定なし」に戻してから行ってください'); setDlg('partial'); }} style={{ ...btn(), padding: '5px 10px' }}>一部処分</button>
+                ? <div data-disp-amt title={`${f.disposal}額：当期減少額（D）を自動で表示します`} style={{ ...numIn, flex: 1, minWidth: 120, background: '#f5f7f9', whiteSpace: 'nowrap', overflow: 'hidden' }}><span style={{ float: 'left', fontSize: 12, color: '#7a8794' }}>{f.disposal}額</span>{yen(D)}</div>
+                : <input className="field-input" data-disp-amt value={f.disposalAmt ? yen(num(f.disposalAmt)) : ''} onChange={(e) => set('disposalAmt', e.target.value.replace(/[^0-9]/g, ''))} placeholder={f.disposal === '売却' ? '売却額を入力' : '除却／売却／移管(元)額'} title={f.disposal === '売却' ? '売却額を入力します' : undefined} disabled={f.disposal === '設定なし'} inputMode="numeric" style={{ ...numIn, flex: 1, minWidth: 120, ...disabledBg(f.disposal !== '設定なし') }} />}
+              <div style={{ width: 272, flex: 'none' }}><WarekiDate value={f.disposalDate} onChange={(v) => set('disposalDate', v)} disabled={f.disposal === '設定なし'} title="処分年月日" accent={accent} /></div>
+              <button type="button" className="btn-outline" title="一部 除却／売却／移管(元)（数量の一部を処分する）" onClick={() => { const replay = isMemoReplaying(); if (!cost && !replay) return toast('先に取得価額を入力してください'); if (f.disposal !== '設定なし' && !replay) return toast('全数量の処分が設定されています。一部処分は「設定なし」に戻してから行ってください'); setDlg('partial'); }} style={{ ...btn(), padding: '5px 10px', flex: 'none' }}>一部処分</button>
             </div>
             {partial && <div style={{ marginTop: 6, display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, color: '#48565f', flexWrap: 'wrap' }}>{tag(`一部${partial.proc}`)}{partial.qty}／{qty} 個・{partial.date}・処分額（当期減少額） {yen(D)}</div>}
             {disposing && !manual && <div data-disp-note style={{ marginTop: 6, fontSize: 12, color: '#7a5c00', lineHeight: 1.5 }}>
@@ -1617,11 +1648,22 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
                 {(['A', 'B', 'C', 'D'] as const).map((k) => <td key={k} style={calcTd}>{calcEditing ? calcInput(k, { A, B, C, D }[k]) : manual ? <input className="field-input" data-cur={k} value={yen({ A, B, C, D }[k])} onChange={(e) => setCell('数量／減価償却', curIdx, ({ A: 'a', B: 'b', C: 'c', D: 'd' } as const)[k], num(e.target.value))} inputMode="numeric" style={{ ...numIn, padding: '3px 5px', fontSize: 13 }} /> : yen({ A, B, C, D }[k])}</td>)}
                 <td style={{ ...calcTd, fontWeight: 700 }}>{yen(E)}</td><td style={calcTd}>{yen(F)}</td><td style={calcTd}>{yen(G)}</td>
               </tr>
-              <tr><td style={calcLbl}>国庫補助金等の額</td>{subRow.map((v, k) => <td key={k} style={calcTd}>{calcEditing && k < 4 ? calcInput((['sA', 'sB', 'sC', 'sD'] as const)[k], v) : yen(v)}</td>)}</tr>
-              <tr><td style={{ ...calcLbl, color: '#7a8794', borderBottom: 'none' }}>（うち償還補助金）</td>{redeemRow.map((v, k) => <td key={k} style={{ ...calcTd, borderBottom: 'none' }}>{yen(v)}</td>)}<td style={{ ...calcTd, borderBottom: 'none' }} /><td style={{ ...calcTd, borderBottom: 'none' }} /></tr>
+              <tr><td style={calcLbl}>国庫補助金等の額</td>{subRow.map((v, k) => <td key={k} style={calcTd}>{calcEditing && sub > 0 && k < 4 ? calcInput((['sA', 'sB', 'sC', 'sD'] as const)[k], v) : yen(v)}</td>)}</tr>
+              <tr><td style={{ ...calcLbl, color: '#7a8794', borderBottom: 'none' }}>（うち償還補助金）</td>{redeemRow.map((v, k) => <td key={k} style={{ ...calcTd, borderBottom: 'none' }}>{calcEditing && redeem > 0 && k === 2 ? calcInput('rC', v) : yen(v)}</td>)}<td style={{ ...calcTd, borderBottom: 'none' }} /><td style={{ ...calcTd, borderBottom: 'none' }} /></tr>
             </tbody>
           </table>
         </div>}
+
+        {/* 資産画像：償却計算表の下の空いた領域に、ボタンとプレビューを出す（確認メモ #536） */}
+        <div data-asset-image style={{ border: '1px solid #e2e8ee', borderRadius: 10, padding: 10, background: '#fbfcfd', flex: '1 0 auto', minHeight: 96, display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 'none' }}>
+            <span style={{ ...sec, marginBottom: 0, color: '#48565f', background: '#eef2f5' }}>資産画像</span>
+            <button type="button" className="btn-outline" data-asset-image-btn onClick={() => onImage(f.code, f.name)} style={{ ...btn(), padding: '5px 10px' }}>{imageSrc ? '画像を変更' : '画像を登録'}</button>
+          </div>
+          <button type="button" data-asset-image-preview onClick={() => onImage(f.code, f.name)} aria-label="資産画像を開く" style={{ flex: 1, minWidth: 0, position: 'relative', border: imageSrc ? '1px solid #e2e8ee' : '1px dashed #cfd8e0', borderRadius: 8, background: '#fff', padding: 0, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12, color: '#9aa5b1' }}>
+            {imageSrc ? <img src={imageSrc} alt={`${f.name || '資産'}の画像`} style={{ position: 'absolute', inset: 4, width: 'calc(100% - 8px)', height: 'calc(100% - 8px)', objectFit: 'contain' }} /> : '画像は登録されていません'}
+          </button>
+        </div>
       </div>
 
       {/* 右：経年表示。減価償却・国庫補助金は 期首帳簿価額〜期末取得原価、償還補助金は 未入金額の推移（確認メモ #65）。全項目手入力では、年度ごとの入力表になる（確認メモ #62）。
@@ -1668,7 +1710,6 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
         {asset && <button type="button" className="btn-outline" data-capex-open onClick={() => setDlg('capexPick')} title="改良・増設などの資本的支出を登録します" style={fbtn}>資本的支出</button>}
         </>}
         <button type="button" className="btn-outline" onClick={() => onLog(f.code)} style={fbtn}>操作ログ・詳細情報</button>
-        <button type="button" className="btn-outline" onClick={() => onImage(f.code, f.name)} style={{ ...fbtn, display: 'inline-flex', alignItems: 'center', gap: 6 }}>{imageSrc && <img src={imageSrc} alt="" style={{ width: 18, height: 18, objectFit: 'cover', borderRadius: 3 }} />}資産画像</button>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
           <HelpTip text="Enter で次の項目へ進みます" />
           {!asset && !capexFor && <button type="button" className="btn-outline" data-asset-next onClick={() => save(true)} title="登録して、続けて次の固定資産を入力します" style={{ ...btn(accent), padding: '8px 18px', fontSize: 14 }}>登録して次を入力</button>}
@@ -1680,7 +1721,7 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
 
       {dlg === 'life' && <LifeDictModal accent={accent} onClose={() => setDlg('')} onPick={(d) => { setF((s) => ({ ...s, life: String(d.life), account: d.account })); toast(`耐用年数 ${d.life} 年をセットしました`); }} />}
       {dlg === 'round' && <RoundingModal accent={accent} value={rounding} onClose={() => setDlg('')} onSave={(r) => { setRounding(r); toast('端数処理を設定しました'); }} />}
-      {dlg === 'subsidy' && <SubsidyModal accent={accent} rows={subsidies} cost={totalCost} toast={toast} onClose={() => setDlg('')} onSave={(rows) => { setSubsidies(rows); setF((x) => ({ ...x, subsidy: String(rows.reduce((s, r) => s + r.amount, 0)), redeem: String(rows.reduce((s, r) => s + r.redeem, 0)) })); toast('補助金を設定しました'); }} />}
+      {dlg === 'subsidy' && <SubsidyModal accent={accent} rows={subsidies} cost={totalCost} toast={toast} mode={subMode} modeLocked={subModeLocked} onClose={() => setDlg('')} onSave={(rows, m) => { setSubsidies(rows); if (m) setSubMode(m); setF((x) => ({ ...x, subsidy: String(rows.reduce((s, r) => s + r.amount, 0)), redeem: String(rows.reduce((s, r) => s + r.redeem, 0)) })); toast('補助金を設定しました'); }} />}
       {dlg === 'partial' && <PartialModal accent={accent} qty={qty} cost={totalCost} vals={{ A, B, C }} value={partial} toast={toast} onClose={() => setDlg('')} onApply={(p) => { setPartial(p); if (p) { set('disposalAmt', String(p.amount)); set('disposalDate', p.date); toast(`一部${p.proc}（${p.qty}／${qty}）を設定しました`); } else toast('一部処分を取り消しました'); }} />}
       {dlg === 'calc' && <CalcChangeModal accent={accent} current={{ life, method: f.method, unit: num(f.unit) }} toast={toast} onClose={() => setDlg('')} onApply={(ch) => { setCalcChange(ch); setF((s) => ({ ...s, life: ch.reason === '耐用年数の変更' ? String(ch.life) : s.life, method: ch.reason === '償却方法の変更' ? ch.method : s.method, unit: ch.reason === '取得価額の訂正' ? String(ch.unit) : s.unit })); toast(`計算変更（${ch.reason}）を適用しました`); }} />}
       {dlg === 'capexPick' && asset && <CapexChoiceModal parent={asset} onClose={() => setDlg('')} onPick={(k) => { setDlg(''); setCapexKey((n) => n + 1); setCapexKind(k); }} />}
