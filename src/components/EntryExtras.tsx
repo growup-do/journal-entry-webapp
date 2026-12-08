@@ -32,6 +32,7 @@ import { isViewOnly, setSession, specialRatesOf, splitSpecialAmount, useSession,
 export { WATCHED, watchedStatement } from './EntryCommon';
 import { watchedStatement } from './EntryCommon';
 import { getHojoConf, type Grant } from '../store/hojoConfStore';
+import { addHojo } from '../store/hojoStore';
 
 /* ---------------- 入力設定（既存「入力の変更」＋詳細設定） ---------------- */
 export function InputSettingsModal({ open, onClose, accent }: { open: boolean; onClose: () => void; accent: string }) {
@@ -446,6 +447,18 @@ export function AttachedStatementModal({ items, onClose, onDone, accent }: { ite
     return '';
   };
   const err = errOf(cur, v);
+  /** 補助金事業等収益明細書は、別紙の明細データに1件ずつ追加する（確認メモ #524）。Seq は登録した伝票の番号 */
+  const finishHojo = () => {
+    const m = getHojoConf().method;
+    const seq = String(getVouchers().reduce((a, x) => Math.max(a, x.seq ?? 0), 0));
+    addHojo(items.flatMap((it, i) => {
+      const e = vals[i];
+      if (it.label !== '補助金事業等収益明細書' || !e.reg) return [];
+      const meisai = m === '明細による集計';
+      const asGrant = e.as === '交付金額';
+      return [{ acct: e.kubun, division: it.division.replace(/^\d+\s*/, ''), month: `${parseInt(it.date, 10)}月`, seq, kubun: '保育事業', purpose: m === '交付目的による集計' ? e.grant : meisai ? e.purpose.trim() : '', kind: meisai || asGrant ? '交付金額' : '利用者からの収益', grant: meisai ? toInt(e.grantAmt) : asGrant ? it.amount : 0, user: meisai ? toInt(e.userAmt) : asGrant ? 0 : it.amount, kokko: toInt(e.kokko) }];
+    }));
+  };
   const firstErr = items.findIndex((it, i) => !!errOf(it, vals[i]));
   const lbl: CSSProperties = { fontSize: 14, color: '#5b6773', whiteSpace: 'nowrap' };
   const shown: CSSProperties = { fontSize: 14, fontWeight: 700, fontVariantNumeric: 'tabular-nums' };
@@ -553,7 +566,7 @@ export function AttachedStatementModal({ items, onClose, onDone, accent }: { ite
           )}
           <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
             <button type="button" onClick={onClose} style={btn()}>キャンセル</button>
-            <button type="button" className="submit-btn" disabled={!last || firstErr >= 0} title={!last ? '最後の金額まで進むと押せます' : firstErr >= 0 ? `${firstErr + 1}件目の金額を直してください` : undefined} onClick={() => onDone(vals.filter((x) => x.reg).length, items.flatMap((it, i) => (it.label === '寄附金収益明細書' && vals[i].reg ? [{ date: receivedDate(s.fiscalYear, it.date), attr: vals[i].attr, kind: vals[i].kind, amount: it.amount, kihon: toInt(vals[i].kihon), division: it.division }] : [])), items.flatMap((it, i) => (it.label === '国庫補助金等特別積立金明細書' && vals[i].reg ? [{ reason: vals[i].purpose.trim(), kind: kokkoSide(it.kari, it.kashi) === '取崩' ? '' : vals[i].kubun, add: kokkoSide(it.kari, it.kashi) === '積立' ? it.amount : 0, take: kokkoSide(it.kari, it.kashi) === '取崩' ? it.amount : 0 }] : [])))} style={{ ...btn(accent, true), opacity: !last || firstErr >= 0 ? 0.5 : 1 }}>終了</button>
+            <button type="button" className="submit-btn" disabled={!last || firstErr >= 0} title={!last ? '最後の金額まで進むと押せます' : firstErr >= 0 ? `${firstErr + 1}件目の金額を直してください` : undefined} onClick={() => { finishHojo(); onDone(vals.filter((x) => x.reg).length, items.flatMap((it, i) => (it.label === '寄附金収益明細書' && vals[i].reg ? [{ date: receivedDate(s.fiscalYear, it.date), attr: vals[i].attr, kind: vals[i].kind, amount: it.amount, kihon: toInt(vals[i].kihon), division: it.division }] : [])), items.flatMap((it, i) => (it.label === '国庫補助金等特別積立金明細書' && vals[i].reg ? [{ reason: vals[i].purpose.trim(), kind: kokkoSide(it.kari, it.kashi) === '取崩' ? '' : vals[i].kubun, add: kokkoSide(it.kari, it.kashi) === '積立' ? it.amount : 0, take: kokkoSide(it.kari, it.kashi) === '取崩' ? it.amount : 0 }] : []))); }} style={{ ...btn(accent, true), opacity: !last || firstErr >= 0 ? 0.5 : 1 }}>終了</button>
           </span>
         </div>
       </div>

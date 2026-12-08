@@ -12,6 +12,9 @@
 
 import { DONATION_KINDS, DONOR_ATTRS, getDonations } from '../store/donationStore';
 import { getKokko } from '../store/kokkoStore';
+import { getHojo, hojoToCells } from '../store/hojoStore';
+import { getHojoConf } from '../store/hojoConfStore';
+import { HOJO_COLS, HOJO_NUM, HOJO_SAMPLE, HojoDetail, hojoConfRows, hojoTable } from './HojoDetail';
 import { stmtAccounts } from './AttachedStatementsPage';
 import { DEP_ASSETS } from './DepreciationPage';
 import { Fragment, useRef, useState } from 'react';
@@ -106,7 +109,8 @@ const DETAILS: Record<string, { cols: string[]; num: number[]; rows: string[][];
   d2: { cols: ['受領年月日', '寄附者の属性', '区分', '寄附金額', 'うち基本金組入額', '入力区分'], num: [3, 4], choices: { 1: DONOR_ATTRS, 2: DONATION_KINDS }, rows: [
     ['令和8年5月10日', '利用者の家族', '経常', '50000', '0', '002 保育事業'], ['令和8年6月14日', '利用者の家族', '経常', '50000', '0', '002 保育事業'], ['令和8年7月12日', '利用者の家族', '経常', '50000', '0', '002 保育事業'],
     ['令和8年8月3日', '法人の役職員', '施設', '500000', '500000', '002 保育事業']], hint: '伝票入力で寄附金の伝票を登録し、明細書への登録画面で「登録する」を選んだ金額は、ここに1件ずつ追加されます。' },
-  d3: { cols: ['拠点名', '補助金の種類', '交付者', '目的', '当期収益額', '備考'], num: [4], rows: [['チャイルド保育園', '市区町村補助金', '○○市', '延長保育事業', '660000', ''], ['チャイルド保育園', '市区町村補助金', '○○市', '障害児保育事業', '0', '']], hint: '「科目から明細を作成する」（決算附属明細書設定）が有効な場合は、科目ごとに拠点名・目的を設定します。' },
+  // 補助金事業等収益明細書：伝票登録時に入力した明細データ。設定・編集の見た目は集計方法で変える（確認メモ #524。HojoDetail）
+  d3: { cols: HOJO_COLS, num: HOJO_NUM, rows: HOJO_SAMPLE },
   d4: { cols: KURIIRE_COLS, num: [3], rows: [['チャイルド保育園', '本部', '委託費収入', '1200000', '本部経費']] },
   d5: { cols: KASHI_IN_COLS, num: [3], rows: [['拠点区分間の短期明細', '本部', 'チャイルド保育園', '500000', '運転資金']] },
   d6: { cols: ['区分', '前期末残高', '当期組入額', '当期取崩額', '当期末残高'], num: [1, 2, 3, 4], rows: [['第1号基本金', '25800000', '0', '0', '25800000'], ['第2号基本金', '0', '0', '0', '0'], ['第3号基本金', '0', '0', '0', '0']], hint: '組入・取崩が発生していなくても印刷する場合は、印刷の詳細設定で指定します。' },
@@ -304,6 +308,9 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
     // 伝票入力の明細書への登録画面で登録した寄附金（確認メモ #419）
     base.d2 = [...base.d2, ...getDonations().map((d) => [d.date, d.attr, d.kind, String(d.amount), String(d.kihon), d.division])];
     // 伝票入力の明細書への登録画面で登録した国庫補助金等特別積立金（確認メモ #501）
+    // 伝票入力の明細書への登録画面で登録した補助金（確認メモ #524）。d3k は科目による集計の「金額集計用の設定」
+    base.d3 = [...base.d3, ...getHojo().map(hojoToCells)];
+    base.d3k = [];
     base.d7 = [...base.d7, ...getKokko().map((k) => [k.reason, k.kind, '0', String(k.add), String(k.take), String(k.add - k.take)])];
     return base;
   });
@@ -328,14 +335,14 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
   const draft: Draft = { rows, notes, tables, inv, tsumiNote };
   const [saved, setSaved] = useState<Draft>(() => cloneDraft(draft));
   /** 帳票ごとの編集内容（確認メモ #512） */
-  const partOf = (d: Draft, x: Sheet): unknown => (x.editor === 'note' ? [d.notes[x.id], d.tables[x.id]] : x.editor === 'inventory' ? d.inv : x.editor === 'tsumi' ? d.tsumiNote : x.editor === 'detail' || x.editor === 'kashi' ? d.rows[x.id] : null);
+  const partOf = (d: Draft, x: Sheet): unknown => (x.editor === 'note' ? [d.notes[x.id], d.tables[x.id]] : x.editor === 'inventory' ? d.inv : x.editor === 'tsumi' ? d.tsumiNote : x.id === 'd3' ? [d.rows.d3, d.rows.d3k] : x.editor === 'detail' || x.editor === 'kashi' ? d.rows[x.id] : null);
   /** base の、帳票 x の部分だけを from の内容にする */
   const withPart = (base: Draft, from: Draft, x: Sheet): Draft => {
     const n = cloneDraft(base), f = cloneDraft(from);
     if (x.editor === 'note') { n.notes[x.id] = f.notes[x.id]; n.tables[x.id] = f.tables[x.id]; }
     else if (x.editor === 'inventory') n.inv = f.inv;
     else if (x.editor === 'tsumi') n.tsumiNote = f.tsumiNote;
-    else if (x.editor === 'detail' || x.editor === 'kashi') n.rows[x.id] = f.rows[x.id];
+    else if (x.editor === 'detail' || x.editor === 'kashi') { n.rows[x.id] = f.rows[x.id]; if (x.id === 'd3') n.rows.d3k = f.rows.d3k; }
     return n;
   };
   const sheetDirty = (x: Sheet) => JSON.stringify(partOf(draft, x)) !== JSON.stringify(partOf(saved, x));
@@ -400,6 +407,7 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
   const tableOf = (x: Sheet): TableData | undefined => {
     if (x.id === 'd1') return kariireTable(rows.d1 ?? [], s.kariireAccts ?? []);
     if (x.id === 'd2') return donationTable(rows.d2 ?? []);
+    if (x.id === 'd3') { const h = getHojoConf(); return hojoTable(h.method, rows.d3 ?? [], hojoConfRows(h.kubuns, rows.d3k ?? [])); }
     // ④⑥⑬：伝票登録時に入力した明細データ（この画面では編集しない。確認メモ #461・#488・#500）
     if (x.source === STMT_SOURCE && DETAILS[x.id]) { const d = DETAILS[x.id]; return { header: d.cols, rows: (rows[x.id] ?? d.rows).map((r) => r.map((c, i) => (d.num.includes(i) ? toInt(c) : c))) }; }
     if (x.id === 'd9') { const d = DETAILS.d9; return { header: d.cols, rows: hikiRowsOf(rows.d9 ?? []).map((r) => r.map((c, i) => (d.num.includes(i) ? toInt(c) : c))) }; }
@@ -518,7 +526,7 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
               {/* ---- 附属明細書：明細入力 ---- */}
               {sheet.editor === 'detail' && def && (
                 <>
-                  {sheet.id === 'd1' ? <KariireDetail rows={myRows} accts={s.kariireAccts ?? []} tree={s.tree} accent={accent} onChange={(r) => setRows((d) => ({ ...d, d1: r }))} onOpenSettings={goSettings} /> : <div style={card}>
+                  {sheet.id === 'd3' ? (() => { const h = getHojoConf(); return <HojoDetail method={h.method} rows={rows.d3 ?? []} conf={hojoConfRows(h.kubuns, rows.d3k ?? [])} grants={h.grants} accent={accent} toast={toast.show} onRows={(r) => setRows((d) => ({ ...d, d3: r }))} onConf={(r) => setRows((d) => ({ ...d, d3k: r }))} />; })() : sheet.id === 'd1' ? <KariireDetail rows={myRows} accts={s.kariireAccts ?? []} tree={s.tree} accent={accent} onChange={(r) => setRows((d) => ({ ...d, d1: r }))} onOpenSettings={goSettings} /> : <div style={card}>
                     <div style={cardHead}>明細入力{fixedRows ? <span style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 500, color: '#8290a0' }}>行は「{displayName('決算附属明細書')}」で選んだ科目です</span> : <button type="button" onClick={() => setRows((d) => ({ ...d, [sheet.id]: [...(d[sheet.id] ?? []), def.cols.map((_, ci) => def.choices?.[ci]?.[0] ?? '')] }))} style={{ ...btn(accent, false, true), marginLeft: 'auto' }}>＋ 行を追加</button>}</div>
                     <div style={{ overflow: 'auto' }}>
                       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
