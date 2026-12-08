@@ -532,8 +532,8 @@ export function SingleEntryPage({ variant, accent, onNavigate }: Props) {
           {v.err && <div role="alert" style={{ marginTop: 8, color: '#c0392b', fontSize: 14, fontWeight: 600 }}>{v.err}</div>}
         </div>
 
-        {/* 機能ボタン（入力補助／参照） */}
-        <div style={{ marginTop: 12 }}>{tools.actionBar}</div>
+        {/* 機能ボタン（入力補助／参照／伝票の整理）は画面の下のボトムシートにしまう。ここはシートの位置と幅の目印 */}
+        <div>{tools.actionBar}</div>
         </div>
       </div>
 

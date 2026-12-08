@@ -698,8 +698,8 @@ export function TransferEntryPage({ variant, accent, single, onNavigate }: Props
             )}
           </div>
 
-          {/* 機能ボタン（入力補助／参照） */}
-          <div style={{ padding: '10px 22px 16px', borderRadius: `0 0 ${radius}px ${radius}px` }}>{tools.actionBar}</div>
+          {/* 機能ボタン（入力補助／参照／伝票の整理）は画面の下のボトムシートにしまう。ここはシートの位置と幅の目印 */}
+          <div>{tools.actionBar}</div>
         </div>
 
         {/* 当年仕訳の一覧は置かない（確認メモ #194／#197）。登録した伝票は画面下の参照パネル（仕訳日記帳）で確認する */}

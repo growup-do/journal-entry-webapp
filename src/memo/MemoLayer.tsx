@@ -6,6 +6,7 @@
 // 一覧から番号を選ぶと、その状態になるまでの操作を再生してから表示する（uiContext.ts）。全閲覧者にリアルタイム同期。
 
 import { fireMemoAction } from './memoAction';
+import { useProtoDockHidden } from '../store/protoDock';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react';
 import { useMemos, type Memo } from './useMemos';
@@ -34,6 +35,8 @@ interface Props {
   screenLabel: (key: string) => string;
   /** メモ一覧から別画面のメモを選んだときの遷移 */
   onNavigate: (key: string) => void;
+  /** 権限の表示確認のバーと一式にして右下にまとめる。まとめて非表示にしたときは、ピン・パネル・ツールバーを出さない */
+  docked?: boolean;
 }
 
 type Numbered = Memo & { no: number };
@@ -68,7 +71,8 @@ const posOf = (x: number, y: number, anchor: MemoAnchor | null | undefined): Pos
   return anchorPos(anchor);
 };
 
-export function MemoLayer({ screenKey, screenLabel, onNavigate }: Props) {
+export function MemoLayer({ screenKey, screenLabel, onNavigate, docked = false }: Props) {
+  const dockHidden = useProtoDockHidden() && docked;
   const { memos, loaded, error, add, update, remove } = useMemos();
   const [panelOpen, setPanelOpen] = useState(false);
   const [placing, setPlacing] = useState(false);
@@ -316,6 +320,9 @@ export function MemoLayer({ screenKey, screenLabel, onNavigate }: Props) {
   const draftPos = draft ? posOf(draft.x, draft.y, draft.anchor) : null;
   const openDesc = openMemo ? describeCtx(openMemo.ctx) : '';
 
+  // まとめて非表示にしたら、配置中・開いているメモ・一覧パネルを閉じる
+  useEffect(() => { if (dockHidden) { setPlacing(false); setPanelOpen(false); setDraft(null); setOpenId(null); } }, [dockHidden]);
+  if (dockHidden) return null;
   return (
     <>
       {/* ピン（ページ座標に絶対配置） */}
@@ -455,7 +462,7 @@ export function MemoLayer({ screenKey, screenLabel, onNavigate }: Props) {
 
       {/* 一覧パネル */}
       {panelOpen && (
-        <div data-memo-layer style={{ position: 'fixed', right: 18, bottom: 120, width: 350, maxHeight: '62vh', zIndex: 300, ...cardStyle, padding: 0, display: 'flex', flexDirection: 'column' }}>
+        <div data-memo-layer style={{ position: 'fixed', right: 18, bottom: 'calc(var(--proto-bar-top, 18px) + 52px)', width: 350, maxHeight: '62vh', zIndex: 300, ...cardStyle, padding: 0, display: 'flex', flexDirection: 'column' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px', borderBottom: '1px solid #eef2f5' }}>
             <span style={{ fontWeight: 700, fontSize: 14 }}>確認メモ</span>
             <span style={{ fontSize: 12, color: '#8290a0' }}>未解決 {openCount} 件</span>
@@ -494,13 +501,13 @@ export function MemoLayer({ screenKey, screenLabel, onNavigate }: Props) {
 
       {/* エラー */}
       {error && (
-        <div data-memo-layer style={{ position: 'fixed', right: 18, bottom: panelOpen ? 'calc(62vh + 130px)' : 120, zIndex: 301, background: '#fdeee9', border: '1px solid #e6cfc7', color: '#c0392b', padding: '8px 12px', borderRadius: 8, fontSize: 14, maxWidth: 350 }}>
+        <div data-memo-layer style={{ position: 'fixed', right: 18, bottom: panelOpen ? 'calc(62vh + var(--proto-bar-top, 18px) + 62px)' : 'calc(var(--proto-bar-top, 18px) + 52px)', zIndex: 301, background: '#fdeee9', border: '1px solid #e6cfc7', color: '#c0392b', padding: '8px 12px', borderRadius: 8, fontSize: 14, maxWidth: 350 }}>
           {error}
         </div>
       )}
 
-      {/* ツールバー（右下固定。フッターに被らないよう1段上に置く） */}
-      <div data-memo-layer style={{ position: 'fixed', right: 18, bottom: 68, zIndex: 300, display: 'flex', gap: 8 }}>
+      {/* ツールバー（右下固定。権限の表示確認のバーのすぐ上に置く） */}
+      <div data-memo-layer data-memo-toolbar style={{ position: 'fixed', right: 18, bottom: 'var(--proto-bar-top, 18px)', zIndex: 300, display: 'flex', gap: 8 }}>
         <button type="button" onClick={placing ? () => setPlacing(false) : startPlacing} style={{ ...toolBtn, background: placing ? '#22303c' : '#fff', color: placing ? '#fff' : AMBER, border: `1px solid ${placing ? '#22303c' : '#f3d9b0'}` }}>
           {placing ? '配置を中止' : '＋ メモを置く'}
         </button>

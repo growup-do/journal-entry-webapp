@@ -4,7 +4,8 @@
 //   useEntryTools … 4形式共通の機能ボタン（伝票の操作／行の操作／入力補助／参照）とショートカット、付随するダイアログ一式
 //   （依頼書 5.3.3／5.3.4／5.3.6／付録A：ファンクションキーの代替）。
 
-import { useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { Modal } from './Modal';
 import { NUM, TD, TH } from './ReportShell';
@@ -792,7 +793,7 @@ export function useEntryTools(o: EntryToolsOptions) {
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3" y="4.5" width="18" height="16.5" rx="2.5" /><path d="M3 9.5h18M8 2.5v4M16 2.5v4" /><path d="M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2" /></svg>
     </button>
   );
-  const actionBar: ReactNode = (
+  const actionGroups: ReactNode = (
     <div data-entry-actions style={{ display: 'grid', gridTemplateColumns: viewOnly ? '1fr' : 'minmax(0, 3fr) minmax(0, 1.25fr) minmax(0, 1.15fr)', gap: 8 }}>
       {!viewOnly && <ActionGroup caption="入力補助">
         <ActButton label="連続定型" k="R" accent={o.accent} disabled={ro} title={why('定型の伝票を一覧で開き、有効にしたものをまとめて登録します（内容の入力と有効／無効の切替もここで行います）')} onClick={() => setDlg('連続')} />
@@ -808,6 +809,60 @@ export function useEntryTools(o: EntryToolsOptions) {
       {!viewOnly && <ActionGroup caption="伝票の整理">
         <ActButton label="インポート伝票一括削除" tone="danger" accent={o.accent} disabled={ro} title={why('インポートで取り込んだ伝票を、取込の単位ごとにまとめて削除します')} onClick={() => { setBackIds(null); setDlg('一括削除'); }} />
       </ActionGroup>}
+    </div>
+  );
+  /* 入力補助・参照・伝票の整理は、画面の下のボトムシートにしまう（入力欄を広く見せるため）。
+     ふだんは画面の左下に「入力補助・参照」のつまみだけを出し、押すとシートが下からせり上がる。
+     ボタンを押す・シートの外を押す・Esc で閉じる（入力欄のないメニューなので Esc・外側で閉じてよい）。
+     キーボードの操作（R・A・U・O・H・B・Z）は、シートを開かなくても使える */
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const sheetAnchor = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  /** シートを出す位置（入力欄の枠の左端と幅。--app-zoom で割って CSS の座標にする） */
+  const [sheetBox, setSheetBox] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = sheetAnchor.current?.parentElement;
+      if (!el) return;
+      const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-zoom')) || 1;
+      const r = el.getBoundingClientRect();
+      setSheetBox((b) => (b && Math.abs(b.left - r.left / z) < 1 && Math.abs(b.width - r.width / z) < 1 ? b : { left: r.left / z, width: r.width / z }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (sheetAnchor.current?.parentElement) ro.observe(sheetAnchor.current.parentElement);
+    window.addEventListener('resize', measure);
+    return () => { ro.disconnect(); window.removeEventListener('resize', measure); };
+  }, []);
+  useEffect(() => {
+    if (!sheetOpen) return;
+    const onDown = (e: MouseEvent) => { if (sheetRef.current && !sheetRef.current.contains(e.target as Node)) setSheetOpen(false); };
+    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') setSheetOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey); };
+  }, [sheetOpen]);
+  const sheetLabel = viewOnly ? '参照' : '入力補助・参照・伝票の整理';
+  const chevron = (up: boolean) => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ transform: up ? undefined : 'rotate(180deg)' }}><path d="M6 15l6-6 6 6" /></svg>;
+  const actionBar: ReactNode = (
+    <div ref={sheetAnchor} data-entry-actions-anchor style={{ height: 0 }}>
+      {sheetBox && createPortal(
+        sheetOpen ? (
+          <div ref={sheetRef} data-entry-sheet role="dialog" aria-label={sheetLabel} onClick={(e) => { if ((e.target as HTMLElement).closest('[data-entry-actions] button')) setSheetOpen(false); }}
+            style={{ position: 'fixed', bottom: 0, left: sheetBox.left, width: sheetBox.width, zIndex: 900, background: '#fff', borderRadius: '14px 14px 0 0', boxShadow: '0 -8px 28px rgba(34,48,60,.18)', border: '1px solid #e2e8ee', borderBottom: 'none', padding: '6px 16px 14px', boxSizing: 'border-box', animation: 'entry-sheet-in .18s ease-out' }}>
+            <button type="button" data-entry-sheet-close onClick={() => setSheetOpen(false)} aria-label={`${sheetLabel}を閉じる`} style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '0 auto 8px', padding: '4px 14px', border: 'none', background: 'transparent', color: '#5b6773', fontSize: 12, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
+              <span aria-hidden style={{ width: 36, height: 4, borderRadius: 2, background: '#cfd8e0' }} />{chevron(false)}
+            </button>
+            {actionGroups}
+          </div>
+        ) : (
+          <button type="button" data-entry-sheet-open onClick={() => setSheetOpen(true)} aria-expanded={false}
+            style={{ position: 'fixed', bottom: 0, left: sheetBox.left + 16, zIndex: 900, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 14px 8px', border: '1px solid #d3dbe3', borderBottom: 'none', borderRadius: '10px 10px 0 0', background: '#fff', boxShadow: '0 -3px 12px rgba(34,48,60,.10)', color: '#3d4a57', fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
+            {chevron(true)}{sheetLabel}
+          </button>
+        ),
+        document.body,
+      )}
     </div>
   );
 

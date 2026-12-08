@@ -371,3 +371,18 @@ tr.row-hover:hover > td:first-child { box-shadow: inset 3px 0 0 rgba(44, 95, 158
 [data-list-scroll][data-list-wide] thead { top: 0 !important; }
 /* 一覧表の縦の薄い罫線（確認メモ #482）。罫線を重ねて描く表なので、もともと区切りの線がある列はその線のまま */
 [data-list-scroll] table > * > tr > :is(th, td) + :is(th, td) { border-left: 1px solid #e6ebf0; }
+
+/* 仕訳入力の入力補助・参照・伝票の整理のボトムシート */
+@keyframes entry-sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { [data-entry-sheet] { animation: none !important; } }
+
+/* プロトタイプ確認用の表示を隠しているとき：右下にマウスを載せたときだけ、表示に戻すボタンを出す */
+.proto-dock-zone { position: fixed; right: 0; bottom: 0; width: 240px; height: 84px; z-index: 200; }
+.proto-dock-reveal {
+  position: absolute; right: 18px; bottom: 18px; display: inline-flex; align-items: center; gap: 6px;
+  padding: 8px 14px; border: 1px solid #dde4ea; border-radius: 10px; background: #fff; color: #3d4a56;
+  font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 22px rgba(30,50,70,.16);
+  opacity: 0; transform: translateY(6px); transition: opacity .15s, transform .15s; pointer-events: none;
+}
+.proto-dock-zone:hover .proto-dock-reveal, .proto-dock-reveal:focus-visible { opacity: 1; transform: none; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { .proto-dock-reveal { transition: none; } }

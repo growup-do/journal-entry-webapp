@@ -4,7 +4,9 @@
 // 元帳１／元帳２／残高照合は通常の画面として開く（入口は伝票入力の参照パネル・ホーム）。
 // 右下の「確認メモ」でクライアントとの確認事項を画面上に貼れる（Firestore で共有）。
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
+import { setProtoDockHidden, useProtoDockHidden } from './store/protoDock';
 import { FormScreen } from './components/FormScreen';
 import { MemoLayer } from './memo/MemoLayer';
 import { getSession, setSession, useSession } from './store/session';
@@ -23,7 +25,7 @@ import { clearUnsaved, unsavedLabel } from './store/unsaved';
 import { ConfirmHost } from './components/ConfirmDialog';
 import { ACCESS_DENIED, FULL_ACCESS, canOpen, firstAllowed } from './store/access';
 import { Modal } from './components/Modal';
-import { btn } from './components/ui';
+import { IconButton, btn } from './components/ui';
 
 type Mode = 'form' | 'sheet';
 /** ページ遷移ではなくモーダルで開くメニュー */
@@ -213,7 +215,7 @@ export default function App() {
       <JournalCountModal open={countOpen} onClose={() => setCountOpen(false)} />
       <DailyAuditModal open={dailyOpen} onClose={() => setDailyOpen(false)} onNavigate={(p) => { setDailyOpen(false); selectMenu(p); }} accent="#1f7a52" />
 
-      {!review && <MemoLayer screenKey={screenKey} screenLabel={screenLabel} onNavigate={navigateTo} />}
+      {!review && <MemoLayer screenKey={screenKey} screenLabel={screenLabel} onNavigate={navigateTo} docked />}
 
       {/* 保存されていない変更があるときの確認（確認メモ #224・#225）。Esc・外側のクリックでは閉じない */}
       <Modal open={!!leave} onClose={() => setLeave(null)} title="保存されていない変更があります" width={520}>
@@ -242,37 +244,60 @@ export default function App() {
   );
 }
 
-/** プロトタイプ用：権限の切替バー（画面下中央。使える機能はログインするアカウントで決まる）。右端に、プロトタイプ確認用のページ（機能一覧／画面遷移図／確認事項・やりとり）への入口を置く（製品のメニューやフッターには置かない）。
- *  参照のみ権限のときの見え方（訂正・削除・入換の無効表示）を確認するための仕掛けで、本番の画面要素ではない */
-function RoleSwitchBar({ review, guard }: { /** 確認用アカウント：確認事項・やりとりへの入口を出さない */ review: boolean; /** 未保存の変更があれば確認してから実行する */ guard: (go: () => void) => void }) {
+/** プロトタイプ用：権限の切替とプロトタイプ確認用のページ（機能一覧／画面遷移図／確認事項・やりとり）への入口。
+ *  確認メモのツールバー（メモを置く・確認メモ）と一式にして画面の右下にまとめ、まとめて非表示にできる（画面を見るときに邪魔にならないように）。
+ *  非表示のあいだは、右下にマウスを載せたときだけ、表示に戻すボタンを出す。製品のメニューやフッターには置かない、本番の画面要素ではない仕掛け */
+function RoleSwitchBar({ review, guard }: { /** 確認用アカウント：確認事項・やりとりへの入口と確認メモを出さない */ review: boolean; /** 未保存の変更があれば確認してから実行する */ guard: (go: () => void) => void }) {
   const s = useSession();
-  // このバーが画面の下を覆う高さを、画面の下に固定する部品（印刷画面のボタンなど）に知らせる
-  useEffect(() => { const r = document.documentElement.style; r.setProperty('--proto-dock-space', '84px'); return () => { r.removeProperty('--proto-dock-space'); }; }, []);
+  const hidden = useProtoDockHidden();
+  const barRef = useRef<HTMLDivElement>(null);
+  // バーの高さから、確認メモのツールバーを置く高さ（--proto-bar-top）と、画面の下に固定する部品（印刷画面のボタンなど）が避ける高さ（--proto-dock-space）を知らせる
+  useLayoutEffect(() => {
+    const r = document.documentElement.style;
+    const el = barRef.current;
+    if (hidden || !el) { r.setProperty('--proto-dock-space', '0px'); r.removeProperty('--proto-bar-top'); return () => { r.removeProperty('--proto-dock-space'); }; }
+    const zoom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-zoom')) || 1;
+    const set = () => {
+      const top = 18 + el.getBoundingClientRect().height / zoom + 8;
+      r.setProperty('--proto-bar-top', `${Math.round(top)}px`);
+      r.setProperty('--proto-dock-space', `${Math.round(top + (review ? 0 : 52))}px`);
+    };
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => { ro.disconnect(); r.removeProperty('--proto-dock-space'); r.removeProperty('--proto-bar-top'); };
+  }, [hidden, review]);
   const ROLES: { key: typeof s.role; label: string; hint: string; accent: string }[] = [
     { key: '入力可', label: '入力権限', hint: '伝票の入力・訂正・削除ができる', accent: '#1f7a52' },
     { key: '参照のみ', label: '参照のみ権限', hint: '閲覧のみ（訂正・削除・入換は無効表示）', accent: '#b7791f' },
   ];
+  const caption: CSSProperties = { fontSize: 12, fontWeight: 700, color: '#8290a0', letterSpacing: '.03em', padding: '0 4px 0 6px' };
+  if (hidden) {
+    return (
+      <div className="proto-dock-zone" data-proto-dock-zone>
+        <button type="button" className="proto-dock-reveal" data-proto-dock-show onClick={() => setProtoDockHidden(false)}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+          確認用の表示
+        </button>
+      </div>
+    );
+  }
   return (
-    <div title="プロトタイプ用：利用者権限の表示確認" style={{ position: 'fixed', left: '50%', bottom: 18, transform: 'translateX(-50%)', zIndex: 200, display: 'flex', alignItems: 'center', gap: 4, padding: 4, width: 'max-content', maxWidth: 'calc(100vw - 24px)', whiteSpace: 'nowrap', background: '#fff', border: '1px solid #dde4ea', borderRadius: 12, boxShadow: '0 6px 22px rgba(30,50,70,.16)' }}>
-      <span style={{ fontSize: 12, fontWeight: 700, color: '#8290a0', padding: '0 6px 0 8px', letterSpacing: '.03em' }}>権限の表示確認</span>
+    <div ref={barRef} data-proto-dock title="プロトタイプ用：利用者権限の表示確認" style={{ position: 'fixed', right: 18, bottom: 18, zIndex: 200, display: 'flex', alignItems: 'center', gap: 2, padding: 4, width: 'max-content', maxWidth: 'calc(100vw - 24px)', whiteSpace: 'nowrap', background: '#fff', border: '1px solid #dde4ea', borderRadius: 12, boxShadow: '0 6px 22px rgba(30,50,70,.16)' }}>
+      <span style={caption}>権限の表示確認</span>
       {ROLES.map((r) => {
         const on = s.role === r.key;
         return (
-          <button key={r.key} type="button" onClick={() => setSession({ role: r.key })} title={r.hint} style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1, padding: '7px 16px', border: 'none', borderRadius: 9, cursor: 'pointer', fontFamily: 'inherit', background: on ? r.accent : 'transparent', color: on ? '#fff' : '#5b6773', transition: 'background .12s, color .12s' }}>
-            <span style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.2 }}>{r.label}</span>
-            <span style={{ fontSize: 12, opacity: on ? 0.85 : 0.7 }}>{r.hint}</span>
-          </button>
+          <button key={r.key} type="button" onClick={() => setSession({ role: r.key })} title={r.hint} style={{ padding: '7px 12px', border: 'none', borderRadius: 9, cursor: 'pointer', fontFamily: 'inherit', fontSize: 14, fontWeight: 700, background: on ? r.accent : 'transparent', color: on ? '#fff' : '#5b6773', transition: 'background .12s, color .12s' }}>{r.label}</button>
         );
       })}
-      <span style={{ width: 1, alignSelf: 'stretch', background: '#e2e8ee', margin: '4px 4px' }} />
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '2px 6px 2px 4px' }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: '#8290a0', letterSpacing: '.03em', padding: '0 6px' }}>プロトタイプ確認用</span>
-        <div style={{ display: 'flex', gap: 2 }}>
-          {([['features', '機能一覧'], ['flow', '画面遷移図'], ['issues', '確認事項・やりとり']] as const).filter(([key]) => !review || key !== 'issues').map(([key, label]) => (
-            <button key={key} type="button" className="btn-outline" data-proto-link={key} onClick={() => guard(() => { clearUnsaved(); window.location.href = '?page=' + key; })} title="プロトタイプ確認用のページ（製品の機能ではありません）" style={{ padding: '4px 8px', border: 'none', borderRadius: 7, cursor: 'pointer', fontFamily: 'inherit', background: 'transparent', color: '#3d4a56', fontSize: 14, fontWeight: 700, whiteSpace: 'nowrap' }}>{label}</button>
-          ))}
-        </div>
-      </div>
+      <span style={{ width: 1, alignSelf: 'stretch', background: '#e2e8ee', margin: '4px 6px' }} />
+      <span style={caption}>プロトタイプ確認用</span>
+      {([['features', '機能一覧'], ['flow', '画面遷移図'], ['issues', '確認事項・やりとり']] as const).filter(([key]) => !review || key !== 'issues').map(([key, label]) => (
+        <button key={key} type="button" className="btn-outline" data-proto-link={key} onClick={() => guard(() => { clearUnsaved(); window.location.href = '?page=' + key; })} title="プロトタイプ確認用のページ（製品の機能ではありません）" style={{ padding: '7px 8px', border: 'none', borderRadius: 7, cursor: 'pointer', fontFamily: 'inherit', background: 'transparent', color: '#3d4a56', fontSize: 14, fontWeight: 700, whiteSpace: 'nowrap' }}>{label}</button>
+      ))}
+      <span style={{ width: 1, alignSelf: 'stretch', background: '#e2e8ee', margin: '4px 2px 4px 6px' }} />
+      <IconButton icon="eyeOff" label={review ? '確認用の表示を隠す' : '確認用の表示とメモを隠す'} above size={32} data-proto-dock-hide onClick={() => setProtoDockHidden(true)} />
     </div>
   );
 }

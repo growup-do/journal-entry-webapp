@@ -193,9 +193,7 @@ const padRows = (list: Row[]): Row[] => (list.length >= MIN_ROWS ? list : [...li
 const SUBMIT_ID = 'fe-submit';
 const ENTER_ORDER = '月（年は月に合わせて自動で入ります。翌年度の予備月を入力するときだけ年の欄を直します）→ 日 →（伝票No）→ 借方科目 → 貸方科目 → 内部取引（なし／借方／貸方。←→ か Shift+Enter で切替）→（借方か貸方を選んだとき：相手区分）→ 1行目の摘要 → 取引先 →（入力予備１・２）→ 金額 → 次の行の摘要 …（最後の行の金額で Enter を押すと、新しい行を追加します）　入力が終わったら、何も入力していない行の摘要で Enter を押すと「登録する」へ移ります';
 const FE_CSS = `
-.fe-actions { background: #fff; }
-/* 機能ボタンの下部固定は縦に十分な余裕がある画面だけ（低い画面では入力欄が隠れるため通常配置）。下端はプロトタイプの切替バー／メモボタンと重ならないよう余白を取る */
-@media (min-height: 1000px) { .fe-actions { position: sticky; bottom: 0; z-index: 5; padding-bottom: 58px; box-shadow: 0 -8px 18px rgba(30,50,70,.07); } }
+.fe-actions { height: 0; }
 `;
 
 function VoucherEntry({ onNavigate, topOffset }: { onNavigate: (label: string) => void; topOffset: number }) {
@@ -641,10 +639,8 @@ function VoucherEntry({ onNavigate, topOffset }: { onNavigate: (label: string) =
             </div>
           </div>
 
-          {/* 機能ボタン（常に表示。入力補助／参照） */}
-          <div className="fe-actions" style={{ padding: '10px 18px 14px', borderTop: '1px solid #e2e8ee', borderRadius: '0 0 15px 15px' }}>
-            {tools.actionBar}
-          </div>
+          {/* 機能ボタン（入力補助／参照／伝票の整理）は画面の下のボトムシートにしまう。ここはシートの位置と幅の目印 */}
+          <div className="fe-actions">{tools.actionBar}</div>
         </div>
       </main>
       <ToastView msg={toast.msg} />
