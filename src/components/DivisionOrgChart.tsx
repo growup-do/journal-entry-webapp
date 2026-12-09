@@ -50,7 +50,9 @@ interface Placed { n: DivisionNode; col: number; row: number; span: number; kids
 function layout(tree: DivisionNode) {
   const all: DivisionNode[] = [];
   const walk = (n: DivisionNode) => { all.push(n); (n.children ?? []).forEach(walk); };
-  walk(tree);
+  // 法人は列に入れず、組織図の一番上に置く（名称が長くても入りきるように。既存システムと同じ）
+  const top = tree.kind === '法人' && (tree.children ?? []).length > 0;
+  (top ? tree.children ?? [] : [tree]).forEach(walk);
   const parentKinds = LEVELS.filter((k) => all.some((n) => n.kind === k && !n.entry && (n.children ?? []).length > 0));
   const P = parentKinds.length;
   let row = 0;
@@ -61,13 +63,13 @@ function layout(tree: DivisionNode) {
     const placed = kids.map(place);
     return { n, col: parentKinds.indexOf(n.kind), row: start, span: Math.max(row - start, 1), kids: placed };
   };
-  const root = place(tree);
-  return { root, P, rows: row, parentKinds };
+  const roots = (top ? tree.children ?? [] : [tree]).map(place);
+  return { corp: top ? tree : null, roots, P, rows: row, parentKinds };
 }
 /** 組織図の横幅の目安（区分の選択の画面の幅を決める） */
 export function orgChartWidth(tree: DivisionNode) {
-  const { P } = layout(tree);
-  return P * (PARENT_W + CONN_W) + ENTRY_W + 40;
+  const { P, corp } = layout(tree);
+  return (corp ? CONN_W : 0) + P * (PARENT_W + CONN_W) + ENTRY_W + 40;
 }
 
 export function DivisionOrgChart({ tree, accent, isSelected, onSelect, onConfirm, canSelect = (n) => n.use !== false, action, hint, maxHeight = '54vh' }: Props) {
@@ -104,10 +106,12 @@ export function DivisionOrgChart({ tree, accent, isSelected, onSelect, onConfirm
       </div>
     );
   };
-  const { root, P, rows, parentKinds } = layout(tree);
+  const { corp, roots, P, rows, parentKinds } = layout(tree);
   // 列：親区分の列と罫線の列を交互に置き、最後に入力区分の列
-  const colOf = (c: number) => (c >= P ? 2 * P + 1 : 2 * c + 1);
-  const cols = [...parentKinds.flatMap(() => [`${PARENT_W}px`, `${CONN_W}px`]), `minmax(${ENTRY_W}px, 1fr)`].join(' ');
+  // 法人を上に置くときは、一番左に法人から各事業区分へつなぐ罫線の列を足す
+  const L = corp ? 1 : 0;
+  const colOf = (c: number) => L + (c >= P ? 2 * P + 1 : 2 * c + 1);
+  const cols = [...(corp ? [`${CONN_W}px`] : []), ...parentKinds.flatMap(() => [`${PARENT_W}px`, `${CONN_W}px`]), `minmax(${ENTRY_W}px, 1fr)`].join(' ');
   const items: ReactNode[] = [];
   const line = '1.5px solid ' + LINE;
   const visit = (p: Placed) => {
@@ -131,15 +135,26 @@ export function DivisionOrgChart({ tree, accent, isSelected, onSelect, onConfirm
       visit(q);
     });
   };
-  visit(root);
+  roots.forEach(visit);
+  const line2 = '1.5px solid ' + LINE;
+  const rootYs = roots.map((q) => ((q.row + q.span / 2) / Math.max(rows, 1)) * 100);
   const head: CSSProperties = { fontSize: 12, fontWeight: 700, color: '#6b7783', padding: '0 2px 6px', whiteSpace: 'nowrap' };
   return (
     <div data-org-chart style={{ border: '1px solid #e2e8ee', borderRadius: 12, padding: '12px 16px 16px', maxHeight, overflow: 'auto', background: '#fbfcfd' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: cols, gridTemplateRows: `auto repeat(${rows}, ${ROW_H}px)`, minWidth: P * (PARENT_W + CONN_W) + ENTRY_W, position: 'relative' }}>
+      {/* 法人は一番上に、名称を省略せずに出す（既存システムと同じ） */}
+      {corp && <div data-org-corp style={{ width: 'fit-content', maxWidth: '100%', minWidth: PARENT_W }}>{card(corp)}</div>}
+      <div style={{ display: 'grid', gridTemplateColumns: cols, gridTemplateRows: `auto repeat(${rows}, ${ROW_H}px)`, minWidth: L * CONN_W + P * (PARENT_W + CONN_W) + ENTRY_W, position: 'relative' }}>
+        {corp && <div aria-hidden style={{ gridColumn: 1, gridRow: 1, position: 'relative' }}><span style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, borderLeft: line2 }} /></div>}
+        {corp && (
+          <div aria-hidden style={{ gridColumn: 1, gridRow: `2 / span ${rows}`, position: 'relative' }}>
+            <span style={{ position: 'absolute', left: '50%', top: 0, height: `${Math.max(...rootYs)}%`, borderLeft: line2 }} />
+            {rootYs.map((y, i) => <span key={i} style={{ position: 'absolute', left: '50%', right: 0, top: `${y}%`, borderTop: line2 }} />)}
+          </div>
+        )}
         {/* 列の見出し（既存システムと同じく、階層の名前を列の上に出す）。入力区分の列は薄い緑の地で示す */}
-        {parentKinds.map((k, i) => <div key={k} style={{ ...head, gridColumn: 2 * i + 1, gridRow: 1 }}>{k}</div>)}
-        <div data-entry-col-head style={{ ...head, gridColumn: 2 * P + 1, gridRow: 1, color: '#1f7a52' }}>入力区分（伝票を入力する区分）</div>
-        <div aria-hidden style={{ gridColumn: 2 * P + 1, gridRow: `2 / span ${rows}`, background: '#eef7f1', borderRadius: 10, margin: '0 -8px' }} />
+        {parentKinds.map((k, i) => <div key={k} style={{ ...head, gridColumn: L + 2 * i + 1, gridRow: 1 }}>{k}</div>)}
+        <div data-entry-col-head style={{ ...head, gridColumn: L + 2 * P + 1, gridRow: 1, color: '#1f7a52' }}>入力区分（伝票を入力する区分）</div>
+        <div aria-hidden style={{ gridColumn: L + 2 * P + 1, gridRow: `2 / span ${rows}`, background: '#eef7f1', borderRadius: 10, margin: '0 -8px' }} />
         {/* 区分の行は見出しの下（2行目）から */}
         {items}
       </div>

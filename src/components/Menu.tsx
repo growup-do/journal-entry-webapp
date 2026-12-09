@@ -234,12 +234,12 @@ export function SubItem({ label, active, accent, indent, onClick, state = {} }: 
 }
 
 /** 大メニューのアイコン（線画） */
-/** 分類のアイコンを、ホームと同じ機能ごとの色（既存システムの上部のボタンの色）の角丸の枠で囲む。選んでいる分類は枠を濃くする */
+/** 分類のアイコンを、ホームと同じ機能ごとの色（既存システムの上部のボタンの色）の線の枠で囲む（塗りはなし）。選んでいる分類だけ枠を太くし、薄く色を敷く */
 function GroupIcon({ g, on, size }: { g: MenuGroup; on: boolean; size: number }) {
   const c = GROUP_COLORS[g.key];
   if (!c) return <Icon kind={g.icon} color={on ? '#1f7a52' : '#3d4a56'} size={size - 2} />;
   return (
-    <span data-group-icon={g.key} style={{ flex: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: size + 10, height: size + 10, borderRadius: 8, background: c.bg, boxShadow: on ? `0 0 0 1.5px ${c.ink}` : `inset 0 0 0 1px color-mix(in srgb, ${c.ink} 22%, ${c.bg})` }}>
+    <span data-group-icon={g.key} style={{ flex: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: size + 10, height: size + 10, borderRadius: 8, background: on ? `color-mix(in srgb, ${c.bg} 45%, #fff)` : 'transparent', border: `${on ? 2 : 1.5}px solid ${c.ink}`, boxSizing: 'border-box' }}>
       <Icon kind={g.icon} color={c.ink} size={size} />
     </span>
   );

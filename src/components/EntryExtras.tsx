@@ -853,11 +853,14 @@ export function useEntryTools(o: EntryToolsOptions) {
       {sheetBox && createPortal(
         sheetOpen ? (
           <div ref={sheetRef} data-entry-sheet role="dialog" aria-label={sheetLabel} onClick={(e) => { if ((e.target as HTMLElement).closest('[data-entry-actions] button')) setSheetOpen(false); }}
-            style={{ position: 'fixed', bottom: 0, left: sheetBox.left, width: sheetBox.width, zIndex: 900, background: '#fff', borderRadius: '14px 14px 0 0', boxShadow: '0 -8px 28px rgba(34,48,60,.18)', border: '1px solid #e2e8ee', borderBottom: 'none', padding: '6px 16px 14px', boxSizing: 'border-box', animation: 'entry-sheet-in .18s ease-out' }}>
-            <button type="button" data-entry-sheet-close onClick={() => setSheetOpen(false)} aria-label={`${sheetLabel}を閉じる`} style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '0 auto 8px', padding: '4px 14px', border: 'none', background: 'transparent', color: '#5b6773', fontSize: 12, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-              <span aria-hidden style={{ width: 36, height: 4, borderRadius: 2, background: '#cfd8e0' }} />{chevron(false)}
-            </button>
+            style={{ position: 'fixed', bottom: 0, left: sheetBox.left, width: sheetBox.width, zIndex: 900, background: '#fff', borderRadius: '14px 14px 0 0', boxShadow: '0 -8px 28px rgba(34,48,60,.18)', border: '1px solid #e2e8ee', borderBottom: 'none', padding: '14px 16px 10px', boxSizing: 'border-box', animation: 'entry-sheet-in .18s ease-out' }}>
             {actionGroups}
+            {/* 閉じるボタンは、開くボタンと同じ右下に置く */}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
+              <button type="button" data-entry-sheet-close onClick={() => setSheetOpen(false)} aria-label={`${sheetLabel}を閉じる`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 14px 8px', border: '1px solid #d3dbe3', borderRadius: 10, background: '#fff', color: '#3d4a57', fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
+                {chevron(false)}閉じる
+              </button>
+            </div>
           </div>
         ) : (
           <button type="button" data-entry-sheet-open onClick={() => setSheetOpen(true)} aria-expanded={false}
