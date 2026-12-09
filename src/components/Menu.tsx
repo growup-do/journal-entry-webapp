@@ -11,6 +11,7 @@ import { MENU_GROUPS, displayName, groupOf, isOptionMenu, type MenuGroup } from 
 import { startKindOf, useSession, type Session } from '../store/session';
 import { Chevron } from './ui';
 import { canEnterVoucher } from '../lib/entryDivision';
+import { GROUP_COLORS } from '../lib/groupColors';
 import { ACCESS_DENIED, canOpen, type Access } from '../store/access';
 
 /**
@@ -104,7 +105,7 @@ function FullMenu({ accent, active, onSelect, afterHome }: Omit<Props, 'compact'
               aria-expanded={isOpen}
               style={{ display: 'flex', alignItems: 'center', gap: 9, width: '100%', textAlign: 'left', padding: '8px 10px', fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', background: 'transparent', border: 'none', borderRadius: 8, color, whiteSpace: 'nowrap' }}
             >
-              <Icon kind={g.icon} color={color} />
+              <GroupIcon g={g} on={on} size={16} />
               <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{g.label}</span>
               <Chevron open={isOpen} color="#9aa5b1" />
             </button>
@@ -148,7 +149,7 @@ function CompactMenu({ accent, active, onSelect, afterHome }: Omit<Props, 'compa
               title={isOpen && pinned ? `${g.label}（もう一度押すと閉じます）` : `${g.label}（押すと開いたままにします）`}
               style={{ ...iconBtn, background: isOpen ? (pinned ? '#e3eaf1' : '#f4f6f8') : on ? '#eef2f6' : 'transparent', color }}
             >
-              <Icon kind={g.icon} color={color} size={20} />
+              <GroupIcon g={g} on={on} size={18} />
               <RailLabel text={g.label} color={color} />
             </button>
             {isOpen && (
@@ -233,6 +234,17 @@ export function SubItem({ label, active, accent, indent, onClick, state = {} }: 
 }
 
 /** 大メニューのアイコン（線画） */
+/** 分類のアイコンを、ホームと同じ機能ごとの色（既存システムの上部のボタンの色）の角丸の枠で囲む。選んでいる分類は枠を濃くする */
+function GroupIcon({ g, on, size }: { g: MenuGroup; on: boolean; size: number }) {
+  const c = GROUP_COLORS[g.key];
+  if (!c) return <Icon kind={g.icon} color={on ? '#1f7a52' : '#3d4a56'} size={size - 2} />;
+  return (
+    <span data-group-icon={g.key} style={{ flex: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: size + 10, height: size + 10, borderRadius: 8, background: c.bg, boxShadow: on ? `0 0 0 1.5px ${c.ink}` : `inset 0 0 0 1px color-mix(in srgb, ${c.ink} 22%, ${c.bg})` }}>
+      <Icon kind={g.icon} color={c.ink} size={size} />
+    </span>
+  );
+}
+
 function Icon({ kind, color, size = 17 }: { kind: MenuGroup['icon']; color: string; size?: number }): ReactNode {
   const p = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: color, strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, style: { flex: 'none' } };
   switch (kind) {

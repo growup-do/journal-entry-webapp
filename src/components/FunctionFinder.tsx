@@ -13,6 +13,7 @@ import { HOME_CHECKS, MENU_GROUPS, SETTINGS_GROUPS, displayName, settingsMenuNam
 import { setSession, startKindOf, useSession } from '../store/session';
 import { canOpen, type Access } from '../store/access';
 import { HomeOptionsModal } from './HomeOptionsModal';
+import { GROUP_COLORS } from '../lib/groupColors';
 
 export interface FunctionGroup { key: string; label: string; note: string; danger: boolean; items: string[] }
 type Group = FunctionGroup;
@@ -79,22 +80,6 @@ const GROUP_ICONS: Record<string, ReactNode> = {
   'd-closing': <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8.5 7h7" /><path d="M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h.01M15.5 18h.01" /></>,
   'd-setting': <><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" /><circle cx="15" cy="6" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="17" cy="18" r="2" /></>,
   's-update': <><rect x="3.5" y="5" width="17" height="15" rx="1.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /><path d="M15 14.5a3 3 0 1 1-1-2.2" /><path d="M14.5 11.5v1.5H13" /></>,
-};
-/** 分類のアイコンを囲む色。既存システムの上部のボタンの色（機能のまとまりごとの色）を踏襲する。
- *  既存のユーザーは色で機能を覚えているため（入力＝緑、仕訳元帳＝薄紫、推移＝橙、試算対比＝水色、調査＝薄茶、減価償却＝青緑、法人印刷＝茶）。
- *  bg＝既存のボタンの地の色、ink＝既存のボタンの文字の色（白地で読みにくい橙・薄紫だけ少し濃くする）。既存に色のない設定は灰色 */
-export const GROUP_COLORS: Record<string, { bg: string; ink: string }> = {
-  input: { bg: '#c7ed9b', ink: '#006736' },
-  ledger: { bg: '#ccc4f9', ink: '#4f49b8' },
-  trend: { bg: '#ffd99c', ink: '#b85a00' },
-  compare: { bg: '#a8ebf6', ink: '#445893' },
-  print: { bg: '#dbcbba', ink: '#8c4b17' },
-  option: { bg: '#a7e4d9', ink: '#0b6f5b' },
-  audit: { bg: '#f3cfa7', ink: '#825002' },
-  's-master': { bg: '#e3e8ec', ink: '#4d5b68' },
-  's-config': { bg: '#e3e8ec', ink: '#4d5b68' },
-  's-register': { bg: '#e3e8ec', ink: '#4d5b68' },
-  's-maint': { bg: '#e3e8ec', ink: '#4d5b68' },
 };
 const DEFAULT_ICON: ReactNode = <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M8 9h8M8 13h8M8 17h5" /></>;
 
