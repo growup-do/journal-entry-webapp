@@ -429,7 +429,8 @@ export function TrialBalancePage({ mode, variant, accent, onNavigate }: Props) {
       period={
         <>
           <FiscalMonthTabs current={view.month} accent={accent} onSelect={(m) => { setView({ month: m ?? '8' }); recheck(); }} range={range} onRange={(p) => { setRange(p); recheck(); }} />
-          <span style={{ fontSize: 14, color: '#48565f' }}>{range ? periodText(range) : `令和8年 ${view.month}月`}</span>
+          {/* 月は選んだタブで分かるので、範囲を指定したときだけ期間を文字で出す */}
+          {range && <span style={{ fontSize: 14, color: '#48565f' }}>{periodText(range)}</span>}
         </>
       }
       parts={{ items: PARTS, current: view.part, onChange: (i) => setView({ part: i }) }}
@@ -437,26 +438,12 @@ export function TrialBalancePage({ mode, variant, accent, onNavigate }: Props) {
       targetLabel="科目検索"
       target={
         <>
-          <input className="search-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="科目名の一部、または科目コードを入力すると一覧で強調します" autoComplete="off" style={{ width: 300, padding: '7px 10px', border: '1px solid #cfd8e0', borderRadius: 8, fontSize: 14, fontFamily: 'inherit', outline: 'none' }} />
+          <input className="search-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="科目名・コードで一覧を強調" autoComplete="off" style={{ width: 210, padding: '5px 10px', border: '1px solid #cfd8e0', borderRadius: 8, fontSize: 14, fontFamily: 'inherit', outline: 'none' }} />
           {q.trim() && <span style={{ fontSize: 14, color: rows.some((r) => hit(r.name)) ? accent : '#c0392b', fontWeight: 700 }}>{rows.filter((r) => hit(r.name)).length ? `${rows.filter((r) => hit(r.name)).length} 件の科目を強調表示中` : '該当する科目がありません'}</span>}
           {q && <button type="button" onClick={() => setQ('')} style={{ padding: '4px 10px', borderRadius: 8, border: '1px solid #cfd8e0', background: '#fff', color: '#5b6773', fontSize: 12, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>解除</button>}
           <HelpTip text="科目の行の「元帳」で、右側に元帳を表示します" />
-        </>
-      }
-      listNote={
-        <>
-          <span>{rows.length} 行{hiddenZero > 0 ? `（0データの ${hiddenZero} 行を非表示）` : ''}</span>
-        </>
-      }
-      switches={
-        <>
-          <Segmented label="表示階層" items={DEPTHS} value={depth} onChange={(d) => setView({ depth: d })} accent={accent} />
-          <Segmented label="行の配色" items={PATTERNS} value={pattern} onChange={(p) => setView({ pattern: p })} accent={accent} />
-          <SwitchPill label="内訳（区分ごと）" on={members.length > 0 && view.breakdown} onChange={(v) => setView({ breakdown: v })} accent={accent} disabled={members.length === 0} title={members.length === 0 ? `入力区分（${s.division}）で起動中は内訳がないため切り替えできません。合算区分または親区分（法人・事業区分・拠点区分）で起動すると、区分ごとの金額を表示できます` : '区分ごとの金額の列を表示します'} />
-        </>
-      }
-      controls={
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          {/* 表示する列は科目検索と同じ行に並べる（表を上に寄せるため） */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginLeft: 12 }}>
           <span style={LABEL}>表示する列</span>
           {isClosing ? (
             <>
@@ -478,12 +465,25 @@ export function TrialBalancePage({ mode, variant, accent, onNavigate }: Props) {
             </>
           )}
           {colsLocked && <span data-cols-locked style={{ display: 'inline-flex' }}><HelpTip text="入力区分で起動中は切り替えできません（全列を表示）" /></span>}
-          <span data-pattern-legend style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#7a8794' }}>
+          <span data-pattern-legend style={{ marginLeft: 8, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#7a8794' }}>
             <span style={{ width: 14, height: 14, borderRadius: 3, background: pattern === '標準' ? tc?.base ?? '#fff' : info.color, border: '1px solid #c3ccd4' }} />
             配色「{pattern}」
             <HelpTip text={info.note} />
           </span>
         </div>
+        </>
+      }
+      listNote={
+        <>
+          <span>{rows.length} 行{hiddenZero > 0 ? `（0データの ${hiddenZero} 行を非表示）` : ''}</span>
+        </>
+      }
+      switches={
+        <>
+          <Segmented label="表示階層" items={DEPTHS} value={depth} onChange={(d) => setView({ depth: d })} accent={accent} />
+          <Segmented label="行の配色" items={PATTERNS} value={pattern} onChange={(p) => setView({ pattern: p })} accent={accent} />
+          <SwitchPill label="内訳（区分ごと）" on={members.length > 0 && view.breakdown} onChange={(v) => setView({ breakdown: v })} accent={accent} disabled={members.length === 0} title={members.length === 0 ? `入力区分（${s.division}）で起動中は内訳がないため切り替えできません。合算区分または親区分（法人・事業区分・拠点区分）で起動すると、区分ごとの金額を表示できます` : '区分ごとの金額の列を表示します'} />
+        </>
       }
     >
       <ListScroll>

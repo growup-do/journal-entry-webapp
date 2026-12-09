@@ -135,10 +135,10 @@ export function JournalListPage({ variant, accent, onNavigate }: Props) {
       target={
         <>
           <span style={LABEL}>指定科目</span>
-          <TargetCombo id="journal-account" value={acct} onChange={setAcct} accent={accent} width={300} hint={false} clearable />
-          <input className="search-input" value={kw} onChange={(e) => setKw(e.target.value)} placeholder="科目・摘要・取引先で絞り込み" autoComplete="off" style={{ width: 240, padding: '7px 10px', border: '1px solid #cfd8e0', borderRadius: 8, fontSize: 14, fontFamily: 'inherit', outline: 'none' }} />
+          <TargetCombo id="journal-account" value={acct} onChange={setAcct} accent={accent} width={240} hint={false} clearable />
+          <input className="search-input" value={kw} onChange={(e) => setKw(e.target.value)} placeholder="科目・摘要・取引先で絞り込み" autoComplete="off" style={{ width: 190, padding: '5px 10px', border: '1px solid #cfd8e0', borderRadius: 8, fontSize: 14, fontFamily: 'inherit', outline: 'none' }} />
           {condActive(cond) && <button type="button" onClick={() => setCond(EMPTY_COND)} style={{ padding: '4px 10px', borderRadius: 8, border: '1px solid ' + accent, background: '#fff', color: accent, fontSize: 12, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>検索条件で絞り込み中 ×解除</button>}
-          <span style={{ fontSize: 12, color: '#9aa5b1' }}>金額・伝票No・付箋・区分などは右上の「検索条件」で指定します</span>
+          <HelpTip text="金額・伝票No・付箋・区分などは右上の「検索条件」で指定します" />
         </>
       }
       switches={
@@ -159,9 +159,9 @@ export function JournalListPage({ variant, accent, onNavigate }: Props) {
           <thead style={{ position: 'sticky', top: 0, zIndex: 2 }}>
             <tr>
               {selectable && <th style={{ ...TH, width: 34, textAlign: 'center' }}><input type="checkbox" aria-label="表示中の行をすべて選択" title="表示中の行をすべて選択" checked={pageRows.length > 0 && pageRows.every((r) => sel.includes(r.id))} onChange={() => { const ids = pageRows.map((r) => r.id); setSel((cur) => (ids.every((id) => cur.includes(id)) ? cur.filter((id) => !ids.includes(id)) : Array.from(new Set([...cur, ...ids])))); }} /></th>}
-              <th style={{ ...TH, width: 70 }}>Seq-No</th>
-              <th style={{ ...TH, width: 70 }}>日</th>
-              <th style={{ ...TH, width: 70 }}>伝票</th>
+              <th style={{ ...TH, width: 60 }}>Seq-No</th>
+              <th style={{ ...TH, width: 100 }}>日</th>
+              <th style={{ ...TH, width: 60 }}>伝票</th>
               {dt.nameOn && <th style={{ ...TH, width: 130 }}>区分名</th>}
               <th style={TH}>借方 ― 貸方 ／ {showBiz ? '取引先' : '摘要'}</th>
               <th style={{ ...TH, width: 130, textAlign: 'right' }}>金額</th>

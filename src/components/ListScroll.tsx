@@ -54,7 +54,7 @@ export function usePager<T>(rows: T[], resetKey?: unknown): { rows: T[]; pager: 
 }
 
 const pbtn = (on: boolean, accent: string): CSSProperties => ({
-  minWidth: 30, height: 28, padding: '0 8px', border: '1px solid ' + (on ? accent : '#cfd8e0'), borderRadius: 6,
+  minWidth: 26, height: 24, padding: '0 7px', border: '1px solid ' + (on ? accent : '#cfd8e0'), borderRadius: 6,
   background: on ? accent : '#fff', color: on ? '#fff' : '#3d4a56', fontSize: 13, fontWeight: 700, fontFamily: 'inherit',
   cursor: on ? 'default' : 'pointer', fontVariantNumeric: 'tabular-nums',
 });
@@ -90,7 +90,7 @@ export function Pager({ pager, accent, position, unit = '件' }: { pager: PagerS
     <button type="button" onClick={() => go(n)} disabled={n < 0 || n >= count || n === page} title={title} style={{ ...pbtn(false, accent), opacity: n < 0 || n >= count || n === page ? 0.4 : 1, cursor: n < 0 || n >= count || n === page ? 'default' : 'pointer' }}>{label}</button>
   );
   return (
-    <div ref={ref} data-pager={position} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: position === 'top' ? '8px 22px' : '10px 22px 12px', borderTop: position === 'bottom' ? '1px solid #eef2f5' : undefined, fontSize: 13, color: '#5b6773' }}>
+    <div ref={ref} data-pager={position} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: position === 'top' ? '3px 18px' : '8px 18px 10px', borderTop: position === 'bottom' ? '1px solid #eef2f5' : undefined, fontSize: 13, color: '#5b6773' }}>
       <span style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>全 <b style={{ color: '#22303c' }}>{total.toLocaleString('ja-JP')}</b> {unit}中 {from.toLocaleString('ja-JP')}〜{to.toLocaleString('ja-JP')} {unit}</span>
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
         {arrow('«', 0, '最初のページ')}
@@ -103,7 +103,7 @@ export function Pager({ pager, accent, position, unit = '件' }: { pager: PagerS
       </span>
       <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
         表示件数
-        <select value={size} onChange={(e) => pager.setSize(Number(e.target.value))} style={{ height: 28, padding: '0 6px', border: '1px solid #cfd8e0', borderRadius: 6, background: '#fff', fontSize: 13, fontFamily: 'inherit' }}>
+        <select value={size} onChange={(e) => pager.setSize(Number(e.target.value))} style={{ height: 24, padding: '0 6px', border: '1px solid #cfd8e0', borderRadius: 6, background: '#fff', fontSize: 13, fontFamily: 'inherit' }}>
           {SIZES.map((n) => <option key={n} value={n}>{n} {unit}</option>)}
         </select>
       </label>
