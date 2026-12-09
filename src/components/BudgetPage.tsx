@@ -132,7 +132,7 @@ export function BudgetPage({ variant, accent }: { variant: 'form' | 'sheet'; acc
   };
 
   const cell = (code: string, v: number, editable: boolean) => (
-    <td style={NUM}>{editable ? <input className="field-input ring" value={yen(v)} onChange={(e) => setCell(code, toInt(e.target.value))} inputMode="numeric" style={{ ...numInput, padding: '4px 8px', fontSize: 14, background: '#fffbe6' }} /> : <span style={{ color: '#5b6773' }}>{yen(v)}</span>}</td>
+    <td style={NUM}>{editable ? <input className="field-input ring" value={yen(v)} onChange={(e) => setCell(code, toInt(e.target.value))} inputMode="numeric" style={{ ...numInput, padding: '4px 8px', fontSize: 14 }} /> : <span style={{ color: '#5b6773' }}>{yen(v)}</span>}</td>
   );
   const chip = (on: boolean): CSSProperties => ({ minWidth: 30, height: 26, padding: '0 8px', borderRadius: 6, fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', background: on ? accent : '#fff', color: on ? '#fff' : '#5b6773', border: '1px solid ' + (on ? accent : '#d3dbe3') });
 

@@ -1,6 +1,6 @@
-// フッター：コピーライト／利用規約／個人情報保護方針。
+// フッター：コピーライト／利用規約／個人情報保護方針。利用規約・個人情報保護方針はコピーライトのすぐ右に並べる（右下は伝票入力のボトムシートのつまみを置くため空ける）。
 //   機能一覧（サイトマップ）・画面遷移図・確認事項・やりとりはプロトタイプ確認用のページなので、製品のフッターには置かない
-//   （入口は画面下の権限切替バー＝プロトタイプ確認用の右側）。
+//   （入口は画面右下の確認用の表示）。
 // 全画面（ログイン画面を含む）の最下部に置く。リンク先は同じタブで開く静的ページ（?page=…）。
 
 export type StaticPage = 'features' | 'terms' | 'flow' | 'issues';
@@ -60,9 +60,9 @@ export function Footer({ compact, vertical }: { compact?: boolean; vertical?: bo
         padding: compact ? '18px 0 0' : '12px 24px',
         display: 'flex',
         alignItems: 'center',
-        justifyContent: 'space-between',
+        justifyContent: 'flex-start',
         flexWrap: 'wrap',
-        gap: 10,
+        gap: 14,
         fontSize: 12,
         color: '#8290a0',
       }}

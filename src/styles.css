@@ -313,7 +313,7 @@ tr.row-hover:hover > td:first-child { box-shadow: inset 3px 0 0 rgba(44, 95, 158
 [data-wareki] select:focus {
   border-color: var(--field-accent, #1f7a52) !important;
   box-shadow: 0 0 0 3px rgba(var(--field-accent-rgb, 31, 122, 82), 0.28) !important;
-  background-color: #f1faf5 !important;
+  background-color: #ffe680 !important;
   outline: none;
 }
 [data-asset-form] input[type=checkbox]:focus-visible,
@@ -377,7 +377,7 @@ tr.row-hover:hover > td:first-child { box-shadow: inset 3px 0 0 rgba(44, 95, 158
 @media (prefers-reduced-motion: reduce) { [data-entry-sheet] { animation: none !important; } }
 
 /* プロトタイプ確認用の表示を隠しているとき：右下にマウスを載せたときだけ、表示に戻すボタンを出す */
-.proto-dock-zone { position: fixed; right: 0; bottom: 0; width: 240px; height: 84px; z-index: 200; }
+.proto-dock-zone { position: fixed; right: 0; bottom: var(--entry-sheet-space, 0px); width: 240px; height: 84px; z-index: 200; }
 .proto-dock-reveal {
   position: absolute; right: 18px; bottom: 18px; display: inline-flex; align-items: center; gap: 6px;
   padding: 8px 14px; border: 1px solid #dde4ea; border-radius: 10px; background: #fff; color: #3d4a56;
@@ -386,3 +386,17 @@ tr.row-hover:hover > td:first-child { box-shadow: inset 3px 0 0 rgba(44, 95, 158
 }
 .proto-dock-zone:hover .proto-dock-reveal, .proto-dock-reveal:focus-visible { opacity: 1; transform: none; pointer-events: auto; }
 @media (prefers-reduced-motion: reduce) { .proto-dock-reveal { transition: none; } }
+
+/* 入力欄の共通の見え方（確認メモ #478。仕訳の入力だけでなく、すべての入力欄に当てる）
+   ・入力できる欄を薄い黄色で塗るのはやめ、白地にする
+   ・カーソルのある欄は濃い黄色にする（既存システムと同じく、どこに入力するかが一目で分かるように）
+   ・プレースホルダー（入力例の薄い文字）は、入力した文字と見分けがつくよう、より薄くする
+   確認メモの入力欄（プロトタイプの仕掛け）は除く */
+input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]):not([type=file]):not(:disabled):not([readonly]):not([data-memo-layer] *):not(.finder-bar *):focus,
+textarea:not(:disabled):not([readonly]):not([data-memo-layer] *):focus,
+select:not(:disabled):not([data-memo-layer] *):focus {
+  background-color: #ffe680 !important;
+}
+.finder-bar:focus-within { background-color: #ffe680 !important; }
+input::placeholder, textarea::placeholder { color: #c5cdd4; opacity: 1; }
+[data-memo-layer] input::placeholder, [data-memo-layer] textarea::placeholder { color: #9aa5b1; }

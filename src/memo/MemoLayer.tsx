@@ -462,7 +462,7 @@ export function MemoLayer({ screenKey, screenLabel, onNavigate, docked = false }
 
       {/* 一覧パネル */}
       {panelOpen && (
-        <div data-memo-layer style={{ position: 'fixed', right: 18, bottom: 'calc(var(--proto-bar-top, 18px) + 52px)', width: 350, maxHeight: '62vh', zIndex: 300, ...cardStyle, padding: 0, display: 'flex', flexDirection: 'column' }}>
+        <div data-memo-layer style={{ position: 'fixed', right: 18, bottom: 'calc(calc(var(--proto-bar-top, 18px) + var(--entry-sheet-space, 0px)) + 52px)', width: 350, maxHeight: '62vh', zIndex: 300, ...cardStyle, padding: 0, display: 'flex', flexDirection: 'column' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px', borderBottom: '1px solid #eef2f5' }}>
             <span style={{ fontWeight: 700, fontSize: 14 }}>確認メモ</span>
             <span style={{ fontSize: 12, color: '#8290a0' }}>未解決 {openCount} 件</span>
@@ -501,13 +501,13 @@ export function MemoLayer({ screenKey, screenLabel, onNavigate, docked = false }
 
       {/* エラー */}
       {error && (
-        <div data-memo-layer style={{ position: 'fixed', right: 18, bottom: panelOpen ? 'calc(62vh + var(--proto-bar-top, 18px) + 62px)' : 'calc(var(--proto-bar-top, 18px) + 52px)', zIndex: 301, background: '#fdeee9', border: '1px solid #e6cfc7', color: '#c0392b', padding: '8px 12px', borderRadius: 8, fontSize: 14, maxWidth: 350 }}>
+        <div data-memo-layer style={{ position: 'fixed', right: 18, bottom: panelOpen ? 'calc(62vh + calc(var(--proto-bar-top, 18px) + var(--entry-sheet-space, 0px)) + 62px)' : 'calc(calc(var(--proto-bar-top, 18px) + var(--entry-sheet-space, 0px)) + 52px)', zIndex: 301, background: '#fdeee9', border: '1px solid #e6cfc7', color: '#c0392b', padding: '8px 12px', borderRadius: 8, fontSize: 14, maxWidth: 350 }}>
           {error}
         </div>
       )}
 
       {/* ツールバー（右下固定。権限の表示確認のバーのすぐ上に置く） */}
-      <div data-memo-layer data-memo-toolbar style={{ position: 'fixed', right: 18, bottom: 'var(--proto-bar-top, 18px)', zIndex: 300, display: 'flex', gap: 8 }}>
+      <div data-memo-layer data-memo-toolbar style={{ position: 'fixed', right: 18, bottom: 'calc(var(--proto-bar-top, 18px) + var(--entry-sheet-space, 0px))', zIndex: 300, display: 'flex', gap: 8 }}>
         <button type="button" onClick={placing ? () => setPlacing(false) : startPlacing} style={{ ...toolBtn, background: placing ? '#22303c' : '#fff', color: placing ? '#fff' : AMBER, border: `1px solid ${placing ? '#22303c' : '#f3d9b0'}` }}>
           {placing ? '配置を中止' : '＋ メモを置く'}
         </button>

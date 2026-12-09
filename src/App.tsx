@@ -260,7 +260,7 @@ function RoleSwitchBar({ review, guard }: { /** 確認用アカウント：確�
     const set = () => {
       const top = 18 + el.getBoundingClientRect().height / zoom + 8;
       r.setProperty('--proto-bar-top', `${Math.round(top)}px`);
-      r.setProperty('--proto-dock-space', `${Math.round(top + (review ? 0 : 52))}px`);
+      r.setProperty('--proto-dock-space', `calc(${Math.round(top + (review ? 0 : 52))}px + var(--entry-sheet-space, 0px))`);
     };
     set();
     const ro = new ResizeObserver(set);
@@ -283,7 +283,7 @@ function RoleSwitchBar({ review, guard }: { /** 確認用アカウント：確�
     );
   }
   return (
-    <div ref={barRef} data-proto-dock title="プロトタイプ用：利用者権限の表示確認" style={{ position: 'fixed', right: 18, bottom: 18, zIndex: 200, display: 'flex', alignItems: 'center', gap: 2, padding: 4, width: 'max-content', maxWidth: 'calc(100vw - 24px)', whiteSpace: 'nowrap', background: '#fff', border: '1px solid #dde4ea', borderRadius: 12, boxShadow: '0 6px 22px rgba(30,50,70,.16)' }}>
+    <div ref={barRef} data-proto-dock title="プロトタイプ用：利用者権限の表示確認" style={{ position: 'fixed', right: 18, bottom: 'calc(18px + var(--entry-sheet-space, 0px))', zIndex: 200, display: 'flex', alignItems: 'center', gap: 2, padding: 4, width: 'max-content', maxWidth: 'calc(100vw - 24px)', whiteSpace: 'nowrap', background: '#fff', border: '1px solid #dde4ea', borderRadius: 12, boxShadow: '0 6px 22px rgba(30,50,70,.16)' }}>
       <span style={caption}>権限の表示確認</span>
       {ROLES.map((r) => {
         const on = s.role === r.key;

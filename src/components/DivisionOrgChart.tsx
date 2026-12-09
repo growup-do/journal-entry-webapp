@@ -1,16 +1,10 @@
-// 区分の組織図（法人 → 事業区分〔横に並ぶ〕→ 拠点区分・サービス区分・小サービス区分〔各事業区分の下に縦につながる〕）
+// 区分の組織図（既存システムと同じく、階層を左から右への列に並べ、伝票を入力する区分は一番右の列にそろえる）
 //   ログイン後の「伝票入力区分の選択」と、各種設定「法人・区分」の区分階層で同じ見た目を使う。
 
 import type { CSSProperties, ReactNode } from 'react';
 import { divisionLabel, type DivisionNode } from '../store/session';
 
 const LINE = '#b3bfc9';
-const CARD_H = 44;
-const GAP = 8;
-/** 事業区分1列の幅 */
-export const ORG_COL_W = 340;
-/** 事業区分が少ないときは列を固定幅にする（ボタンを横に伸ばさず、画面の幅を列に合わせる。確認メモ #371） */
-export const ORG_FIT_MAX = 2;
 /** 伝票を入力できる区分か、集計・参照用の親区分か */
 /** 種類は区分を追加するときに決め、後から変わらない（配下の有無では切り替えない。確認メモ #69／#70） */
 export const kindOf = (n: DivisionNode) => (n.entry ? '入力区分' : '親区分');
@@ -39,81 +33,115 @@ interface Props {
   /** カードのツールチップ */
   hint?: string;
   maxHeight?: number | string;
-  /** 事業区分が ORG_FIT_MAX 個以下のとき、列を固定幅にして中央に寄せる（区分の選択で使う） */
+  /** 以前の並べ方の名残（いまは使わない） */
   fit?: boolean;
 }
 
-export function DivisionOrgChart({ tree, accent, isSelected, onSelect, onConfirm, canSelect = (n) => n.use !== false, action, hint, maxHeight = '54vh', fit }: Props) {
-  /** 組織図の1枚（法人・事業区分・拠点区分・サービス区分…） */
-  /** link：ぶら下がる区分の罫線（mid＝途中の区分、last＝最後の区分。縦線をカードの中央で止める） */
-  const card = (n: DivisionNode, tier: 'root' | 'head' | 'leaf', link?: 'mid' | 'last') => {
+/* ---- 並べ方：既存システムと同じく、階層を左から右への列にし、伝票を入力する区分（入力区分）は一番右の列にそろえる ----
+ *  親区分（法人・事業区分・拠点区分…）は階層ごとの列に置き、配下の行の高さに合わせて上下の中央に置く。
+ *  入力区分はどの階層でも一番右の「入力区分」の列に置く（途中の列は罫線だけを通す）。行の高さはそろえる（罫線の位置を計算で決めるため） */
+const LEVELS: DivisionNode['kind'][] = ['法人', '事業区分', '拠点区分', 'サービス区分', '小サービス区分', '合算'];
+const ROW_H = 56;
+const PARENT_W = 178;
+const CONN_W = 26;
+const ENTRY_W = 280;
+interface Placed { n: DivisionNode; col: number; row: number; span: number; kids: Placed[] }
+/** 区分を行と列に割り付ける（親区分は階層の列、入力区分・配下のない区分は最後の列） */
+function layout(tree: DivisionNode) {
+  const all: DivisionNode[] = [];
+  const walk = (n: DivisionNode) => { all.push(n); (n.children ?? []).forEach(walk); };
+  walk(tree);
+  const parentKinds = LEVELS.filter((k) => all.some((n) => n.kind === k && !n.entry && (n.children ?? []).length > 0));
+  const P = parentKinds.length;
+  let row = 0;
+  const place = (n: DivisionNode): Placed => {
+    const kids = n.children ?? [];
+    if (n.entry || kids.length === 0) { const p = { n, col: n.entry ? P : Math.max(parentKinds.indexOf(n.kind), 0), row, span: 1, kids: [] }; row += 1; return p; }
+    const start = row;
+    const placed = kids.map(place);
+    return { n, col: parentKinds.indexOf(n.kind), row: start, span: Math.max(row - start, 1), kids: placed };
+  };
+  const root = place(tree);
+  return { root, P, rows: row, parentKinds };
+}
+/** 組織図の横幅の目安（区分の選択の画面の幅を決める） */
+export function orgChartWidth(tree: DivisionNode) {
+  const { P } = layout(tree);
+  return P * (PARENT_W + CONN_W) + ENTRY_W + 40;
+}
+
+export function DivisionOrgChart({ tree, accent, isSelected, onSelect, onConfirm, canSelect = (n) => n.use !== false, action, hint, maxHeight = '54vh' }: Props) {
+  const card = (n: DivisionNode) => {
     const selectable = canSelect(n);
     const k = kindOf(n);
     const on = isSelected(n);
-    // 枠線は border のショートハンド1本で指定する（選択・非使用の状態もここで切り替える）
-    // 区分のカラーはカード全体の背景にする（合算区分のボタンと同じ見せ方。確認メモ #372）
     const off = n.use === false;
-    const bw = tier === 'root' ? '2px' : tier === 'head' ? '1.5px' : '1px';
-    const bc = on ? accent : off ? '#cfd8e0' : tier === 'root' ? '#22303c' : tier === 'head' ? '#7a8794' : '#cfd8e0';
-    const base: CSSProperties = { border: `${bw} ${off ? 'dashed' : 'solid'} ${bc}`, background: on ? accent : off ? '#f6f8fa' : n.color ?? (tier === 'head' ? '#f3f6f8' : '#fff'), color: on ? '#fff' : off ? '#9aa5b1' : '#22303c', boxShadow: on ? `0 0 0 3px ${accent}33` : 'none' };
+    const isEntry = k === '入力区分';
+    // 区分のカラーはカード全体の背景にする（確認メモ #372）。入力区分は左端に緑の帯を付けて、親区分と見分ける
+    const bc = on ? accent : off ? '#cfd8e0' : isEntry ? '#9cc9b0' : '#aab6c1';
+    const base: CSSProperties = { border: `1px ${off ? 'dashed' : 'solid'} ${bc}`, background: on ? accent : off ? '#f6f8fa' : n.color ?? (isEntry ? '#fff' : '#f3f6f8'), color: on ? '#fff' : off ? '#9aa5b1' : '#22303c', boxShadow: on ? `0 0 0 3px ${accent}33` : isEntry && !off ? 'inset 4px 0 0 #1f7a52' : 'none' };
     const act = action?.(n);
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, position: 'relative', zIndex: 1 }}>
-        {/* カードの高さは文字量で変わるため、罫線はカードの中央（50%）に付ける */}
-        {link && <span aria-hidden style={{ position: 'absolute', left: -22, top: '50%', width: 22, borderTop: `1.5px solid ${LINE}` }} />}
-        {link === 'last' && <span aria-hidden style={{ position: 'absolute', left: -22, top: -GAP, height: `calc(50% + ${GAP}px)`, borderLeft: `1.5px solid ${LINE}` }} />}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', minWidth: 0 }}>
         <button
           type="button"
           data-division={divisionLabel(n)}
+          data-division-kind={k}
           disabled={!selectable}
           aria-pressed={on}
           onClick={() => onSelect(n)}
           onDoubleClick={onConfirm ? () => onConfirm(n) : undefined}
-          title={selectable ? hint : 'この区分は使用しない設定です'}
-          style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, minHeight: CARD_H, padding: '6px 12px', borderRadius: 10, textAlign: 'left', fontFamily: 'inherit', cursor: selectable ? 'pointer' : 'not-allowed', ...base }}
+          title={selectable ? [divisionLabel(n), hint].filter(Boolean).join('\n') : 'この区分は使用しない設定です'}
+          style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0, height: ROW_H - 10, padding: isEntry ? '4px 10px 4px 14px' : '4px 10px', borderRadius: 10, textAlign: 'left', fontFamily: 'inherit', cursor: selectable ? 'pointer' : 'not-allowed', ...base }}
         >
           <span style={{ minWidth: 0, flex: 1 }}>
-            <span style={{ display: 'flex', flexWrap: 'wrap', columnGap: 8, fontSize: 12, fontWeight: 700, color: on ? 'rgba(255,255,255,.85)' : '#8290a0', lineHeight: 1.3 }}><span style={{ whiteSpace: 'nowrap' }}>{n.kind}</span>{n.code && <span style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{n.code}</span>}</span>
-            <span style={{ display: 'block', fontSize: tier === 'root' ? 14.5 : 14, fontWeight: 700, lineHeight: 1.35, overflowWrap: 'anywhere' }}>{n.name}</span>
+            <span style={{ display: 'flex', columnGap: 8, fontSize: 12, fontWeight: 700, color: on ? 'rgba(255,255,255,.85)' : '#8290a0', lineHeight: 1.3, whiteSpace: 'nowrap' }}><span>{n.kind}</span>{n.code && <span style={{ fontVariantNumeric: 'tabular-nums' }}>{n.code}</span>}</span>
+            <span style={{ display: 'block', fontSize: 14, fontWeight: 700, lineHeight: 1.35, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.name}</span>
           </span>
-          <span style={{ flex: 'none', fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 8, background: on ? 'rgba(255,255,255,.25)' : n.use === false ? '#eef2f6' : k === '入力区分' ? '#eaf5ef' : '#eef2f6', color: on ? '#fff' : n.use === false ? '#9aa5b1' : k === '入力区分' ? '#1f7a52' : '#5b6773' }}>{n.use === false ? '非使用' : k}</span>
+          {(off || isEntry) && <span style={{ flex: 'none', fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 8, background: on ? 'rgba(255,255,255,.25)' : off ? '#eef2f6' : '#eaf5ef', color: on ? '#fff' : off ? '#9aa5b1' : '#1f7a52' }}>{off ? '非使用' : '入力区分'}</span>}
         </button>
         {act}
       </div>
     );
   };
-  /** 事業区分の下にぶら下がる区分（拠点区分 › サービス区分 › 小サービス区分）を、罫線でつないで縦に並べる */
-  const branch = (nodes: DivisionNode[]) => (
-    <div style={{ marginLeft: 14 }}>
-      {nodes.map((c, i) => (
-        <div key={c.id} style={{ position: 'relative', paddingLeft: 22, paddingTop: GAP }}>
-          {i < nodes.length - 1 && <span aria-hidden style={{ position: 'absolute', left: 0, top: 0, width: 0, borderLeft: `1.5px solid ${LINE}`, height: '100%' }} />}
-          {card(c, 'leaf', i < nodes.length - 1 ? 'mid' : 'last')}
-          {(c.children ?? []).length > 0 && branch(c.children ?? [])}
-        </div>
-      ))}
-    </div>
-  );
-  const heads = tree.children ?? [];
-  const fixed = !!fit && heads.length <= ORG_FIT_MAX;
+  const { root, P, rows, parentKinds } = layout(tree);
+  // 列：親区分の列と罫線の列を交互に置き、最後に入力区分の列
+  const colOf = (c: number) => (c >= P ? 2 * P + 1 : 2 * c + 1);
+  const cols = [...parentKinds.flatMap(() => [`${PARENT_W}px`, `${CONN_W}px`]), `minmax(${ENTRY_W}px, 1fr)`].join(' ');
+  const items: ReactNode[] = [];
+  const line = '1.5px solid ' + LINE;
+  const visit = (p: Placed) => {
+    items.push(<div key={p.n.id} style={{ gridColumn: colOf(p.col), gridRow: `${p.row + 2} / span ${p.span}`, display: 'flex', alignItems: 'center', minWidth: 0, position: 'relative', zIndex: 1 }}>{card(p.n)}</div>);
+    if (!p.kids.length) return;
+    // 親から子への罫線：親の右の罫線の列に、親の中央から縦の線を引き、子の中央へ横の線を出す
+    const center = (q: Placed) => ((q.row - p.row + q.span / 2) / p.span) * 100;
+    const ys = p.kids.map(center);
+    const top = Math.min(50, ...ys); const bottom = Math.max(50, ...ys);
+    items.push(
+      <div key={p.n.id + ':conn'} aria-hidden style={{ gridColumn: colOf(p.col) + 1, gridRow: `${p.row + 2} / span ${p.span}`, position: 'relative' }}>
+        <span style={{ position: 'absolute', left: 0, width: '50%', top: '50%', borderTop: line }} />
+        <span style={{ position: 'absolute', left: '50%', top: `${top}%`, height: `${bottom - top}%`, borderLeft: line }} />
+        {ys.map((y, i) => <span key={i} style={{ position: 'absolute', left: '50%', right: 0, top: `${y}%`, borderTop: line }} />)}
+      </div>,
+    );
+    // 子が次の列より右（入力区分の列など）にあるときは、途中の列に横の線を通す
+    p.kids.forEach((q) => {
+      const from = colOf(p.col) + 2; const to = colOf(q.col);
+      if (to > from) items.push(<div key={q.n.id + ':pass'} aria-hidden style={{ gridColumn: `${from} / ${to}`, gridRow: `${q.row + 2} / span ${q.span}`, display: 'flex', alignItems: 'center' }}><span style={{ flex: 1, borderTop: line }} /></div>);
+      visit(q);
+    });
+  };
+  visit(root);
+  const head: CSSProperties = { fontSize: 12, fontWeight: 700, color: '#6b7783', padding: '0 2px 6px', whiteSpace: 'nowrap' };
   return (
-    <div data-org-chart style={{ border: '1px solid #e2e8ee', borderRadius: 12, padding: '18px 18px 20px', maxHeight, overflow: 'auto', background: '#fbfcfd' }}>
-      <div style={{ minWidth: heads.length * ORG_COL_W }}>
-        <div style={{ width: action ? 420 : 380, maxWidth: '100%', margin: '0 auto' }}>{card(tree, 'root')}</div>
-        {heads.length > 0 && <div style={{ width: 0, height: 18, margin: '0 auto', borderLeft: `1.5px solid ${LINE}` }} />}
-        <div style={{ display: 'grid', gridTemplateColumns: fixed ? `repeat(${Math.max(heads.length, 1)}, ${ORG_COL_W}px)` : `repeat(${Math.max(heads.length, 1)}, minmax(0, 1fr))`, justifyContent: 'center' }}>
-          {heads.map((h, i) => (
-            <div key={h.id} style={{ padding: '0 12px 0', minWidth: 0 }}>
-              {/* 上の横罫線（左右の事業区分とつなぐ）と、事業区分へ降りる縦罫線 */}
-              <div style={{ display: 'flex', height: 18, margin: '0 -12px' }}>
-                <span style={{ flex: 1, borderTop: i > 0 ? `1.5px solid ${LINE}` : 'none', borderRight: `1.5px solid ${LINE}`, marginRight: -0.75 }} />
-                <span style={{ flex: 1, borderTop: i < heads.length - 1 ? `1.5px solid ${LINE}` : 'none' }} />
-              </div>
-              {card(h, 'head')}
-              {(h.children ?? []).length > 0 ? branch(h.children ?? []) : <div style={{ margin: '10px 0 0 24px', fontSize: 12, color: '#9aa5b1' }}>この事業区分には、まだ区分がありません。</div>}
-            </div>
-          ))}
-        </div>
+    <div data-org-chart style={{ border: '1px solid #e2e8ee', borderRadius: 12, padding: '12px 16px 16px', maxHeight, overflow: 'auto', background: '#fbfcfd' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: cols, gridTemplateRows: `auto repeat(${rows}, ${ROW_H}px)`, minWidth: P * (PARENT_W + CONN_W) + ENTRY_W, position: 'relative' }}>
+        {/* 列の見出し（既存システムと同じく、階層の名前を列の上に出す）。入力区分の列は薄い緑の地で示す */}
+        {parentKinds.map((k, i) => <div key={k} style={{ ...head, gridColumn: 2 * i + 1, gridRow: 1 }}>{k}</div>)}
+        <div data-entry-col-head style={{ ...head, gridColumn: 2 * P + 1, gridRow: 1, color: '#1f7a52' }}>入力区分（伝票を入力する区分）</div>
+        <div aria-hidden style={{ gridColumn: 2 * P + 1, gridRow: `2 / span ${rows}`, background: '#eef7f1', borderRadius: 10, margin: '0 -8px' }} />
+        {/* 区分の行は見出しの下（2行目）から */}
+        {items}
       </div>
     </div>
   );

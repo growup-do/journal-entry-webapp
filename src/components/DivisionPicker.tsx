@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Modal } from './Modal';
 import { DivisionInfoDialog } from './DivisionInfoDialog';
-import { DivisionOrgChart, ORG_COL_W, ORG_FIT_MAX, OrgChartLegend } from './DivisionOrgChart';
+import { DivisionOrgChart, OrgChartLegend, orgChartWidth } from './DivisionOrgChart';
 import { ToastView, useToast } from './Toast';
 import { Chevron, Notice, btn, input, lbl } from './ui';
 import { divisionLabel, flattenDivisions, setSession, startKindOf, useSession, type DivisionNode } from '../store/session';
@@ -122,9 +122,8 @@ export function DivisionDialog({ open, onClose, accent, startup, onApplied }: { 
   };
 
   const skipDate = skipUntil ? new Date(skipUntil) : null;
-  // 事業区分が1〜2個のときは、ボタンを横に伸ばさず、ウィンドウの幅を組織図に合わせて縮める（確認メモ #371）
-  const heads = (s.tree.children ?? []).length;
-  const width = heads <= ORG_FIT_MAX ? Math.max(640, heads * ORG_COL_W + 124) : 1280;
+  // ウィンドウの幅は組織図（階層の列＋入力区分の列）に合わせる。ボタンを横に伸ばしすぎない（確認メモ #371）
+  const width = Math.min(1280, Math.max(640, orgChartWidth(s.tree) + 90));
 
   return (
     <Modal open={open} onClose={onClose} width={width} title="伝票入力区分の選択">

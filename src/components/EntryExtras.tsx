@@ -812,27 +812,31 @@ export function useEntryTools(o: EntryToolsOptions) {
     </div>
   );
   /* 入力補助・参照・伝票の整理は、画面の下のボトムシートにしまう（入力欄を広く見せるため）。
-     ふだんは画面の左下に「入力補助・参照」のつまみだけを出し、押すとシートが下からせり上がる。
+     ふだんは画面の右下に「入力補助・参照」のつまみだけを出し（左下はコピーライトと利用規約）、押すとシートが下からせり上がる。
      ボタンを押す・シートの外を押す・Esc で閉じる（入力欄のないメニューなので Esc・外側で閉じてよい）。
      キーボードの操作（R・A・U・O・H・B・Z）は、シートを開かなくても使える */
   const [sheetOpen, setSheetOpen] = useState(false);
   const sheetAnchor = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
-  /** シートを出す位置（入力欄の枠の左端と幅。--app-zoom で割って CSS の座標にする） */
-  const [sheetBox, setSheetBox] = useState<{ left: number; width: number } | null>(null);
+  /** シートを出す位置（入力欄の枠の左端・幅・右端から画面の右端までの間。--app-zoom で割って CSS の座標にする） */
+  const [sheetBox, setSheetBox] = useState<{ left: number; width: number; right: number } | null>(null);
   useLayoutEffect(() => {
     const measure = () => {
       const el = sheetAnchor.current?.parentElement;
       if (!el) return;
       const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-zoom')) || 1;
       const r = el.getBoundingClientRect();
-      setSheetBox((b) => (b && Math.abs(b.left - r.left / z) < 1 && Math.abs(b.width - r.width / z) < 1 ? b : { left: r.left / z, width: r.width / z }));
+      const right = (window.innerWidth - r.right) / z;
+      setSheetBox((b) => (b && Math.abs(b.left - r.left / z) < 1 && Math.abs(b.width - r.width / z) < 1 && Math.abs(b.right - right) < 1 ? b : { left: r.left / z, width: r.width / z, right }));
     };
     measure();
+    // 画面の右下に固定するプロトタイプ確認用の表示を、つまみの高さの分だけ上に逃がす
+    const root = document.documentElement.style;
+    root.setProperty('--entry-sheet-space', '40px');
     const ro = new ResizeObserver(measure);
     if (sheetAnchor.current?.parentElement) ro.observe(sheetAnchor.current.parentElement);
     window.addEventListener('resize', measure);
-    return () => { ro.disconnect(); window.removeEventListener('resize', measure); };
+    return () => { ro.disconnect(); window.removeEventListener('resize', measure); root.removeProperty('--entry-sheet-space'); };
   }, []);
   useEffect(() => {
     if (!sheetOpen) return;
@@ -857,7 +861,7 @@ export function useEntryTools(o: EntryToolsOptions) {
           </div>
         ) : (
           <button type="button" data-entry-sheet-open onClick={() => setSheetOpen(true)} aria-expanded={false}
-            style={{ position: 'fixed', bottom: 0, left: sheetBox.left + 16, zIndex: 900, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 14px 8px', border: '1px solid #d3dbe3', borderBottom: 'none', borderRadius: '10px 10px 0 0', background: '#fff', boxShadow: '0 -3px 12px rgba(34,48,60,.10)', color: '#3d4a57', fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
+            style={{ position: 'fixed', bottom: 0, right: sheetBox.right + 16, zIndex: 900, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 14px 8px', border: '1px solid #d3dbe3', borderBottom: 'none', borderRadius: '10px 10px 0 0', background: '#fff', boxShadow: '0 -3px 12px rgba(34,48,60,.10)', color: '#3d4a57', fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
             {chevron(true)}{sheetLabel}
           </button>
         ),

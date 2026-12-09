@@ -77,10 +77,20 @@ export function FiscalMonthTabs({ current, accent, onSelect, withAll, range, onR
     if (!onRange || e.button !== 0 || e.shiftKey || !isMonth(v)) return;
     stopDrag.current?.();
     dragRef.current = { a: v, b: v };
+    // マウスが月のボタンから多少ずれていても選べるように、ボタンの外側（上下 24px・左右 30px）までを、いちばん近い月として扱う
     const monthAt = (x: number, y: number) => {
-      const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-ft]');
-      const m = el && box.current?.contains(el) ? el.dataset.ft : undefined;
-      return isMonth(m) ? m : null;
+      let best: { m: string; dist: number } | null = null;
+      box.current?.querySelectorAll<HTMLElement>('[data-ft]').forEach((el) => {
+        const m = el.dataset.ft;
+        if (!isMonth(m)) return;
+        const r = el.getBoundingClientRect();
+        const dx = Math.max(r.left - x, 0, x - r.right);
+        const dy = Math.max(r.top - y, 0, y - r.bottom);
+        if (dx > 30 || dy > 24) return;
+        const dist = dx * dx + dy * dy;
+        if (!best || dist < best.dist) best = { m, dist };
+      });
+      return (best as { m: string; dist: number } | null)?.m ?? null;
     };
     const move = (ev: PointerEvent) => {
       const d = dragRef.current;

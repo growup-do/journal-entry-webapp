@@ -471,7 +471,7 @@ function OpeningBalancePage({ variant, accent }: { variant: 'form' | 'sheet'; ac
   };
   const ctd: CSSProperties = { ...TD, padding: '4px 10px' };
   const cnum: CSSProperties = { ...NUM, padding: '4px 10px' };
-  const cellIn: CSSProperties = { ...input, textAlign: 'right', padding: '5px 8px', fontVariantNumeric: 'tabular-nums', background: '#fffbe6' };
+  const cellIn: CSSProperties = { ...input, textAlign: 'right', padding: '5px 8px', fontVariantNumeric: 'tabular-nums' };
   const total: CSSProperties = { ...cnum, fontWeight: 700, paddingRight: 19 };
   /** 科目ごとに入力できる側（'l'／'r'。null は両方）。
    *  資金科目は費目で決める（確認メモ #529）。それ以外は科目マスターの「貸借」の側だけ（確認メモ #530）。内部取引の列は常に入力できる */

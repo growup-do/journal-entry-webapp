@@ -176,10 +176,13 @@ export function WidePanel({ accent, layout, state, top = 0, highlightIds, return
     </span>
   );
 
+  /** 前年を表示しているとき：当年と取り違えないよう、パネル全体に薄い黄土色の地と左端の帯を敷く */
+  const prev = view === '前年度日記帳';
+  const PREV_BG = '#fbf1dc';
   const body = (
     <>
       {/* 表示の切替 */}
-      <div style={{ padding: '10px 14px 9px', borderBottom: '1px solid #eef2f5', flex: 'none', display: 'grid', gap: 8 }}>
+      <div data-prev-year-head={prev || undefined} style={{ padding: '10px 14px 9px', borderBottom: '1px solid ' + (prev ? '#ecd9b0' : '#eef2f5'), flex: 'none', display: 'grid', gap: 8, background: prev ? PREV_BG : undefined, boxShadow: prev ? 'inset 4px 0 0 #b7791f' : undefined, transition: 'background .15s' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ fontFamily: "'Zen Kaku Gothic New', sans-serif", fontWeight: 700, fontSize: 16 }}>参照パネル</span>
         </div>
@@ -200,7 +203,9 @@ export function WidePanel({ accent, layout, state, top = 0, highlightIds, return
                 return <button key={v} type="button" className="ef-act" data-menu={menu} aria-pressed={on} onClick={() => state.setView(v)} style={{ padding: '4px 14px', borderRadius: 6, border: '1px solid ' + (on ? color : 'transparent'), background: on ? color : 'transparent', color: on ? '#fff' : '#3d4a56', fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' }}>{label}</button>;
               })}
             </div>
-            <span style={{ fontSize: 12, color: '#8290a0' }}>{view === '日記帳' ? sess.fiscalYear : '前年度（閲覧のみ）'}</span>
+            {prev
+              ? <span data-prev-year-badge style={{ padding: '2px 9px', borderRadius: 10, background: '#b7791f', color: '#fff', fontSize: 12, fontWeight: 800 }}>前年度を表示中・閲覧のみ</span>
+              : <span style={{ fontSize: 12, color: '#8290a0' }}>{sess.fiscalYear}</span>}
           </div>
         )}
         {(view === '日記帳' || slot > 0) && <FiscalMonthTabs current={month} accent={accent} onSelect={setMonth} withAll range={range} onRange={setRange} pickRange={false} />}
@@ -218,8 +223,8 @@ export function WidePanel({ accent, layout, state, top = 0, highlightIds, return
         )}
       </div>
 
-      {view === '前年度日記帳' ? (
-        <PrevYearJournal accent={accent} compact />
+      {prev ? (
+        <div data-prev-year style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, background: PREV_BG, boxShadow: 'inset 4px 0 0 #b7791f' }}><PrevYearJournal accent={accent} compact /></div>
       ) : view === '残高照合' ? (
         <div style={{ overflowY: 'auto', flex: 1, minHeight: 0 }}>
           <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0 }}>

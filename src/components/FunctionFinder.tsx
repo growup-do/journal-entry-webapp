@@ -4,7 +4,7 @@
 //                        検索ボックスに入力するとその場で一覧を絞り込む（確認メモ #147／#148）。
 //   左メニューの「機能から探す」画面は、ホームと同じ一覧のため廃止した。
 //   一覧の形：分類ごとに、左に大きなアイコンと分類名、右にその分類の機能を文字のリンクで並べる。
-//   分類のアイコンと分類名は緑で目立たせ、機能はすべて同じ形の枠つきボタンで 1 行に 1 つ並べる。分類の間は仕切り線で区切る。
+//   分類のアイコンは既存システムの機能ごとの色の枠で囲み、分類名もその色にする。機能はすべて同じ形の枠つきボタンで 1 行に 1 つ並べる。分類の間は仕切り線で区切る。
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BulkDeleteLauncher } from './JournalListPage';
@@ -80,6 +80,22 @@ const GROUP_ICONS: Record<string, ReactNode> = {
   'd-setting': <><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" /><circle cx="15" cy="6" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="17" cy="18" r="2" /></>,
   's-update': <><rect x="3.5" y="5" width="17" height="15" rx="1.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /><path d="M15 14.5a3 3 0 1 1-1-2.2" /><path d="M14.5 11.5v1.5H13" /></>,
 };
+/** 分類のアイコンを囲む色。既存システムの上部のボタンの色（機能のまとまりごとの色）を踏襲する。
+ *  既存のユーザーは色で機能を覚えているため（入力＝緑、仕訳元帳＝薄紫、推移＝橙、試算対比＝水色、調査＝薄茶、減価償却＝青緑、法人印刷＝茶）。
+ *  bg＝既存のボタンの地の色、ink＝既存のボタンの文字の色（白地で読みにくい橙・薄紫だけ少し濃くする）。既存に色のない設定は灰色 */
+export const GROUP_COLORS: Record<string, { bg: string; ink: string }> = {
+  input: { bg: '#c7ed9b', ink: '#006736' },
+  ledger: { bg: '#ccc4f9', ink: '#4f49b8' },
+  trend: { bg: '#ffd99c', ink: '#b85a00' },
+  compare: { bg: '#a8ebf6', ink: '#445893' },
+  print: { bg: '#dbcbba', ink: '#8c4b17' },
+  option: { bg: '#a7e4d9', ink: '#0b6f5b' },
+  audit: { bg: '#f3cfa7', ink: '#825002' },
+  's-master': { bg: '#e3e8ec', ink: '#4d5b68' },
+  's-config': { bg: '#e3e8ec', ink: '#4d5b68' },
+  's-register': { bg: '#e3e8ec', ink: '#4d5b68' },
+  's-maint': { bg: '#e3e8ec', ink: '#4d5b68' },
+};
 const DEFAULT_ICON: ReactNode = <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M8 9h8M8 13h8M8 17h5" /></>;
 
 /** ボタン名を本体と後ろのカッコ書きに分ける。半角のカッコも全角にそろえる（例「固定資産管理台帳(新会計版)」）。
@@ -114,8 +130,9 @@ export function FunctionDirectory({ groups, onNavigate, first, minCol = 270, col
       <div data-function-directory style={{ display: 'grid', gridTemplateColumns: cols ? `repeat(${cols}, minmax(0, 1fr))` : `repeat(auto-fill, minmax(${minCol}px, 1fr))`, margin: cards ? 0 : '-1px 0 0 -1px', gap: cards ? 14 : undefined, ['--fn-accent' as string]: accent, ['--fn-tint' as string]: tint(8) } as CSSProperties}>
         {groups.length === 0 && <div style={{ gridColumn: '1 / -1', padding: 30, textAlign: 'center', color: '#9aa5b1', fontSize: 14 }}>該当する機能がありません。別の言葉でお試しください。</div>}
         {groups.map((g) => {
-          // 分類のアイコンと分類名は緑（年度更新は赤）で目立たせる
-          const ink = g.danger ? '#c0392b' : accent;
+          // 分類のアイコンは既存システムの機能ごとの色で囲み、分類名もその色にする（年度更新は赤）
+          const color = g.danger ? undefined : GROUP_COLORS[g.key];
+          const ink = g.danger ? '#c0392b' : color ? color.ink : accent;
           // 分類名は「各種設定 › マスター設定」のように長いものを 2 行に分ける
           const [l1, l2] = g.label.includes(' › ') ? g.label.split(' › ') : [g.label, ''];
           const wideCols = wide?.[g.key];
@@ -129,7 +146,12 @@ export function FunctionDirectory({ groups, onNavigate, first, minCol = 270, col
           return (
             <div key={g.key} data-function-group={g.key} style={{ display: 'grid', gridTemplateColumns: top ? 'minmax(0, 1fr)' : big ? '120px minmax(0, 1fr)' : '104px minmax(0, 1fr)', gridColumn: wideCols ? '1 / -1' : undefined, columnGap: 12, rowGap: 12, alignItems: fill ? 'stretch' : 'start', alignContent: fill ? 'stretch' : 'start', padding: top ? '16px 16px 18px' : cards ? '18px 16px 18px 8px' : '18px 14px 18px 6px', ...(cards ? { border: '1px solid #dde4ea', borderRadius: 14, boxShadow: '0 4px 16px rgba(30,50,70,.05)', background: g.danger ? '#fdf7f5' : '#fff' } : { borderTop: LINE, borderLeft: LINE, background: g.danger ? '#fdf7f5' : undefined }) }}>
               <div title={g.note || undefined} style={{ display: 'flex', flexDirection: top ? 'row' : 'column', alignItems: 'center', gap: top ? 10 : 8, textAlign: top ? 'left' : 'center' }}>
-                <svg width={top ? (big ? 40 : 34) : big ? 64 : 52} height={top ? (big ? 40 : 34) : big ? 64 : 52} viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{GROUP_ICONS[g.key] ?? DEFAULT_ICON}</svg>
+                {color ? (
+                  // 既存システムの色の角丸の枠でアイコンを囲む
+                  <span data-group-icon style={{ flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', width: top ? (big ? 44 : 38) : big ? 68 : 58, height: top ? (big ? 44 : 38) : big ? 68 : 58, borderRadius: top ? 10 : 16, background: color.bg, border: '1px solid color-mix(in srgb, ' + color.ink + ' 22%, ' + color.bg + ')' }}>
+                    <svg width={top ? (big ? 28 : 24) : big ? 44 : 36} height={top ? (big ? 28 : 24) : big ? 44 : 36} viewBox="0 0 24 24" fill="none" stroke={color.ink} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{GROUP_ICONS[g.key] ?? DEFAULT_ICON}</svg>
+                  </span>
+                ) : <svg width={top ? (big ? 40 : 34) : big ? 64 : 52} height={top ? (big ? 40 : 34) : big ? 64 : 52} viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{GROUP_ICONS[g.key] ?? DEFAULT_ICON}</svg>}
                 <div data-group-title style={{ fontSize: top ? (big ? 17 : 15) : big ? 16 : 13, fontWeight: 800, color: ink, lineHeight: 1.35, whiteSpace: 'nowrap' }}>
                   {l2 ? <><span style={{ display: 'block', fontSize: 11, fontWeight: 700, color: ink, opacity: 0.7 }}>{l1}</span>{l2}</> : l1}
                 </div>

@@ -19,7 +19,7 @@
 //   印刷（#235）：集計内訳表・仕訳伝票は「集計単位で選ぶ／月で選ぶ」、出納帳は「出納帳印刷」（範囲・様式・余白）の条件画面から。CashbookPrint.tsx
 
 import { ListScroll } from './ListScroll';
-import { Fragment, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { ComboField } from './EntryCommon';
 import { CashbookSettingsDialog, inRightOf, ledgerTitleOf, loadPrefs, prefsTitle, ruleColors, savePrefs, slipFormOf, type CashbookPrefs, type PrefsTab } from './CashbookSettings';
@@ -389,6 +389,8 @@ export function CashbookPage({ kind, variant, accent }: Props) {
   const entryOrder = [!inRight && 'cb-in', 'cb-month', 'cb-day', showTcode && 'cb-tcode', 'cb-tekiyo', 'cb-acc', showPartner && 'cb-partner', inRight && 'cb-in', 'cb-out'].filter((x): x is string => !!x);
   const skipped = (id: string) => (id === 'cb-in' && prefs.skipIn) || (id === 'cb-month' && (prefs.skipYm || !!nyMonth));
   const firstEntry = () => entryOrder.find((id) => !skipped(id)) ?? 'cb-day';
+  // 開いたときは入力行の月の欄にカーソルを置く（年月を飛ばす設定のときは最初の欄。確認メモ #478）
+  useEffect(() => { const t = window.setTimeout(() => document.getElementById(skipped('cb-month') ? firstEntry() : 'cb-month')?.focus({ preventScroll: true }), 80); return () => window.clearTimeout(t); }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
   const entryNext = (id: string) => { const i = entryOrder.indexOf(id); const n = entryOrder.slice(i + 1).find((x) => !skipped(x)); if (n) focusId(n); else add(); };
   /** 集計済明細行の色（集計ごとに「色の設定」の色を順に使う） */
   const aggColor = (r: Row) => prefs.colors[((r.aggGroup ?? 1) - 1) % prefs.colors.length] ?? '#fff8c4';

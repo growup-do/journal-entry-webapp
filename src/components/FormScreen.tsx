@@ -148,9 +148,10 @@ export function FormScreen({ page, onNavigate, onLogout }: Props) {
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 14, color: '#68757f', flex: 'none', marginLeft: 'auto' }}>
               <HeaderTools accent={GREEN} page={page} onNavigate={menuNav} />
-              <SettingsMenu accent={GREEN} active={page} onNavigate={menuNav} />
+              {/* 各種設定から開いた画面には「← 前の画面に戻る」を出す（画面内のリンクと同じ扱い） */}
+              <SettingsMenu accent={GREEN} active={page} onNavigate={pageNav} />
               <NoticeBell accent={GREEN} />
-              <UserMenu accent={GREEN} soft="#eef4f0" onNavigate={menuNav} />
+              <UserMenu accent={GREEN} soft="#eef4f0" onNavigate={pageNav} />
             </div>
           </header>
           <FiscalYearBanner />
