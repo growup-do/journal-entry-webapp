@@ -400,3 +400,6 @@ select:not(:disabled):not([data-memo-layer] *):focus {
 .finder-bar:focus-within { background-color: #ffe680 !important; }
 input::placeholder, textarea::placeholder { color: #c5cdd4; opacity: 1; }
 [data-memo-layer] input::placeholder, [data-memo-layer] textarea::placeholder { color: #9aa5b1; }
+
+/* 表の画面の見出しの行のボタンは、虫眼鏡などのアイコンボタンと同じ高さ（34px）にそろえる */
+.toolbar-actions [data-screen-print] > button { box-sizing: border-box; height: 34px; padding-top: 0; padding-bottom: 0; }

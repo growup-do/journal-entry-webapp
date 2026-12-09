@@ -135,10 +135,10 @@ export function JournalListPage({ variant, accent, onNavigate }: Props) {
       target={
         <>
           <span style={LABEL}>指定科目</span>
-          <TargetCombo id="journal-account" value={acct} onChange={setAcct} accent={accent} width={240} hint={false} clearable />
-          <input className="search-input" value={kw} onChange={(e) => setKw(e.target.value)} placeholder="科目・摘要・取引先で絞り込み" autoComplete="off" style={{ width: 190, padding: '5px 10px', border: '1px solid #cfd8e0', borderRadius: 8, fontSize: 14, fontFamily: 'inherit', outline: 'none' }} />
+          <TargetCombo id="journal-account" value={acct} onChange={setAcct} accent={accent} width={300} hint={false} clearable />
+          <input className="search-input" value={kw} onChange={(e) => setKw(e.target.value)} placeholder="科目・摘要・取引先で絞り込み" autoComplete="off" style={{ width: 240, padding: '7px 10px', border: '1px solid #cfd8e0', borderRadius: 8, fontSize: 14, fontFamily: 'inherit', outline: 'none' }} />
           {condActive(cond) && <button type="button" onClick={() => setCond(EMPTY_COND)} style={{ padding: '4px 10px', borderRadius: 8, border: '1px solid ' + accent, background: '#fff', color: accent, fontSize: 12, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>検索条件で絞り込み中 ×解除</button>}
-          <HelpTip text="金額・伝票No・付箋・区分などは右上の「検索条件」で指定します" />
+          <span style={{ fontSize: 12, color: '#9aa5b1' }}>金額・伝票No・付箋・区分などは右上の「検索条件」で指定します</span>
         </>
       }
       switches={
