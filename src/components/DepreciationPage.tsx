@@ -614,15 +614,41 @@ function SubsidyModal({ rows, cost, onClose, onSave, accent, toast, mode: mode0,
   const upd = (i: number, p: Partial<SubsidyRow>) => setRs((a) => a.map((r, k) => (k === i ? { ...r, ...p } : r)));
   const total = rs.reduce((s, r) => s + r.amount, 0);
   const redeem = rs.reduce((s, r) => s + r.redeem, 0);
+  /* Enter で次の入力欄へ進み、最後の欄からは「設定」へ（確認メモ #542）。変換を確定する Enter は無視する。ボタンの上の Enter はそのボタンを押す */
+  const boxRef = useRef<HTMLDivElement>(null);
+  const subFields = () => Array.from(boxRef.current?.querySelectorAll<HTMLElement>('[data-sub-rows] input, [data-sub-rows] select') ?? []).filter((el) => !(el as HTMLInputElement).disabled && el.getClientRects().length > 0);
+  const focusSub = (el: HTMLElement | null | undefined) => { el?.focus(); if (el instanceof HTMLInputElement) el.select(); };
+  const onEnterNext = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
+    const list = subFields();
+    const i = list.indexOf(e.target as HTMLElement);
+    if (i < 0) return;
+    e.preventDefault();
+    focusSub(list[i + 1] ?? boxRef.current?.querySelector<HTMLElement>('[data-subsidy-save]'));
+  };
+  // 開いたら最初の入力欄へ。補助金がまだないときは「国庫補助金の伝票から選ぶ」へ
+  useEffect(() => {
+    const t = window.setTimeout(() => focusSub(subFields()[0] ?? boxRef.current?.querySelector<HTMLElement>('[data-subsidy-pick]')), 80);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // 伝票を選んで行が増えたら、増えた行の金額の欄へ
+  const prevLen = useRef(rs.length);
+  useEffect(() => {
+    if (rs.length > prevLen.current) focusSub(boxRef.current?.querySelectorAll<HTMLElement>('[data-sub-amount]')[prevLen.current]);
+    prevLen.current = rs.length;
+  }, [rs.length]);
   return (
-    <Modal open onClose={onClose} width={940} title="補助金設定">
-      <div style={{ padding: '12px 22px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <Modal open onClose={onClose} width={manualMode ? 560 : 940} title="補助金設定">
+      <div ref={boxRef} onKeyDown={onEnterNext} style={{ padding: '12px 22px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
         {mode && <div data-sub-mode={mode} style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 14, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 12, fontWeight: 700, color: '#8290a0' }}>登録方法</span>
           {(['伝票', '手入力'] as const).map((m) => <label key={m} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: modeLocked ? 'default' : 'pointer', color: modeLocked && mode !== m ? '#aab4be' : undefined }}><input type="radio" name="sub-mode" checked={mode === m} disabled={modeLocked} onChange={() => changeMode(m)} data-sub-mode-opt={m} />{m === '伝票' ? '会計伝票から参照' : '手入力'}</label>)}
-          <HelpTip size={14} text={modeLocked ? ['登録した年度の翌年度からは、登録方法を変更できません'] : ['会計伝票から参照と手入力は、どちらか一方だけ使えます', '登録した年度の翌年度からは変更できません']} />
+          <HelpTip size={14} text={[...(modeLocked ? ['登録した年度の翌年度からは、登録方法を変更できません'] : ['会計伝票から参照と手入力は、どちらか一方だけ使えます', '登録した年度の翌年度からは変更できません']), '手入力のときは、補助金総合計とうち償還補助金を登録の画面に直接入力します']} />
         </div>}
-        <div style={{ border: '1px solid #e2e8ee', borderRadius: 10, overflow: 'auto' }}>
+        {/* 手入力のときは、登録方法の切替と キャンセル／設定 だけにする（確認メモ #543） */}
+        {!manualMode && <>
+        <div data-sub-rows style={{ border: '1px solid #e2e8ee', borderRadius: 10, overflow: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr><th style={TH}>補助金名称</th><th style={{ ...TH, textAlign: 'right' }}>国庫補助金等の額</th><th style={{ ...TH, textAlign: 'right' }}>うち償還補助金額</th><th style={TH}>交付年月日</th><th style={{ ...TH, width: 60, textAlign: 'center' }}>操作</th></tr></thead>
             <tbody>
@@ -638,15 +664,14 @@ function SubsidyModal({ rows, cost, onClose, onSave, accent, toast, mode: mode0,
           </table>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 14 }}>
-          {manualMode
-            ? <button type="button" className="btn-outline" data-subsidy-add onClick={() => setRs((a) => [...a, { name: '', amount: 0, redeem: 0, date: '' }])} style={BTN()}>＋ 補助金を追加</button>
-            : <button type="button" className="btn-outline" data-subsidy-pick onClick={() => setPick(true)} style={BTN()}>国庫補助金の伝票から選ぶ</button>}
+          <button type="button" className="btn-outline" data-subsidy-pick onClick={() => setPick(true)} style={BTN()}>国庫補助金の伝票から選ぶ</button>
           <span style={{ marginLeft: 'auto' }}>補助金総合計 <b style={{ fontSize: 14 }} data-sub-total>{yen(total)}</b>　（うち償還補助金 <b data-sub-redeem-total>{yen(redeem)}</b>）</span>
         </div>
-        <div style={{ fontSize: 12, color: '#7a8794', lineHeight: 1.7 }}>{!manualMode && '金額は伝票の金額までの範囲で一部に変えられます。'}補助金総合計は「国庫補助金等の額」の合計です。償還補助金は国庫補助金等の内訳のため、総合計には加算しません。</div>
+        <div style={{ fontSize: 12, color: '#7a8794', lineHeight: 1.7 }}>金額は伝票の金額までの範囲で一部に変えられます。補助金総合計は「国庫補助金等の額」の合計です。償還補助金は国庫補助金等の内訳のため、総合計には加算しません。</div>
         {pick && <SubsidyVoucherPicker accent={accent} toast={toast} used={rs.map((r) => r.src ?? '').filter(Boolean)} onClose={() => setPick(false)} onAdd={(add) => setRs((a) => [...a.filter((r) => r.amount > 0 || r.name || r.src), ...add])} />}
         {cost > 0 && total > cost && <Notice tone="warn">補助金の合計が取得価額（{yen(cost)}）を超えています。</Notice>}
-        <div style={FOOT}><button type="button" onClick={onClose} style={BTN()}>キャンセル</button><button type="button" className="submit-btn" onClick={() => { if (cost > 0 && total > cost) return toast('補助金の合計が取得価額を超えています'); onSave(rs.filter((r) => r.amount > 0 || r.name).map((r) => ({ ...r, redeem: Math.min(r.redeem, r.amount) })), mode); onClose(); }} style={BTN(accent, true)}>設定</button></div>
+        </>}
+        <div style={FOOT}><button type="button" onClick={onClose} style={BTN()}>キャンセル</button><button type="button" className="submit-btn" data-subsidy-save onClick={() => { if (cost > 0 && total > cost) return toast('補助金の合計が取得価額を超えています'); onSave(rs.filter((r) => r.amount > 0 || r.name).map((r) => ({ ...r, redeem: Math.min(r.redeem, r.amount) })), mode); onClose(); }} style={BTN(accent, true)}>設定</button></div>
       </div>
     </Modal>
   );
@@ -785,15 +810,28 @@ function SortMasterModal({ items, onClose, onSave, accent, toast }: { items: Sor
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   const pickRow = (it: SortItem) => { setSel(it.code); setCode(it.code); setName(it.name); };
+  const codeOk = () => { const n = Number(code); return /^\d{3}$/.test(code) && n >= 100 && n <= 499; };
+  /* 登録したら入力欄を空にして並順の欄へ戻り、続けて登録できるようにする（確認メモ #541） */
   const register = () => {
-    const n = Number(code);
-    if (!/^\d{3}$/.test(code) || n < 100 || n > 499) return toast('並順は 100〜499 の範囲のコードを入力してください');
-    if (!name.trim()) return toast('項目名称を入力してください');
+    if (!codeOk()) { codeRef.current?.focus(); return toast('並順は 100〜499 の範囲のコードを入力してください'); }
+    if (!name.trim()) { nameRef.current?.focus(); return toast('項目名称を入力してください'); }
     const exists = list.some((it) => it.code === code);
     setList((l) => byCode([...l.filter((it) => it.code !== code), { code, name: name.trim() }]));
-    setSel(code);
+    setSel(null); setCode(''); setName('');
     toast(exists ? `${code} の項目名称を変更しました` : `${code} ${name.trim()} を登録しました`);
+    codeRef.current?.focus();
+  };
+  /** Enter で 並順 から 項目名称 へ、項目名称 からは登録（変換を確定する Enter は無視する） */
+  const enter = (e: KeyboardEvent<HTMLInputElement>, next: () => void) => { if (e.key !== 'Enter' || noIme(e)) return; e.preventDefault(); next(); };
+  const toName = () => {
+    if (!codeOk()) return toast('並順は 100〜499 の範囲のコードを入力してください');
+    // 登録済みの並順を入れたときは、その項目名称を出して変更できるようにする
+    const hit = list.find((it) => it.code === code);
+    if (hit) { setSel(hit.code); setName(hit.name); }
+    nameRef.current?.focus(); nameRef.current?.select();
   };
   const remove = () => {
     if (!sel) return toast('削除する項目を一覧で選んでください');
@@ -838,8 +876,8 @@ function SortMasterModal({ items, onClose, onSave, accent, toast }: { items: Sor
               </div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '90px minmax(0,1fr) auto auto', gap: 6, alignItems: 'end' }}>
-              <label><span style={LBL}>並順</span><input className="field-input" data-sort-code value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))} inputMode="numeric" placeholder="100〜499" style={{ ...IN, fontVariantNumeric: 'tabular-nums' }} /></label>
-              <label><span style={LBL}>項目名称</span><input className="field-input" data-sort-name value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !noIme(e)) register(); }} style={IN} /></label>
+              <label><span style={LBL}>並順</span><input ref={codeRef} className="field-input" data-sort-code value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))} onKeyDown={(e) => enter(e, toName)} inputMode="numeric" placeholder="100〜499" autoFocus style={{ ...IN, fontVariantNumeric: 'tabular-nums' }} /></label>
+              <label><span style={LBL}>項目名称</span><input ref={nameRef} className="field-input" data-sort-name value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => enter(e, register)} style={IN} /></label>
               <button type="button" className="submit-btn" data-sort-register onClick={register} style={BTN(accent, true)}>登録</button>
               <button type="button" className="btn-outline" onClick={remove} disabled={!sel} style={{ ...BTN('#c0392b'), opacity: sel ? 1 : 0.5 }}>削除</button>
             </div>
@@ -1377,14 +1415,43 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
   const [calcOv, setCalcOv] = useState<Partial<Record<CalcKey, number>>>({});
   const [calcEdit, setCalcEdit] = useState<{ before: Partial<Record<CalcKey, number>> } | null>(null);
   const pick = (k: CalcKey, auto: number) => (!manual && calcOv[k] != null ? (calcOv[k] as number) : auto);
-  const A = pick('A', manual ? cur.a : opening);
-  const B = pick('B', manual ? cur.b : asset ? 0 : cost);
+  /** 自動計算の年度ごとの値（償却を開始する年度から、耐用年数の年度まで） */
+  const autoYears = Math.min(life + lag, MAX_YEARS);
+  const autoBook = (isSub: boolean): MRow[] => {
+    let book = 0; let bal = 0;
+    return Array.from({ length: autoYears }, (_, y) => {
+      // 固定資産そのものの当期減価償却額（国庫補助金は、これに比例して取り崩す）
+      const assetOpen = book + (y === 0 ? totalCost : 0);
+      const assetDep = y < lag ? 0 : Math.max(0, Math.min(annual, assetOpen - num(f.memo)));
+      book = assetOpen - assetDep;
+      const row: MRow = { a: bal, b: y === 0 ? (isSub ? sub : totalCost) : 0, c: isSub ? subOf(assetDep) : assetDep, d: 0 };
+      bal = row.a + row.b - row.c;
+      return row;
+    });
+  };
+  /* 新規の登録では、償却計算表に右の経年表示の当年度（会計の処理年度）の行と同じ金額を出す（確認メモ #544）。
+     取得が当年度より後なら 0 円、耐用年数の年度を過ぎたら最後の年度の期末の金額を期首に出す。
+     登録済みの資産は、台帳の期首帳簿価額から計算する */
+  const yearNow = (isSub: boolean): MRow => {
+    const y = THIS_FY - fy0;
+    const whole = isSub ? sub : totalCost;
+    if (y < 0) return { a: 0, b: 0, c: 0, d: 0 };
+    const rows = autoBook(isSub);
+    if (!rows.length) return y === 0 ? { a: 0, b: whole, c: 0, d: 0 } : { a: whole, b: 0, c: 0, d: 0 };
+    if (y < rows.length) return rows[y];
+    const last = rows[rows.length - 1];
+    return { a: last.a + last.b - last.c, b: 0, c: 0, d: 0 };
+  };
+  const bookNow = yearNow(false);
+  const subNow = yearNow(true);
+  const A = pick('A', manual ? cur.a : asset ? opening : bookNow.a);
+  const B = pick('B', manual ? cur.b : asset ? 0 : bookNow.b);
   /* 全数量の処分（除却・売却・移管(元)）の当期減価償却額（確認メモ #282）。
      動作環境設定「除却物件および移管物件の当期減価償却額」が
        計算しない … 当期減価償却額は 0 円。期首帳簿価額がそのまま当期減少額になる
        月按分     … 4月から処分した月までの月数で按分する。当期減少額 ＝ 期首帳簿価額 − 当期減価償却額
      売却はこの設定の対象外で、常に月按分する */
-  const cYear = asset && THIS_FY >= fyStart ? c : 0;
+  const cYear = asset ? (THIS_FY >= fyStart ? c : 0) : bookNow.c;
   const disposing = f.disposal !== '設定なし';
   const dispMonth = disposing && isWarekiComplete(f.disposalDate) ? Number(parseWareki(f.disposalDate).m) : 0;
   const dispMonths = dispMonth ? (dispMonth >= 4 ? dispMonth - 3 : dispMonth + 9) : 0;
@@ -1401,20 +1468,6 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
   const G = E + F;
   /** 経年表示の行（償却を開始する年度から、耐用年数の年度まで） */
   const yrHead = yrTab === '償還補助金' ? YR_HEAD_REDEEM : YR_HEAD_BOOK;
-  /** 自動計算の年度ごとの値（償却を開始する年度から、耐用年数の年度まで） */
-  const autoYears = Math.min(life + lag, MAX_YEARS);
-  const autoBook = (isSub: boolean): MRow[] => {
-    let book = 0; let bal = 0;
-    return Array.from({ length: autoYears }, (_, y) => {
-      // 固定資産そのものの当期減価償却額（国庫補助金は、これに比例して取り崩す）
-      const assetOpen = book + (y === 0 ? totalCost : 0);
-      const assetDep = y < lag ? 0 : Math.max(0, Math.min(annual, assetOpen - num(f.memo)));
-      book = assetOpen - assetDep;
-      const row: MRow = { a: bal, b: y === 0 ? (isSub ? sub : totalCost) : 0, c: isSub ? subOf(assetDep) : assetDep, d: 0 };
-      bal = row.a + row.b - row.c;
-      return row;
-    });
-  };
   const autoRedeem = (): MRow[] => { const n = Math.max(1, autoYears - lag); const per = Math.floor(redeem / n); let rest = redeem; return Array.from({ length: autoYears }, (_, y) => { const k = y - lag; const b = k < 0 ? 0 : k === n - 1 ? rest : per; const a = rest; rest -= b; return { a, b, c: 0, d: 0 }; }); };
   const yrCell = (v: number, bold = false, bg?: string) => <td style={{ ...NUM, padding: '6px 6px', fontSize: 13, fontWeight: bold ? 700 : 400, whiteSpace: 'nowrap', overflow: 'hidden', color: v < 0 ? '#c0392b' : undefined, background: bg }}>{yen(v)}</td>;
   const yrRows = () => {
@@ -1474,7 +1527,7 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
   const box: CSSProperties = capexFor ? { border: '1px solid #e3c065', background: '#fff6d6', borderRadius: 10, padding: 10 } : { border: '1px solid #f0c8cc', background: '#fff5f6', borderRadius: 10, padding: 10 };
   const btn = (color = '#5b6773', solid = false): CSSProperties => ({ padding: '7px 12px', borderRadius: 7, border: '1px solid ' + (solid ? color : '#cfd8e0'), background: solid ? color : '#fff', color: solid ? '#fff' : color, fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' });
   const tag = (t: string) => <span style={{ fontSize: 12, fontWeight: 700, padding: '2px 7px', borderRadius: 6, background: '#e8f0fb', color: '#2c5f9e', whiteSpace: 'nowrap' }}>{t}</span>;
-  const current = (): Asset => ({ code: f.code, name: f.name.trim() || '（未入力）', account: f.account, acquired: f.acquired, life, cost: totalCost, status: f.disposal === '移管(元)' || asset?.status === '移管年度' ? '移管年度' : asset?.status === '移管取込' ? '移管取込' : f.method === '減価償却対象外' || !life ? '対象外' : E <= num(f.memo) ? '償却終了' : '償却中', opening: E, subsidy: sub, method: f.method, qty, place: f.place, purpose: f.purpose, transferIn: asset?.transferIn || f.transferNew, depStart: f.useStart && f.startDate.trim() ? f.startDate.trim() : undefined, manualRows: manual ? mRows : asset?.manualRows, manual: manual || asset?.manual || undefined, capexOf: capexFor?.parent.code ?? asset?.capexOf, capexKind: capexFor?.kind ?? asset?.capexKind, rate: manual ? f.rate.trim() || undefined : asset?.rate, subMode, disposal: f.disposal !== '設定なし' ? { proc: f.disposal, date: f.disposalDate } : undefined });
+  const current = (): Asset => ({ code: f.code, name: f.name.trim() || '（未入力）', account: f.account, acquired: f.acquired, life, cost: totalCost, status: f.disposal === '移管(元)' || asset?.status === '移管年度' ? '移管年度' : asset?.status === '移管取込' ? '移管取込' : f.method === '減価償却対象外' || !life ? '対象外' : E <= num(f.memo) ? '償却終了' : '償却中', opening: A + B, subsidy: sub, method: f.method, qty, place: f.place, purpose: f.purpose, transferIn: asset?.transferIn || f.transferNew, depStart: f.useStart && f.startDate.trim() ? f.startDate.trim() : undefined, manualRows: manual ? mRows : asset?.manualRows, manual: manual || asset?.manual || undefined, capexOf: capexFor?.parent.code ?? asset?.capexOf, capexKind: capexFor?.kind ?? asset?.capexKind, rate: manual ? f.rate.trim() || undefined : asset?.rate, subMode, disposal: f.disposal !== '設定なし' ? { proc: f.disposal, date: f.disposalDate } : undefined });
   const save = (next?: boolean) => {
     if (!f.name.trim()) return toast('資産名称を入力してください');
     if (!cost) return toast('取得価額（数量×単価）を入力してください');
@@ -1512,10 +1565,13 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
   const scE = endOf(sc, false);
   const scF = accTo('国庫補助金', curIdx);
   const redeemPart = (v: number) => (sub ? roundBy((v * redeem) / sub, rounding.sub) : 0);
-  const sv = [pick('sA', subOf(A)), pick('sB', subOf(B)), pick('sC', subOf(C)), pick('sD', subOf(D))];
-  const subEdited = (['sA', 'sB', 'sC', 'sD'] as const).some((k) => calcOv[k] != null);
-  const sE = subEdited ? sv[0] + sv[1] - sv[2] - sv[3] : subOf(E);
-  const subRow = manual ? [sc.a, sc.b, sc.c, sc.d, scE, scF, scE + scF] : [...sv, sE, subEdited ? sub - sE : subOf(F), sub];
+  // 国庫補助金等も経年表示の当年度の行の金額。処分などで当期減価償却額が変わったときは、その額に比例して取り崩す
+  const sv = asset
+    ? [pick('sA', subOf(A)), pick('sB', subOf(B)), pick('sC', subOf(C)), pick('sD', subOf(D))]
+    : [pick('sA', subNow.a), pick('sB', subNow.b), pick('sC', C === bookNow.c ? subNow.c : subOf(C)), pick('sD', subOf(D))];
+  const sE = sv[0] + sv[1] - sv[2] - sv[3];
+  const subG = removedCost ? subOf(totalCost - removedCost) : sub;
+  const subRow = manual ? [sc.a, sc.b, sc.c, sc.d, scE, scF, scE + scF] : [...sv, sE, subG - sE, subG];
   const calcEditing = !manual && !!calcEdit;
   const setOv = (k: CalcKey, v: number) => setCalcOv((o) => ({ ...o, [k]: v }));
   const calcInput = (k: CalcKey, v: number) => <input className="field-input" data-calc-edit={k} value={yen(v)} onChange={(e) => setOv(k, num(e.target.value))} onFocus={(e) => e.target.select()} inputMode="numeric" style={{ ...numIn, padding: '3px 5px', fontSize: 13, background: calcOv[k] != null ? '#fffbea' : '#fff' }} />;
@@ -1721,7 +1777,7 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
 
       {dlg === 'life' && <LifeDictModal accent={accent} onClose={() => setDlg('')} onPick={(d) => { setF((s) => ({ ...s, life: String(d.life), account: d.account })); toast(`耐用年数 ${d.life} 年をセットしました`); }} />}
       {dlg === 'round' && <RoundingModal accent={accent} value={rounding} onClose={() => setDlg('')} onSave={(r) => { setRounding(r); toast('端数処理を設定しました'); }} />}
-      {dlg === 'subsidy' && <SubsidyModal accent={accent} rows={subsidies} cost={totalCost} toast={toast} mode={subMode} modeLocked={subModeLocked} onClose={() => setDlg('')} onSave={(rows, m) => { setSubsidies(rows); if (m) setSubMode(m); setF((x) => ({ ...x, subsidy: String(rows.reduce((s, r) => s + r.amount, 0)), redeem: String(rows.reduce((s, r) => s + r.redeem, 0)) })); toast('補助金を設定しました'); }} />}
+      {dlg === 'subsidy' && <SubsidyModal accent={accent} rows={subsidies} cost={totalCost} toast={toast} mode={subMode} modeLocked={subModeLocked} onClose={() => setDlg('')} onSave={(rows, m) => { setSubsidies(rows); if (m) setSubMode(m); if (m !== '手入力') setF((x) => ({ ...x, subsidy: String(rows.reduce((s, r) => s + r.amount, 0)), redeem: String(rows.reduce((s, r) => s + r.redeem, 0)) })); toast('補助金を設定しました'); }} />}
       {dlg === 'partial' && <PartialModal accent={accent} qty={qty} cost={totalCost} vals={{ A, B, C }} value={partial} toast={toast} onClose={() => setDlg('')} onApply={(p) => { setPartial(p); if (p) { set('disposalAmt', String(p.amount)); set('disposalDate', p.date); toast(`一部${p.proc}（${p.qty}／${qty}）を設定しました`); } else toast('一部処分を取り消しました'); }} />}
       {dlg === 'calc' && <CalcChangeModal accent={accent} current={{ life, method: f.method, unit: num(f.unit) }} toast={toast} onClose={() => setDlg('')} onApply={(ch) => { setCalcChange(ch); setF((s) => ({ ...s, life: ch.reason === '耐用年数の変更' ? String(ch.life) : s.life, method: ch.reason === '償却方法の変更' ? ch.method : s.method, unit: ch.reason === '取得価額の訂正' ? String(ch.unit) : s.unit })); toast(`計算変更（${ch.reason}）を適用しました`); }} />}
       {dlg === 'capexPick' && asset && <CapexChoiceModal parent={asset} onClose={() => setDlg('')} onPick={(k) => { setDlg(''); setCapexKey((n) => n + 1); setCapexKind(k); }} />}
@@ -1794,7 +1850,7 @@ function EquipForm({ edit, accent, equips, sortItems, imageSrc, onSave, onCancel
           <tbody>{equips.map((e) => <tr key={e.code}><td style={TD}>{e.code}</td><td style={TD}>{e.name}</td><td style={TD}>{e.acquired}</td><td style={NUM}>{yen(e.cost)}</td></tr>)}</tbody>
         </table>
       </div>
-      {subOpen && <SubsidyModal accent={accent} rows={subsidies} cost={total} toast={toast} mode={subMode} modeLocked={subModeLocked} onClose={() => setSubOpen(false)} onSave={(rows, m) => { setSubsidies(rows); if (m) setSubMode(m); setF((s) => ({ ...s, subsidy: String(rows.reduce((a, r) => a + r.amount, 0)) })); toast('補助金を設定しました'); }} />}
+      {subOpen && <SubsidyModal accent={accent} rows={subsidies} cost={total} toast={toast} mode={subMode} modeLocked={subModeLocked} onClose={() => setSubOpen(false)} onSave={(rows, m) => { setSubsidies(rows); if (m) setSubMode(m); if (m !== '手入力') setF((s) => ({ ...s, subsidy: String(rows.reduce((a, r) => a + r.amount, 0)) })); toast('補助金を設定しました'); }} />}
     </div>
   );
 }
