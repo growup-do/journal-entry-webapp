@@ -518,31 +518,38 @@ function HistoryModal({ open, title, rows, onClose }: { open: boolean; title: st
   );
 }
 
-/** 資産画像／備品画像（ファイル選択 → FileReader でプレビュー。アップロードはしない） */
+/** 資産画像／備品画像（ファイル選択 → FileReader でプレビュー。アップロードはしない）。
+    選んだ画像はこの画面に出すだけで、「画像を保存」で登録画面の資産画像の枠に登録して閉じる（確認メモ #540） */
 function ImageModal({ open, title, src, onClose, onChange, accent, toast }: { open: boolean; title: string; src?: string; onClose: () => void; onChange: (src: string | null) => void; accent: string; toast: (m: string) => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState('');
+  /** 選んだがまだ保存していない画像 */
+  const [pending, setPending] = useState<string | null>(null);
+  useEffect(() => { if (open) { setPending(null); setName(''); } }, [open, title]);
+  const shown = pending ?? src;
   const pick = (file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) return toast('画像ファイル（JPEG／PNG など）を選択してください');
     if (file.size > 5 * 1024 * 1024) return toast('画像は 5MB 以下にしてください');
     const r = new FileReader();
-    r.onload = () => { onChange(String(r.result)); setName(file.name); toast('画像を添付しました'); };
+    r.onload = () => { setPending(String(r.result)); setName(file.name); };
     r.readAsDataURL(file);
   };
+  const save = () => { if (!pending) return; onChange(pending); toast('画像を保存しました'); onClose(); };
   return (
     <Modal open={open} onClose={onClose} width={560} title={title}>
       <div style={{ padding: '12px 22px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
-        <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files?.[0]); }} onClick={() => !src && fileRef.current?.click()} style={{ border: '2px dashed ' + (src ? '#e2e8ee' : '#cfd8e0'), borderRadius: 12, minHeight: 240, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fafbfc', cursor: src ? 'default' : 'pointer', overflow: 'hidden' }}>
-          {src ? <img src={src} alt={title} style={{ maxWidth: '100%', maxHeight: 340, objectFit: 'contain' }} /> : <div style={{ textAlign: 'center', color: '#7a8794', fontSize: 14, lineHeight: 1.8 }}>ここに画像をドロップ、またはクリックして選択<br /><span style={{ fontSize: 12, color: '#9aa5b1' }}>JPEG／PNG／GIF　5MB まで</span></div>}
+        <div data-image-drop onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files?.[0]); }} onClick={() => !shown && fileRef.current?.click()} style={{ border: '2px dashed ' + (shown ? '#e2e8ee' : '#cfd8e0'), borderRadius: 12, minHeight: 240, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fafbfc', cursor: shown ? 'default' : 'pointer', overflow: 'hidden' }}>
+          {shown ? <img src={shown} alt={title} style={{ maxWidth: '100%', maxHeight: 340, objectFit: 'contain' }} /> : <div style={{ textAlign: 'center', color: '#7a8794', fontSize: 14, lineHeight: 1.8 }}>ここに画像をドロップ、またはクリックして選択<br /><span style={{ fontSize: 12, color: '#9aa5b1' }}>JPEG／PNG／GIF　5MB まで</span></div>}
         </div>
         {name && <div style={{ fontSize: 14, color: '#7a8794' }}>ファイル：{name}</div>}
         <Notice>登録した画像は、固定資産タックシール等に印字できます。</Notice>
         <div style={FOOT}>
-          {src && <button type="button" className="btn-outline" onClick={async () => { if (await askConfirm({ title: '画像の削除', message: '添付した画像を削除しますか？', okLabel: '削除する', danger: true })) { onChange(null); setName(''); toast('画像を削除しました'); } }} style={{ ...BTN('#c0392b'), marginRight: 'auto' }}>削除</button>}
-          <button type="button" className="btn-outline" onClick={() => fileRef.current?.click()} style={BTN(accent, true)}>{src ? '画像を保存' : '画像を選択'}</button>
-          <button type="button" onClick={onClose} style={BTN()}>閉じる</button>
+          {src && !pending && <button type="button" className="btn-outline" onClick={async () => { if (await askConfirm({ title: '画像の削除', message: '登録した画像を削除しますか？', okLabel: '削除する', danger: true })) { onChange(null); toast('画像を削除しました'); } }} style={{ ...BTN('#c0392b'), marginRight: 'auto' }}>削除</button>}
+          <button type="button" className="btn-outline" data-image-pick onClick={() => fileRef.current?.click()} style={BTN()}>{shown ? '別の画像を選択' : '画像を選択'}</button>
+          <button type="button" onClick={onClose} style={BTN()}>キャンセル</button>
+          <button type="button" className="submit-btn" data-image-save disabled={!pending} onClick={save} style={{ ...BTN(accent, true), opacity: pending ? 1 : 0.5, cursor: pending ? 'pointer' : 'default' }}>画像を保存</button>
         </div>
       </div>
     </Modal>
@@ -1053,7 +1060,7 @@ export function DepreciationPage({ variant, accent }: Props) {
             </div>
             <HelpTip style={{ marginLeft: 'auto' }} text="右の「一覧パネル」で、登録済みの固定資産・備品を確認できます" />
           </div>
-          <AssetForm key={assetFormKey} accent={accent} asset={assetModal.asset} manual={assetModal.manual} dispCalc={dispCalc} onAddCapex={addCapex} sortItems={sortItems} nextCode={String(assets.reduce((m, a) => Math.max(m, Number(a.code) < 10000 ? Number(a.code) : 0), 0) + 1).padStart(5, '0')} imageSrc={images['A:' + (assetModal.asset?.code ?? '')]} onSave={saveAsset} onCancel={closeAssetPage} onReport={openReport} onLog={(code) => openLog('資産', code)} onImage={(code, name) => setImgTarget({ key: 'A:' + code, title: `資産画像：${name || code}` })} toast={toast.show} />
+          <AssetForm key={assetFormKey} accent={accent} asset={assetModal.asset} manual={assetModal.manual} dispCalc={dispCalc} onAddCapex={addCapex} sortItems={sortItems} nextCode={String(assets.reduce((m, a) => Math.max(m, Number(a.code) < 10000 ? Number(a.code) : 0), 0) + 1).padStart(5, '0')} images={images} onSave={saveAsset} onCancel={closeAssetPage} onReport={openReport} onLog={(code) => openLog('資産', code)} onImage={(code, name) => setImgTarget({ key: 'A:' + code, title: `資産画像：${name || code}` })} toast={toast.show} />
         </div>
       )}
       {assetModal.open && <AssetListPanel accent={accent} assets={assets} equips={equips} collapsed={panelCollapsed} onToggle={togglePanel} top={pageTop} currentCode={assetModal.asset?.code} />}
@@ -1332,7 +1339,7 @@ function AssetDetail({ accent, asset, imageSrc, onClose, onEdit, onPrint, onDele
 }
 
 /* ================= 固定資産登録 ================= */
-function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onReset, sortItems, nextCode, imageSrc, onSave, onCancel, onReport, onLog, onImage, toast }: { accent: string; asset: Asset | null; manual: boolean; dispCalc: DispCalc; /** 資本的支出の登録画面として開く */ capexFor?: { kind: CapexKind; parent: Asset }; onAddCapex?: (a: Asset) => void; /** 変更リセット（資本的支出の登録画面） */ onReset?: () => void; sortItems: SortItem[]; nextCode: string; imageSrc?: string; onSave: (a: Asset, note?: string, next?: boolean) => void; onCancel: () => void; onReport: (name: string, single?: Asset) => void; onLog: (code: string) => void; onImage: (code: string, name: string) => void; toast: (m: string) => void }) {
+function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onReset, sortItems, nextCode, images, onSave, onCancel, onReport, onLog, onImage, toast }: { accent: string; asset: Asset | null; manual: boolean; dispCalc: DispCalc; /** 資本的支出の登録画面として開く */ capexFor?: { kind: CapexKind; parent: Asset }; onAddCapex?: (a: Asset) => void; /** 変更リセット（資本的支出の登録画面） */ onReset?: () => void; sortItems: SortItem[]; nextCode: string; /** 資産画像（資産コードごと）。新規の登録でも、入力中の資産コードの画像を枠に出す（確認メモ #540） */ images?: Record<string, string>; onSave: (a: Asset, note?: string, next?: boolean) => void; onCancel: () => void; onReport: (name: string, single?: Asset) => void; onLog: (code: string) => void; onImage: (code: string, name: string) => void; toast: (m: string) => void }) {
   const [f, setF] = useState({
     code: asset?.code ?? nextCode,
     sort: sortFor(sortItems, asset?.account ?? capexFor?.parent.account ?? '器具及び備品'),
@@ -1576,6 +1583,7 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
   const setOv = (k: CalcKey, v: number) => setCalcOv((o) => ({ ...o, [k]: v }));
   const calcInput = (k: CalcKey, v: number) => <input className="field-input" data-calc-edit={k} value={yen(v)} onChange={(e) => setOv(k, num(e.target.value))} onFocus={(e) => e.target.select()} inputMode="numeric" style={{ ...numIn, padding: '3px 5px', fontSize: 13, background: calcOv[k] != null ? '#fffbea' : '#fff' }} />;
   const calcEdited = Object.keys(calcOv).length > 0;
+  const imageSrc = images?.['A:' + f.code];
   // うち償還補助金の当期減価償却額は、編集で書き換えられる（確認メモ #533）
   const rv = [redeemOf(A), redeemOf(B), pick('rC', redeemOf(C)), redeemOf(D)];
   const redeemRow = manual ? [sc.a, sc.b, sc.c, sc.d, scE].map(redeemPart) : [...rv, calcOv.rC != null ? rv[0] + rv[1] - rv[2] - rv[3] : redeemOf(E)];
