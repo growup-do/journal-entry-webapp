@@ -94,7 +94,7 @@ export function splitParen(name: string): [string, string] {
 /* ---------------- 全機能の一覧（分類ごと） ----------------
  *  分類ごとに、左に大きなアイコンと分類名、右にその分類の機能を文字のリンクで並べる。
  *  先頭の機能と重要度・高の機能（確認メモ #241）は大きな見出しの文字、重要度・中はやや大きい文字にする。 */
-export function FunctionDirectory({ groups, onNavigate, first, minCol = 270, cols, stacked, wide, big, fav, tiles, links, cards, accent, nameOf, extras }: { /** 分類のカードの左下に置く小さな操作（例：日記帳・元帳の一括削除。確認メモ #261） */ extras?: Record<string, ReactNode>; /** 分類ごとに独立したボックス（白い枠）にして、間に余白をとって並べる（仕切り線は使わない） */ cards?: boolean; /** 機能を枠なしのテキストリンクで 1 列に並べ、項目の間に点線を入れる（星は文字のすぐ右） */ links?: boolean; /** 機能を 2 列のタイル型のボタン（名前を中央、星をタイルの下）で並べる。fav と一緒に使う */ tiles?: boolean; /** アイコン・分類名・ボタンの文字を大きくする（ホームの 1 段目） */ big?: boolean; /** お気に入りの星（ボタンの枠の中。押すと登録・解除。登録済みは金の星、未登録は灰色の星。big と一緒に使うと 2 列のタイルにして星を下に常に出す） */ fav?: boolean; groups: Group[]; onNavigate: (label: string) => void; accent: string; /** 検索中：Enter で開く先頭の項目（強調表示） */ first?: string; /** 列の最小幅 */ minCol?: number; /** 列の数を固定するとき（既定は幅に合わせて自動） */ cols?: number; /** 分類のアイコンと名前を上に置き、機能のボタンをその下に横幅いっぱいで並べる（列が狭いとき。横幅いっぱいの分類も同じ見出しの形） */ stacked?: boolean; /** 横幅いっぱいに置く分類と、その機能を並べる列の数（項目の多い分類。例 減価償却の帳票） */ wide?: Record<string, number>; /** ボタンに出す名前（会計以外の画面で使うとき。既定は会計の表示名） */ nameOf?: (label: string) => string }) {
+export function FunctionDirectory({ groups, onNavigate, first, minCol = 270, cols, stacked, wide, big, fav, tiles, links, cards, accent, nameOf, extras, colored }: { /** 分類のアイコンを機能ごとの色で囲む（ホームだけ。ほかの画面の機能一覧は色を付けない） */ colored?: boolean;  /** 分類のカードの左下に置く小さな操作（例：日記帳・元帳の一括削除。確認メモ #261） */ extras?: Record<string, ReactNode>; /** 分類ごとに独立したボックス（白い枠）にして、間に余白をとって並べる（仕切り線は使わない） */ cards?: boolean; /** 機能を枠なしのテキストリンクで 1 列に並べ、項目の間に点線を入れる（星は文字のすぐ右） */ links?: boolean; /** 機能を 2 列のタイル型のボタン（名前を中央、星をタイルの下）で並べる。fav と一緒に使う */ tiles?: boolean; /** アイコン・分類名・ボタンの文字を大きくする（ホームの 1 段目） */ big?: boolean; /** お気に入りの星（ボタンの枠の中。押すと登録・解除。登録済みは金の星、未登録は灰色の星。big と一緒に使うと 2 列のタイルにして星を下に常に出す） */ fav?: boolean; groups: Group[]; onNavigate: (label: string) => void; accent: string; /** 検索中：Enter で開く先頭の項目（強調表示） */ first?: string; /** 列の最小幅 */ minCol?: number; /** 列の数を固定するとき（既定は幅に合わせて自動） */ cols?: number; /** 分類のアイコンと名前を上に置き、機能のボタンをその下に横幅いっぱいで並べる（列が狭いとき。横幅いっぱいの分類も同じ見出しの形） */ stacked?: boolean; /** 横幅いっぱいに置く分類と、その機能を並べる列の数（項目の多い分類。例 減価償却の帳票） */ wide?: Record<string, number>; /** ボタンに出す名前（会計以外の画面で使うとき。既定は会計の表示名） */ nameOf?: (label: string) => string }) {
   const session = useSession();
   const kind = startKindOf(session);
   const favs = session.favorites;
@@ -116,7 +116,7 @@ export function FunctionDirectory({ groups, onNavigate, first, minCol = 270, col
         {groups.length === 0 && <div style={{ gridColumn: '1 / -1', padding: 30, textAlign: 'center', color: '#9aa5b1', fontSize: 14 }}>該当する機能がありません。別の言葉でお試しください。</div>}
         {groups.map((g) => {
           // 分類のアイコンは既存システムの機能ごとの色で囲み、分類名もその色にする（年度更新は赤）
-          const color = g.danger ? undefined : GROUP_COLORS[g.key];
+          const color = g.danger || !colored ? undefined : GROUP_COLORS[g.key];
           const ink = g.danger ? '#c0392b' : color ? color.ink : accent;
           // 分類名は「各種設定 › マスター設定」のように長いものを 2 行に分ける
           const [l1, l2] = g.label.includes(' › ') ? g.label.split(' › ') : [g.label, ''];
@@ -237,8 +237,8 @@ export function FinderPanel({ accent, onNavigate, onSearch }: { accent: string; 
       <section data-finder-search data-finder-panel style={{ ['--finder-accent' as string]: accent } as CSSProperties}>
       {/* 1 段目：伝票入力・日記帳・元帳・帳票・印刷（大きく）／2・3 段目：ほかの 8 分類（2 段×4 列） */}
       <div style={{ display: 'grid', gap: 14 }}>
-        {top.length > 0 && <FunctionDirectory groups={top} onNavigate={go} accent={accent} cols={3} big links fav cards extras={{ ledger: <BulkDeleteLauncher /> }} />}
-        {(rest.length > 0 || top.length === 0) && <FunctionDirectory groups={rest} onNavigate={go} accent={accent} cols={4} links fav cards />}
+        {top.length > 0 && <FunctionDirectory groups={top} onNavigate={go} accent={accent} cols={3} big links fav cards colored extras={{ ledger: <BulkDeleteLauncher /> }} />}
+        {(rest.length > 0 || top.length === 0) && <FunctionDirectory groups={rest} onNavigate={go} accent={accent} cols={4} links fav cards colored />}
       </div>
       </section>
       <HomeOptionsModal open={homeOpt} onClose={() => setHomeOpt(false)} accent={accent} />

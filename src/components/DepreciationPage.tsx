@@ -371,7 +371,7 @@ const depLag = (a: Asset) => Math.max(0, depStartFy(a) - acqFy(a));
 /** 償却方法（確認メモ #258） */
 const METHODS = ['定額法', '旧定額法', '旧定額法（備忘）', 'リース定額法', '減価償却対象外'];
 /** 償却計算表で直接編集できる金額（取得価額の行の A〜D と、国庫補助金等の行の A〜D） */
-type CalcKey = 'A' | 'B' | 'C' | 'D' | 'sA' | 'sB' | 'sC' | 'sD' | 'rC';
+type CalcKey = 'A' | 'B' | 'C' | 'D' | 'sA' | 'sB' | 'sC' | 'sD' | 'rB';
 const blankRows = (): MRow[] => Array.from({ length: MAX_YEARS }, () => ({ a: 0, b: 0, c: 0, d: 0 }));
 /** 期末帳簿価額（償還補助金は期末未入金額） */
 const endOf = (r: MRow, redeemTab: boolean) => (redeemTab ? r.a - r.b : r.a + r.b - r.c - r.d);
@@ -653,7 +653,8 @@ function SubsidyModal({ rows, cost, onClose, onSave, accent, toast, mode: mode0,
           {(['伝票', '手入力'] as const).map((m) => <label key={m} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: modeLocked ? 'default' : 'pointer', color: modeLocked && mode !== m ? '#aab4be' : undefined }}><input type="radio" name="sub-mode" checked={mode === m} disabled={modeLocked} onChange={() => changeMode(m)} data-sub-mode-opt={m} />{m === '伝票' ? '会計伝票から参照' : '手入力'}</label>)}
           <HelpTip size={14} text={[...(modeLocked ? ['登録した年度の翌年度からは、登録方法を変更できません'] : ['会計伝票から参照と手入力は、どちらか一方だけ使えます', '登録した年度の翌年度からは変更できません']), '手入力のときは、補助金総合計とうち償還補助金を登録の画面に直接入力します']} />
         </div>}
-        {/* 手入力のときは、登録方法の切替と キャンセル／設定 だけにする（確認メモ #543） */}
+        {/* 手入力のときは、登録方法の切替と キャンセル／設定 だけにする（確認メモ #543）。手入力を選んだときの注意（確認メモ #545） */}
+        {manualMode && <Notice tone="warn">手入力を選択すると、会計側の国庫補助金伝票との自動連係を行わず、国庫補助金を手入力で登録します。</Notice>}
         {!manualMode && <>
         <div data-sub-rows style={{ border: '1px solid #e2e8ee', borderRadius: 10, overflow: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -1354,6 +1355,8 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
     unit: asset ? String(Math.floor(asset.cost / Math.max(1, asset.qty))) : '',
     memo: '1',
     residual: '0',
+    /** リース定額法の残価保証額（確認メモ #549） */
+    guarantee: '0',
     subsidy: asset ? String(asset.subsidy) : '0',
     /** うち償還補助金（補助金総合計の内数） */
     redeem: '0',
@@ -1387,14 +1390,26 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
   const cost = qty * num(f.unit);
   const life = num(f.life);
   const rate = life ? Math.round((1 / life) * (rounding.digits === '4桁' ? 10000 : 1000)) / (rounding.digits === '4桁' ? 10000 : 1000) : 0;
-  const annual = life && f.method !== '減価償却対象外' ? roundBy((cost - num(f.residual) - num(f.memo)) / life, rounding.dep) : 0;
+  /* 償却方法ごとに使う欄（確認メモ #549）
+       定額法 … 備忘価額だけ（残存価額は入力しない）／旧定額法 … 残存価額だけ（備忘価額は入力しない）
+       旧定額法（備忘）… 両方（残存価額まで償却した後、備忘価額まで償却する）／減価償却対象外 … どちらも入力しない
+       リース定額法 … 備忘価額・残存価額の代わりに残価保証額 */
+  const isLease = f.method === 'リース定額法';
+  const memoOn = f.method === '定額法' || f.method === '旧定額法（備忘）';
+  const residualOn = f.method === '旧定額法' || f.method === '旧定額法（備忘）';
+  const memoV = memoOn ? num(f.memo) : 0;
+  const residualV = isLease ? num(f.guarantee) : residualOn ? num(f.residual) : 0;
+  /** 耐用年数で割る前に取得価額から引く額（償却を終える金額） */
+  const lifeEnd = f.method === '旧定額法（備忘）' ? residualV : residualV + memoV;
+  /** これより下には償却しない金額（旧定額法（備忘）は残存価額の後も備忘価額まで償却する） */
+  const floorV = f.method === '旧定額法（備忘）' ? memoV : residualV + memoV;
+  const annual = life && f.method !== '減価償却対象外' ? roundBy((cost - lifeEnd) / life, rounding.dep) : 0;
   const opening = asset ? asset.opening : 0;
-  const c = Math.min(annual, Math.max(0, opening - num(f.memo)));
+  const c = Math.min(annual, Math.max(0, opening - floorV));
   const sub = num(f.subsidy);
   const redeem = Math.min(num(f.redeem), sub);
   const totalCost = cost;
   const subOf = (v: number) => (totalCost ? roundBy((v * sub) / totalCost, rounding.sub) : 0);
-  const redeemOf = (v: number) => (totalCost ? roundBy((v * redeem) / totalCost, rounding.sub) : 0);
   /* 経年表示と全項目手入力は、償却を開始する年度から年度ごとに並べる（確認メモ #62／#248）。償却開始年月日を使うときはその年度、使わないときは取得した年度 */
   //   償却開始年月日を使うときは、取得した年度に当期増加額が入り、当期減価償却額は 0 円で、開始する年度から償却する（確認メモ #259）
   const fyAcq = fiscalYearOf(f.acquired) ?? THIS_FY;
@@ -1429,7 +1444,7 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
     return Array.from({ length: autoYears }, (_, y) => {
       // 固定資産そのものの当期減価償却額（国庫補助金は、これに比例して取り崩す）
       const assetOpen = book + (y === 0 ? totalCost : 0);
-      const assetDep = y < lag ? 0 : Math.max(0, Math.min(annual, assetOpen - num(f.memo)));
+      const assetDep = y < lag ? 0 : Math.max(0, Math.min(annual, assetOpen - floorV));
       book = assetOpen - assetDep;
       const row: MRow = { a: bal, b: y === 0 ? (isSub ? sub : totalCost) : 0, c: isSub ? subOf(assetDep) : assetDep, d: 0 };
       bal = row.a + row.b - row.c;
@@ -1475,7 +1490,9 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
   const G = E + F;
   /** 経年表示の行（償却を開始する年度から、耐用年数の年度まで） */
   const yrHead = yrTab === '償還補助金' ? YR_HEAD_REDEEM : YR_HEAD_BOOK;
-  const autoRedeem = (): MRow[] => { const n = Math.max(1, autoYears - lag); const per = Math.floor(redeem / n); let rest = redeem; return Array.from({ length: autoYears }, (_, y) => { const k = y - lag; const b = k < 0 ? 0 : k === n - 1 ? rest : per; const a = rest; rest -= b; return { a, b, c: 0, d: 0 }; }); };
+  /* 償還補助金の年度ごとの値（確認メモ #547）。償却を開始する年度の期首未入金額に償還補助金の額が入り、
+     当期入金額は償却計算表の「編集」で入力しない限り 0 円（入力した当年度の分だけ入金し、翌年度の期首未入金額から減る） */
+  const autoRedeem = (): MRow[] => { let rest = redeem; return Array.from({ length: autoYears }, (_, y) => { const b = !manual && fy0 + y === THIS_FY ? Math.min(rest, calcOv.rB ?? 0) : 0; const a = rest; rest -= b; return { a, b, c: 0, d: 0 }; }); };
   const yrCell = (v: number, bold = false, bg?: string) => <td style={{ ...NUM, padding: '6px 6px', fontSize: 13, fontWeight: bold ? 700 : 400, whiteSpace: 'nowrap', overflow: 'hidden', color: v < 0 ? '#c0392b' : undefined, background: bg }}>{yen(v)}</td>;
   const yrRows = () => {
     const empty = (msg: string) => <tr><td colSpan={yrHead.length} style={{ ...TD, textAlign: 'center', color: '#9aa5b1', padding: 24 }}>{msg}</td></tr>;
@@ -1534,7 +1551,7 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
   const box: CSSProperties = capexFor ? { border: '1px solid #e3c065', background: '#fff6d6', borderRadius: 10, padding: 10 } : { border: '1px solid #f0c8cc', background: '#fff5f6', borderRadius: 10, padding: 10 };
   const btn = (color = '#5b6773', solid = false): CSSProperties => ({ padding: '7px 12px', borderRadius: 7, border: '1px solid ' + (solid ? color : '#cfd8e0'), background: solid ? color : '#fff', color: solid ? '#fff' : color, fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' });
   const tag = (t: string) => <span style={{ fontSize: 12, fontWeight: 700, padding: '2px 7px', borderRadius: 6, background: '#e8f0fb', color: '#2c5f9e', whiteSpace: 'nowrap' }}>{t}</span>;
-  const current = (): Asset => ({ code: f.code, name: f.name.trim() || '（未入力）', account: f.account, acquired: f.acquired, life, cost: totalCost, status: f.disposal === '移管(元)' || asset?.status === '移管年度' ? '移管年度' : asset?.status === '移管取込' ? '移管取込' : f.method === '減価償却対象外' || !life ? '対象外' : E <= num(f.memo) ? '償却終了' : '償却中', opening: A + B, subsidy: sub, method: f.method, qty, place: f.place, purpose: f.purpose, transferIn: asset?.transferIn || f.transferNew, depStart: f.useStart && f.startDate.trim() ? f.startDate.trim() : undefined, manualRows: manual ? mRows : asset?.manualRows, manual: manual || asset?.manual || undefined, capexOf: capexFor?.parent.code ?? asset?.capexOf, capexKind: capexFor?.kind ?? asset?.capexKind, rate: manual ? f.rate.trim() || undefined : asset?.rate, subMode, disposal: f.disposal !== '設定なし' ? { proc: f.disposal, date: f.disposalDate } : undefined });
+  const current = (): Asset => ({ code: f.code, name: f.name.trim() || '（未入力）', account: f.account, acquired: f.acquired, life, cost: totalCost, status: f.disposal === '移管(元)' || asset?.status === '移管年度' ? '移管年度' : asset?.status === '移管取込' ? '移管取込' : f.method === '減価償却対象外' || !life ? '対象外' : E <= floorV ? '償却終了' : '償却中', opening: A + B, subsidy: sub, method: f.method, qty, place: f.place, purpose: f.purpose, transferIn: asset?.transferIn || f.transferNew, depStart: f.useStart && f.startDate.trim() ? f.startDate.trim() : undefined, manualRows: manual ? mRows : asset?.manualRows, manual: manual || asset?.manual || undefined, capexOf: capexFor?.parent.code ?? asset?.capexOf, capexKind: capexFor?.kind ?? asset?.capexKind, rate: manual ? f.rate.trim() || undefined : asset?.rate, subMode, disposal: f.disposal !== '設定なし' ? { proc: f.disposal, date: f.disposalDate } : undefined });
   const save = (next?: boolean) => {
     if (!f.name.trim()) return toast('資産名称を入力してください');
     if (!cost) return toast('取得価額（数量×単価）を入力してください');
@@ -1585,8 +1602,19 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
   const calcEdited = Object.keys(calcOv).length > 0;
   const imageSrc = images?.['A:' + f.code];
   // うち償還補助金の当期減価償却額は、編集で書き換えられる（確認メモ #533）
-  const rv = [redeemOf(A), redeemOf(B), pick('rC', redeemOf(C)), redeemOf(D)];
-  const redeemRow = manual ? [sc.a, sc.b, sc.c, sc.d, scE].map(redeemPart) : [...rv, calcOv.rC != null ? rv[0] + rv[1] - rv[2] - rv[3] : redeemOf(E)];
+  // うち償還補助金は、経年表示の当年度の 期首未入金額・当期入金額・期末未入金額 を 期首帳簿価額・当期増加額・期末帳簿価額 に出す（確認メモ #547）
+  const redeemNow = ((): MRow => {
+    const y = THIS_FY - fy0;
+    if (y < 0) return { a: 0, b: 0, c: 0, d: 0 };
+    const rows = autoRedeem();
+    if (!rows.length) return { a: redeem, b: Math.min(redeem, calcOv.rB ?? 0), c: 0, d: 0 };
+    if (y < rows.length) return rows[y];
+    const l = rows[rows.length - 1];
+    return { a: l.a - l.b, b: 0, c: 0, d: 0 };
+  })();
+  const redeemRow = manual ? [sc.a, sc.b, sc.c, sc.d, scE].map(redeemPart) : [redeemNow.a, redeemNow.b, 0, 0, redeemNow.a - redeemNow.b];
+  /** うち償還補助金の表示（確認メモ #548）：当期減価償却額・当期減少額は出さない。期首・期末はマイナスの扱いのため ▲ を付ける */
+  const redeemCell = (v: number, k: number) => (k === 2 || k === 3 ? '' : (k === 0 || k === 4) && v > 0 ? '▲' + yen(v) : yen(v));
 
   // 償却計算表の見出しは 2 行に分ける（列の幅を金額に合わせ、横にはみ出さないように）
   const calcHead = ['期首帳簿価額\n(A)', '当期増加額\n(B)', '当期減価償却額\n(C)', '当期減少額\n(D)', '期末帳簿価額\n(E=A+B-C-D)', '減価償却累計額\n(F)', '期末取得原価\n(G=E+F)'];
@@ -1622,7 +1650,7 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
               <div style={{ gridColumn: 'span 2' }}><span style={lbl}>償却率</span><input className="field-input" data-manual-rate value={f.rate} onChange={(e) => set('rate', e.target.value.replace(/[^0-9.]/g, ''))} placeholder="例：0.125" inputMode="decimal" style={{ ...input, textAlign: 'right' }} /></div>
             </> : <>
             <div><span style={lbl}>償却方法</span><select value={f.method} onChange={(e) => set('method', e.target.value)} style={input}>{METHODS.map((o) => <option key={o}>{o}</option>)}</select></div>
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>償却率</span><div style={{ ...input, background: '#f5f7f9', textAlign: 'right', whiteSpace: 'nowrap', overflow: 'hidden' }}>{f.method} {life}年　<b>{rate}</b></div></div>
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>償却率</span><div style={{ ...input, background: '#f5f7f9', textAlign: 'right', whiteSpace: 'nowrap', overflow: 'hidden' }}>{isLease ? `${f.method} ${life}年` : <>{f.method} {life}年　<b>{rate}</b></>}</div></div>
             </>}
             <div style={{ gridColumn: 'span 2' }}><span style={lbl}>場所・物量等</span><input className="field-input" value={f.place} onChange={(e) => set('place', e.target.value)} style={input} /></div>
             <div style={{ gridColumn: 'span 2' }}><span style={lbl}>使用目的</span><input className="field-input" value={f.purpose} onChange={(e) => set('purpose', e.target.value)} style={input} /></div>
@@ -1649,8 +1677,13 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
               <div><span style={lbl}>取得価額合計</span><div style={{ ...numIn, background: '#f5f7f9', whiteSpace: 'nowrap', overflow: 'hidden' }}>{yen(cost)}</div></div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,0.8fr) minmax(0,0.8fr) minmax(0,1.2fr) minmax(0,1.2fr) auto', gap: 6, alignItems: 'end', marginTop: 6 }}>
-              <div><span style={lbl}>備忘価額</span><input className="field-input" value={f.memo} onChange={(e) => set('memo', e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" style={numIn} /></div>
-              <div><span style={lbl}>残存価額</span><input className="field-input" value={f.residual} onChange={(e) => set('residual', e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" style={numIn} /></div>
+              {/* 償却方法で使わない欄は入力できなくする。リース定額法は残価保証額だけ（確認メモ #549） */}
+              {isLease
+                ? <div style={{ gridColumn: 'span 2' }}><span style={lbl}>残価保証額</span><input className="field-input" data-guarantee value={f.guarantee} onChange={(e) => set('guarantee', e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" style={numIn} /></div>
+                : <>
+                  <div><span style={lbl}>備忘価額</span><input className="field-input" data-memo value={memoOn ? f.memo : ''} disabled={!memoOn} onChange={(e) => set('memo', e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" style={{ ...numIn, ...(memoOn ? {} : { background: '#f5f7f9', cursor: 'not-allowed' }) }} /></div>
+                  <div><span style={lbl}>残存価額</span><input className="field-input" data-residual value={residualOn ? f.residual : ''} disabled={!residualOn} onChange={(e) => set('residual', e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" style={{ ...numIn, ...(residualOn ? {} : { background: '#f5f7f9', cursor: 'not-allowed' }) }} /></div>
+                </>}
               {/* 会計伝票から参照するときは、補助金設定で選んだ伝票の合計を表示するだけ（確認メモ #532） */}
               <div><span style={lbl}>補助金総合計</span>{subMode === '手入力'
                 ? <input className="field-input" data-subsidy-total value={yen(sub)} onChange={(e) => set('subsidy', e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" style={numIn} />
@@ -1713,7 +1746,7 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
                 <td style={{ ...calcTd, fontWeight: 700 }}>{yen(E)}</td><td style={calcTd}>{yen(F)}</td><td style={calcTd}>{yen(G)}</td>
               </tr>
               <tr><td style={calcLbl}>国庫補助金等の額</td>{subRow.map((v, k) => <td key={k} style={calcTd}>{calcEditing && sub > 0 && k < 4 ? calcInput((['sA', 'sB', 'sC', 'sD'] as const)[k], v) : yen(v)}</td>)}</tr>
-              <tr><td style={{ ...calcLbl, color: '#7a8794', borderBottom: 'none' }}>（うち償還補助金）</td>{redeemRow.map((v, k) => <td key={k} style={{ ...calcTd, borderBottom: 'none' }}>{calcEditing && redeem > 0 && k === 2 ? calcInput('rC', v) : yen(v)}</td>)}<td style={{ ...calcTd, borderBottom: 'none' }} /><td style={{ ...calcTd, borderBottom: 'none' }} /></tr>
+              <tr><td style={{ ...calcLbl, color: '#7a8794', borderBottom: 'none' }}>（うち償還補助金）</td>{redeemRow.map((v, k) => <td key={k} style={{ ...calcTd, borderBottom: 'none' }}>{calcEditing && redeem > 0 && k === 1 ? calcInput('rB', v) : redeemCell(v, k)}</td>)}<td style={{ ...calcTd, borderBottom: 'none' }} /><td style={{ ...calcTd, borderBottom: 'none' }} /></tr>
             </tbody>
           </table>
         </div>}
