@@ -54,7 +54,7 @@ function ManualEntryIcon({ size = 18, bare }: { size?: number; bare?: boolean })
   );
 }
 
-interface Asset { code: string; name: string; account: string; acquired: string; life: number; cost: number; /** 移管取込＝移管取込で登録した資産、移管年度＝移管(元)として移管した資産（確認メモ #286） */ status: '償却中' | '償却終了' | '対象外' | '移管取込' | '移管年度'; opening: number; subsidy: number; method: string; qty: number; place?: string; purpose?: string; transferIn?: boolean; depStart?: string; manualRows?: Record<YrTab, MRow[]>; /** 全項目手入力で登録した資産（確認メモ #281） */ manual?: boolean; /** 資本的支出として登録した資産の、元の固定資産の資産コード（確認メモ #279） */ capexOf?: string; capexKind?: CapexKind; /** 除却・売却・移管(元)の処理（一覧の状態に出す。確認メモ #306） */ disposal?: { proc: string; date: string }; /** 全項目手入力で入力した償却率（確認メモ #302） */ rate?: string; /** 補助金の登録方法（確認メモ #532）。既定は会計伝票の参照 */ subMode?: SubMode }
+interface Asset { code: string; name: string; account: string; acquired: string; life: number; cost: number; /** 移管取込＝移管取込で登録した資産、移管年度＝移管(元)として移管した資産（確認メモ #286） */ status: '償却中' | '償却終了' | '対象外' | '移管取込' | '移管年度'; opening: number; subsidy: number; method: string; qty: number; place?: string; purpose?: string; transferIn?: boolean; depStart?: string; manualRows?: Record<YrTab, MRow[]>; /** 全項目手入力で登録した資産（確認メモ #281） */ manual?: boolean; /** 資本的支出として登録した資産の、元の固定資産の資産コード（確認メモ #279） */ capexOf?: string; capexKind?: CapexKind; /** 除却・売却・移管(元)の処理（一覧の状態に出す。確認メモ #306） */ disposal?: { proc: string; date: string }; /** 全項目手入力で入力した償却率（確認メモ #302） */ rate?: string; /** 補助金の登録方法（確認メモ #532）。既定は会計伝票の参照 */ subMode?: SubMode; /** 登録した年度（会計年度の西暦）。補助金の登録方法を変えられるのはこの年度だけ（確認メモ #550） */ regFy?: number }
 /** 補助金の登録方法：会計伝票から参照／手入力のどちらか一方（確認メモ #532） */
 type SubMode = '伝票' | '手入力';
 /** 資本的支出の方法（確認メモ #279。現行システムの「資本的支出の方法選択画面」と同じ 2 通り） */
@@ -83,7 +83,7 @@ const ASSETS: Asset[] = [
 ];
 /** 財産目録の「通常行【勘定科目指定】」「通常行【固定資産指定】」で参照する資産（帳簿価額は期首帳簿価額。確認メモ #487） */
 export const DEP_ASSETS = ASSETS.filter((a) => a.status !== '移管年度').map((a) => ({ code: a.code, name: a.name, account: a.account, book: a.opening, cost: a.cost }));
-interface Equip { code: string; name: string; acquired: string; cost: number; account?: string; qty?: number; subsidy?: number; /** 並び順項目・備品処分等（備品の変更画面で引き継ぐ。確認メモ #430） */ sort?: string; disposal?: string; disposalAmt?: string; disposalDate?: string; /** 補助金の登録方法（固定資産と同じ。確認メモ #532） */ subMode?: SubMode }
+interface Equip { code: string; name: string; acquired: string; cost: number; account?: string; qty?: number; subsidy?: number; /** 並び順項目・備品処分等（備品の変更画面で引き継ぐ。確認メモ #430） */ sort?: string; disposal?: string; disposalAmt?: string; disposalDate?: string; /** 補助金の登録方法（固定資産と同じ。確認メモ #532） */ subMode?: SubMode; /** 登録した年度（確認メモ #550） */ regFy?: number }
 const EQUIPS: Equip[] = [
   { code: '00001', name: 'ノートパソコン（事務室）', acquired: '令和6年 4月10日', cost: 98000, account: '消耗器具備品費', qty: 1, subsidy: 0 },
   { code: '00002', name: '掃除機', acquired: '令和7年 6月 2日', cost: 32800, account: '消耗器具備品費', qty: 1, subsidy: 0 },
@@ -366,6 +366,8 @@ const fyLabel = (y: number) => { const [era, base] = y >= 2019 ? ['令和', 2018
 const depStartFy = (a: Asset) => (a.depStart ? fiscalYearOf(a.depStart) : null) ?? fiscalYearOf(a.acquired) ?? THIS_FY;
 /** 取得した年度。償却開始年月日を使うときも、経年表示は取得した年度から並べる（確認メモ #259） */
 const acqFy = (a: Asset) => fiscalYearOf(a.acquired) ?? THIS_FY;
+/** 登録した年度。記録のない資産（見本のデータ）は取得した年度に登録したものとみなす（確認メモ #550） */
+const regFyOf = (x: { regFy?: number; acquired: string }) => x.regFy ?? fiscalYearOf(x.acquired) ?? THIS_FY;
 /** 取得した年度から償却を開始する年度までの年数。この間は当期増加額だけが入り、当期減価償却額は 0 円（確認メモ #259） */
 const depLag = (a: Asset) => Math.max(0, depStartFy(a) - acqFy(a));
 /** 償却方法（確認メモ #258） */
@@ -651,7 +653,8 @@ function SubsidyModal({ rows, cost, onClose, onSave, accent, toast, mode: mode0,
         {mode && <div data-sub-mode={mode} style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 14, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 12, fontWeight: 700, color: '#8290a0' }}>登録方法</span>
           {(['伝票', '手入力'] as const).map((m) => <label key={m} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: modeLocked ? 'default' : 'pointer', color: modeLocked && mode !== m ? '#aab4be' : undefined }}><input type="radio" name="sub-mode" checked={mode === m} disabled={modeLocked} onChange={() => changeMode(m)} data-sub-mode-opt={m} />{m === '伝票' ? '会計伝票から参照' : '手入力'}</label>)}
-          <HelpTip size={14} text={[...(modeLocked ? ['登録した年度の翌年度からは、登録方法を変更できません'] : ['会計伝票から参照と手入力は、どちらか一方だけ使えます', '登録した年度の翌年度からは変更できません']), '手入力のときは、補助金総合計とうち償還補助金を登録の画面に直接入力します']} />
+          {modeLocked && <span data-sub-mode-locked style={{ fontSize: 13, fontWeight: 700, color: '#8a5a00', background: '#fff7e6', borderRadius: 6, padding: '2px 8px' }}>年度更新後のため変更できません</span>}
+          <HelpTip size={14} text={['会計伝票から参照と手入力は、どちらか一方だけ使えます', '登録した年度の翌年度からは変更できません', '手入力のときは、補助金総合計とうち償還補助金を登録の画面に直接入力します']} />
         </div>}
         {/* 手入力のときは、登録方法の切替と キャンセル／設定 だけにする（確認メモ #543）。手入力を選んだときの注意（確認メモ #545） */}
         {manualMode && <Notice tone="warn">手入力を選択すると、会計側の国庫補助金伝票との自動連係を行わず、国庫補助金を手入力で登録します。</Notice>}
@@ -1206,7 +1209,7 @@ export function DepreciationPage({ variant, accent }: Props) {
 
         {tab === 'disposal' && <BatchView accent={accent} dispCalc={dispCalc} assets={assets} preselected={sel} disposals={disposals} onExport={setExportSpec} onDone={(entries) => { setDisposals((d) => [...d, ...entries]); const moved = new Set(entries.filter((e) => e.proc === '移管(元)').map((e) => e.code)); const done = new Map(entries.map((e) => [e.code, { proc: e.proc, date: e.date }])); setAssets((as) => as.map((a) => (done.has(a.code) ? { ...a, disposal: done.get(a.code), ...(moved.has(a.code) ? { status: '移管年度' as const } : {}) } : a))); entries.forEach((e) => addLog('資産', e.code, `${Number(e.code)}:${e.name}`, `${e.proc}${e.to ? `：${e.to}へ` : ''}（${e.date}）`)); setSel(new Set()); setTab('assets'); const to = entries[0]?.to; toast.show(to ? `${entries.length} 件の固定資産を「${to}」へ移管しました（移管先の固定資産台帳に登録されます）` : `${entries.length} 件の処理を登録しました`); }} toast={toast.show} />}
         {tab === 'closing' && <ClosingView accent={accent} vouchers={vouchers} setVouchers={setVouchers} onCreated={(name, proc, n) => addLog('システム', '', name, `決算伝票作成（${proc}・${n}科目）`)} toast={toast.show} />}
-        {tab === 'transfer' && <TransferView accent={accent} assets={assets} onRegister={(rows) => { const added = rows.map((r): Asset => ({ code: r.code, name: r.name, account: '器具及び備品', acquired: r.date, life: 10, cost: r.cost, status: '移管取込', opening: r.cost, subsidy: r.subsidy, method: '定額法', qty: r.inQty, place: `移管元：${r.from}`, transferIn: true })); setAssets((as) => [...as, ...added]); added.forEach((a) => addLog('資産', a.code, `${Number(a.code)}:${a.name}`, '移管(先)取込み')); setTab('assets'); toast.show(`移管資産 ${rows.length} 件を登録しました`); }} toast={toast.show} />}
+        {tab === 'transfer' && <TransferView accent={accent} assets={assets} onRegister={(rows) => { const added = rows.map((r): Asset => ({ code: r.code, name: r.name, account: '器具及び備品', acquired: r.date, life: 10, cost: r.cost, status: '移管取込', opening: r.cost, subsidy: r.subsidy, method: '定額法', qty: r.inQty, place: `移管元：${r.from}`, transferIn: true, regFy: THIS_FY })); setAssets((as) => [...as, ...added]); added.forEach((a) => addLog('資産', a.code, `${Number(a.code)}:${a.name}`, '移管(先)取込み')); setTab('assets'); toast.show(`移管資産 ${rows.length} 件を登録しました`); }} toast={toast.show} />}
       </div>
 
       <ExplainModal open={manualOpen} onClose={() => setManualOpen(false)} accent={accent} title="減価償却のマニュアル" sections={DEP_MANUAL} source="減価償却システム 操作マニュアル（要約）" width={680} />
@@ -1416,7 +1419,8 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
   const fyStart = (f.useStart ? fiscalYearOf(f.startDate) : null) ?? fyAcq;
   const fy0 = Math.min(fyAcq, fyStart);
   /** 補助金の登録方法は、登録した年度だけ変えられる（年度更新の後は変えられない。確認メモ #532） */
-  const subModeLocked = !!asset && fyAcq < THIS_FY;
+  const regFy = asset ? regFyOf(asset) : THIS_FY;
+  const subModeLocked = regFy < THIS_FY;
   /** 取得した年度から償却を開始する年度までの年数（この間は償却しない） */
   const lag = Math.max(0, fyStart - fyAcq);
   /** 当期にあたる行（償却を開始する年度を先頭の行として数える） */
@@ -1551,7 +1555,7 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
   const box: CSSProperties = capexFor ? { border: '1px solid #e3c065', background: '#fff6d6', borderRadius: 10, padding: 10 } : { border: '1px solid #f0c8cc', background: '#fff5f6', borderRadius: 10, padding: 10 };
   const btn = (color = '#5b6773', solid = false): CSSProperties => ({ padding: '7px 12px', borderRadius: 7, border: '1px solid ' + (solid ? color : '#cfd8e0'), background: solid ? color : '#fff', color: solid ? '#fff' : color, fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' });
   const tag = (t: string) => <span style={{ fontSize: 12, fontWeight: 700, padding: '2px 7px', borderRadius: 6, background: '#e8f0fb', color: '#2c5f9e', whiteSpace: 'nowrap' }}>{t}</span>;
-  const current = (): Asset => ({ code: f.code, name: f.name.trim() || '（未入力）', account: f.account, acquired: f.acquired, life, cost: totalCost, status: f.disposal === '移管(元)' || asset?.status === '移管年度' ? '移管年度' : asset?.status === '移管取込' ? '移管取込' : f.method === '減価償却対象外' || !life ? '対象外' : E <= floorV ? '償却終了' : '償却中', opening: A + B, subsidy: sub, method: f.method, qty, place: f.place, purpose: f.purpose, transferIn: asset?.transferIn || f.transferNew, depStart: f.useStart && f.startDate.trim() ? f.startDate.trim() : undefined, manualRows: manual ? mRows : asset?.manualRows, manual: manual || asset?.manual || undefined, capexOf: capexFor?.parent.code ?? asset?.capexOf, capexKind: capexFor?.kind ?? asset?.capexKind, rate: manual ? f.rate.trim() || undefined : asset?.rate, subMode, disposal: f.disposal !== '設定なし' ? { proc: f.disposal, date: f.disposalDate } : undefined });
+  const current = (): Asset => ({ code: f.code, name: f.name.trim() || '（未入力）', account: f.account, acquired: f.acquired, life, cost: totalCost, status: f.disposal === '移管(元)' || asset?.status === '移管年度' ? '移管年度' : asset?.status === '移管取込' ? '移管取込' : f.method === '減価償却対象外' || !life ? '対象外' : E <= floorV ? '償却終了' : '償却中', opening: A + B, subsidy: sub, method: f.method, qty, place: f.place, purpose: f.purpose, transferIn: asset?.transferIn || f.transferNew, depStart: f.useStart && f.startDate.trim() ? f.startDate.trim() : undefined, manualRows: manual ? mRows : asset?.manualRows, manual: manual || asset?.manual || undefined, capexOf: capexFor?.parent.code ?? asset?.capexOf, capexKind: capexFor?.kind ?? asset?.capexKind, rate: manual ? f.rate.trim() || undefined : asset?.rate, subMode, regFy, disposal: f.disposal !== '設定なし' ? { proc: f.disposal, date: f.disposalDate } : undefined });
   const save = (next?: boolean) => {
     if (!f.name.trim()) return toast('資産名称を入力してください');
     if (!cost) return toast('取得価額（数量×単価）を入力してください');
@@ -1839,7 +1843,8 @@ function EquipForm({ edit, accent, equips, sortItems, imageSrc, onSave, onCancel
   const [subsidies, setSubsidies] = useState<SubsidyRow[]>([]);
   /** 補助金の登録方法（固定資産と同じ。既定は会計伝票の参照、登録した年度だけ変更できる。確認メモ #532） */
   const [subMode, setSubMode] = useState<SubMode>(edit?.subMode ?? '伝票');
-  const subModeLocked = !!edit && (fiscalYearOf(edit.acquired) ?? THIS_FY) < THIS_FY;
+  const regFy = edit ? regFyOf(edit) : THIS_FY;
+  const subModeLocked = regFy < THIS_FY;
   const [subOpen, setSubOpen] = useState(false);
   const num = numOf;
   const total = num(f.qty) * num(f.unit);
@@ -1879,7 +1884,7 @@ function EquipForm({ edit, accent, equips, sortItems, imageSrc, onSave, onCancel
           <button type="button" className="btn-outline" onClick={() => onLog(f.code)} style={btn()}>操作ログ・詳細情報</button>
           <button type="button" className="btn-outline" onClick={() => onImage(f.code, f.name)} style={{ ...btn(), display: 'inline-flex', alignItems: 'center', gap: 6 }}>{img && <img src={img} alt="" style={{ width: 18, height: 18, objectFit: 'cover', borderRadius: 3 }} />}備品画像</button>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-            <button type="button" className="submit-btn" onClick={() => { if (!f.name.trim()) return toast('備品名称を入力してください'); if (!total) return toast('取得価額を入力してください'); onSave({ code: f.code, name: f.name.trim(), acquired: f.acquired, cost: total, account: f.account || undefined, qty: num(f.qty), subsidy: num(f.subsidy), sort: f.sort || undefined, disposal: f.disposal, disposalAmt: f.disposalAmt, disposalDate: f.disposalDate, subMode }); if (edit) return; setF({ ...f, code: String(num(f.code) + 1).padStart(5, '0'), name: '', unit: '', subsidy: '0' }); setSubsidies([]); }} style={{ ...btn(accent, true), padding: '9px 26px', fontSize: 14 }}>登録</button>
+            <button type="button" className="submit-btn" onClick={() => { if (!f.name.trim()) return toast('備品名称を入力してください'); if (!total) return toast('取得価額を入力してください'); onSave({ code: f.code, name: f.name.trim(), acquired: f.acquired, cost: total, account: f.account || undefined, qty: num(f.qty), subsidy: num(f.subsidy), sort: f.sort || undefined, disposal: f.disposal, disposalAmt: f.disposalAmt, disposalDate: f.disposalDate, subMode, regFy }); if (edit) return; setF({ ...f, code: String(num(f.code) + 1).padStart(5, '0'), name: '', unit: '', subsidy: '0' }); setSubsidies([]); }} style={{ ...btn(accent, true), padding: '9px 26px', fontSize: 14 }}>登録</button>
             <button type="button" onClick={onCancel} style={{ ...btn(), padding: '9px 20px', fontSize: 14 }}>キャンセル</button>
           </div>
         </div>
