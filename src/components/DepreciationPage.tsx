@@ -789,25 +789,85 @@ function CapexChoiceModal({ parent, onPick, onClose }: { parent: Asset; onPick: 
   );
 }
 
-interface MethodDetail { dep: RoundMode; sub: RoundMode; memo: number; residualRate: number; prorate: '取得月から' | '取得の翌月から'; digits: '3桁' | '4桁' }
-const DEFAULT_DETAIL = (m: string): MethodDetail => ({ dep: '切捨て', sub: '切捨て', memo: 1, residualRate: m.startsWith('旧定額法') ? 10 : 0, prorate: '取得月から', digits: '3桁' });
-/** 償却方法ごとの詳細設定（動作環境設定） */
+/** 端数処理の種類（確認メモ #557。どの計算の段階でも同じ選択肢） */
+const FRAC_MODES = ['なし', '1円未満切り捨て', '1円未満切り上げ', '1円未満四捨五入', '10円未満切り捨て', '10円未満切り上げ', '100円未満切り捨て', '100円未満切り上げ', '1,000円未満切り捨て', '1,000円未満切り上げ'] as const;
+type FracMode = (typeof FRAC_MODES)[number];
+/** 計算式の 3 か所（減価償却額／1か月あたりの減価償却額／当期減価償却額）の端数処理 */
+type FracSteps = [FracMode, FracMode, FracMode];
+/** 償却方法ごとの端数処理設定（現行の減価償却計算式のどこで端数処理をするか。確認メモ #557） */
+interface MethodDetail {
+  /** 計算１（償却率で計算） */ calc1: FracSteps;
+  /** 計算２（耐用年数で計算） */ calc2: FracSteps;
+  /** 備忘価額（単価）の円：取得価額分／国庫補助金分 */ memoCost: number; memoSub: number;
+  /** 残存価額の％：取得価額分／国庫補助金分 */ residualCost: number; residualSub: number;
+  /** 残価保証額の％：取得価額分／国庫補助金分 */ guaranteeCost: number; guaranteeSub: number;
+}
+const ENV_METHODS = ['定額法', '旧定額法', '旧定額法（備忘）', 'リース定額法'] as const;
+const DEFAULT_STEPS: FracSteps = ['1円未満切り捨て', '1円未満切り捨て', '1円未満切り捨て'];
+const DEFAULT_DETAIL = (): MethodDetail => ({ calc1: [...DEFAULT_STEPS], calc2: [...DEFAULT_STEPS], memoCost: 1, memoSub: 0, residualCost: 10, residualSub: 0, guaranteeCost: 0, guaranteeSub: 0 });
+/** 償却方法で使う設定（備忘価額・残存価額・残価保証額、計算１があるか） */
+const methodUses = (m: string) => ({ calc1: m !== 'リース定額法', memo: m === '定額法' || m === '旧定額法（備忘）', residual: m === '旧定額法' || m === '旧定額法（備忘）', guarantee: m === 'リース定額法' });
+/** 一覧に出す要約 */
+const detailSummary = (m: string, d: MethodDetail) => {
+  const u = methodUses(m);
+  return [u.memo && `備忘価額 ${d.memoCost}円／${d.memoSub}円`, u.residual && `残存価額 ${d.residualCost}%／${d.residualSub}%`, u.guarantee && `残価保証額 ${d.guaranteeCost}%／${d.guaranteeSub}%`].filter(Boolean).join('　');
+};
+/** 償却方法ごとの端数処理設定（動作環境設定）。計算式の各段階に端数処理を選ぶ（確認メモ #557） */
 function MethodDetailModal({ method, value, onClose, onSave, accent }: { method: string; value: MethodDetail; onClose: () => void; onSave: (v: MethodDetail) => void; accent: string }) {
   const [v, setV] = useState<MethodDetail>(value);
-  const radios = (key: 'dep' | 'sub') => (['切捨て', '四捨五入', '切上げ'] as RoundMode[]).map((m) => <label key={m} style={{ display: 'inline-flex', gap: 5, alignItems: 'center', fontSize: 14, marginRight: 14 }}><input type="radio" name={'md-' + key} checked={v[key] === m} onChange={() => setV({ ...v, [key]: m })} />{m}</label>);
-  const old = method.startsWith('旧定額法');
+  const u = methodUses(method);
+  const fracSel = (key: 'calc1' | 'calc2', i: number, label: string) => (
+    <select aria-label={label} data-frac={`${key}-${i}`} value={v[key][i]} onChange={(e) => setV({ ...v, [key]: v[key].map((x, k) => (k === i ? (e.target.value as FracMode) : x)) as FracSteps })} style={{ ...IN, width: 'auto', padding: '4px 6px', fontSize: 13 }}>{FRAC_MODES.map((o) => <option key={o}>{o}</option>)}</select>
+  );
+  const op: CSSProperties = { fontSize: 14, color: '#22303c', whiteSpace: 'nowrap' };
+  const formula = (key: 'calc1' | 'calc2', title: string, first: string) => (
+    <div data-frac-formula={key} style={{ border: '1px solid #e2e8ee', borderRadius: 10, padding: '10px 12px' }}>
+      <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 8 }}>{title}</div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 6px' }}>
+        <span style={op}>{first}＝ 減価償却額</span>{fracSel(key, 0, `${title}：減価償却額の端数処理`)}
+        <span style={op}>÷ 12 ＝ 1か月あたりの減価償却額</span>{fracSel(key, 1, `${title}：1か月あたりの減価償却額の端数処理`)}
+        <span style={op}>× 減価償却月数 ＝ 当期減価償却額</span>{fracSel(key, 2, `${title}：当期減価償却額の端数処理`)}
+      </div>
+    </div>
+  );
+  const pair = (label: string, unit: string, a: keyof MethodDetail, b: keyof MethodDetail) => (
+    <div data-frac-param={label} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 14 }}>
+      <span style={{ fontWeight: 700, minWidth: 130 }}>{label}</span>
+      <span>取得価額分</span><input className="field-input" aria-label={`${label}（取得価額分）`} value={String(v[a])} onChange={(e) => setV({ ...v, [a]: numOf(e.target.value) })} inputMode="numeric" style={{ ...IN_NUM, width: 80 }} /><span>{unit}</span>
+      <span style={{ marginLeft: 12 }}>国庫補助金分</span><input className="field-input" aria-label={`${label}（国庫補助金分）`} value={String(v[b])} onChange={(e) => setV({ ...v, [b]: numOf(e.target.value) })} inputMode="numeric" style={{ ...IN_NUM, width: 80 }} /><span>{unit}</span>
+    </div>
+  );
   return (
-    <Modal open onClose={onClose} width={600} title={`${method} の詳細設定`}>
-      <div style={{ padding: '12px 22px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div><span style={LBL}>減価償却費の端数</span>{radios('dep')}</div>
-        <div><span style={LBL}>国庫補助金等取崩額の端数</span>{radios('sub')}</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-          <div><span style={LBL}>備忘価額（円）</span><input className="field-input" value={v.memo} onChange={(e) => setV({ ...v, memo: numOf(e.target.value) })} inputMode="numeric" style={IN_NUM} /></div>
-          <div><span style={LBL}>残存価額率（%）{!old && '　※旧定額法のみ'}</span><input className="field-input" value={v.residualRate} onChange={(e) => setV({ ...v, residualRate: numOf(e.target.value) })} inputMode="numeric" disabled={!old} style={{ ...IN_NUM, background: old ? '#fff' : '#f5f7f9' }} /></div>
-          <div><span style={LBL}>期中取得の月按分</span><select value={v.prorate} onChange={(e) => setV({ ...v, prorate: e.target.value as MethodDetail['prorate'] })} style={IN}><option>取得月から</option><option>取得の翌月から</option></select></div>
-          <div><span style={LBL}>償却率の小数桁数</span><select value={v.digits} onChange={(e) => setV({ ...v, digits: e.target.value as MethodDetail['digits'] })} style={IN}><option>3桁</option><option>4桁</option></select></div>
+    <Modal open onClose={onClose} width={900} title={`${method}の端数処理設定`}>
+      <div data-method-detail={method} style={{ padding: '12px 22px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {u.calc1 && formula('calc1', '計算１（償却率で計算）', '取得価額 × 償却率 ')}
+        {formula('calc2', u.calc1 ? '計算２（耐用年数で計算）' : '計算（耐用年数で計算）', '取得価額 ÷ 耐用年数 ')}
+        <div style={{ display: 'grid', gap: 8 }}>
+          {u.residual && pair('残存価額', '％', 'residualCost', 'residualSub')}
+          {u.memo && pair('備忘価額（単価）', '円', 'memoCost', 'memoSub')}
+          {u.guarantee && pair('残価保証額', '％', 'guaranteeCost', 'guaranteeSub')}
         </div>
         <div style={FOOT}><button type="button" onClick={onClose} style={BTN()}>キャンセル</button><button type="button" className="submit-btn" onClick={() => { onSave(v); onClose(); }} style={BTN(accent, true)}>設定</button></div>
+      </div>
+    </Modal>
+  );
+}
+
+/** 備忘価額0円設定（確認メモ #555）。チェックを付けた科目は、固定資産の登録で選ぶと備忘価額を 0 円にする */
+function ZeroMemoModal({ value, onClose, onSave, accent }: { value: string[]; onClose: () => void; onSave: (v: string[]) => void; accent: string }) {
+  const [sel, setSel] = useState<string[]>(value);
+  return (
+    <Modal open onClose={onClose} width={520} title="備忘価額0円設定">
+      <div data-zero-memo style={{ padding: '12px 22px 18px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: '#8290a0' }}>科目</span>
+          <span style={{ fontSize: 12, color: '#8290a0' }}>{sel.length} / {FA_ACCOUNTS.length} 件</span>
+          <HelpTip size={14} text="チェックを付けた科目を固定資産の登録で選ぶと、備忘価額を 0 円にします" />
+        </div>
+        <div role="listbox" aria-multiselectable aria-label="科目" style={{ border: '1px solid #e2e8ee', borderRadius: 10, maxHeight: 320, overflow: 'auto', padding: '4px 0' }}>
+          {FA_ACCOUNTS.map((a) => { const on = sel.includes(a); return <label key={a} role="option" aria-selected={on} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14, padding: '6px 12px', cursor: 'pointer', background: on ? '#eef4fb' : undefined }}><input type="checkbox" data-zero-memo-acc={a} checked={on} onChange={() => setSel((s) => (on ? s.filter((x) => x !== a) : FA_ACCOUNTS.filter((x) => x === a || s.includes(x))))} style={{ accentColor: accent }} />{a}</label>; })}
+        </div>
+        <div style={FOOT}><button type="button" onClick={onClose} style={BTN()}>キャンセル</button><button type="button" className="submit-btn" data-zero-memo-save onClick={() => { onSave(sel); onClose(); }} style={BTN(accent, true)}>保存</button></div>
       </div>
     </Modal>
   );
@@ -943,6 +1003,8 @@ export function DepreciationPage({ variant, accent }: Props) {
   const [exportSpec, setExportSpec] = useState<ExportSpec | null>(null);
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [dispCalc, setDispCalc] = useState<DispCalc>('除却月／移管月まで（月按分する）');
+  /** 備忘価額0円設定の科目（確認メモ #555） */
+  const [zeroMemo, setZeroMemo] = useState<string[]>([]);
   // 一覧の並べ替え（確認メモ #296）
   const [assetSort, setAssetSort] = useState<SortState>(null);
   const [equipSort, setEquipSort] = useState<SortState>(null);
@@ -1064,7 +1126,7 @@ export function DepreciationPage({ variant, accent }: Props) {
             </div>
             <HelpTip style={{ marginLeft: 'auto' }} text="右の「一覧パネル」で、登録済みの固定資産・備品を確認できます" />
           </div>
-          <AssetForm key={assetFormKey} accent={accent} asset={assetModal.asset} manual={assetModal.manual} dispCalc={dispCalc} onAddCapex={addCapex} sortItems={sortItems} nextCode={String(assets.reduce((m, a) => Math.max(m, Number(a.code) < 10000 ? Number(a.code) : 0), 0) + 1).padStart(5, '0')} images={images} onSave={saveAsset} onCancel={closeAssetPage} onReport={openReport} onLog={(code) => openLog('資産', code)} onImage={(code, name) => setImgTarget({ key: 'A:' + code, title: `資産画像：${name || code}` })} toast={toast.show} />
+          <AssetForm key={assetFormKey} zeroMemo={zeroMemo} accent={accent} asset={assetModal.asset} manual={assetModal.manual} dispCalc={dispCalc} onAddCapex={addCapex} sortItems={sortItems} nextCode={String(assets.reduce((m, a) => Math.max(m, Number(a.code) < 10000 ? Number(a.code) : 0), 0) + 1).padStart(5, '0')} images={images} onSave={saveAsset} onCancel={closeAssetPage} onReport={openReport} onLog={(code) => openLog('資産', code)} onImage={(code, name) => setImgTarget({ key: 'A:' + code, title: `資産画像：${name || code}` })} toast={toast.show} />
         </div>
       )}
       {assetModal.open && <AssetListPanel accent={accent} assets={assets} equips={equips} collapsed={panelCollapsed} onToggle={togglePanel} top={pageTop} currentCode={assetModal.asset?.code} />}
@@ -1219,7 +1281,7 @@ export function DepreciationPage({ variant, accent }: Props) {
       </Modal>
 
       <Modal open={envOpen} onClose={() => setEnvOpen(false)} width={860} title="環境設定">
-        {envOpen && <EnvSettings accent={accent} dispCalc={dispCalc} onDispCalc={setDispCalc} sortItems={sortItems} onSortItems={setSortItems} onClose={() => setEnvOpen(false)} onSaved={(desc) => addLog('システム', '', '動作環境設定', `登録（${desc}）`)} toast={toast.show} />}
+        {envOpen && <EnvSettings accent={accent} dispCalc={dispCalc} onDispCalc={setDispCalc} sortItems={sortItems} onSortItems={setSortItems} zeroMemo={zeroMemo} onZeroMemo={setZeroMemo} onClose={() => setEnvOpen(false)} onSaved={(desc) => addLog('システム', '', '動作環境設定', `登録（${desc}）`)} toast={toast.show} />}
       </Modal>
 
       {/* 操作ログ・詳細情報 */}
@@ -1343,7 +1405,7 @@ function AssetDetail({ accent, asset, imageSrc, onClose, onEdit, onPrint, onDele
 }
 
 /* ================= 固定資産登録 ================= */
-function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onReset, sortItems, nextCode, images, onSave, onCancel, onReport, onLog, onImage, toast }: { accent: string; asset: Asset | null; manual: boolean; dispCalc: DispCalc; /** 資本的支出の登録画面として開く */ capexFor?: { kind: CapexKind; parent: Asset }; onAddCapex?: (a: Asset) => void; /** 変更リセット（資本的支出の登録画面） */ onReset?: () => void; sortItems: SortItem[]; nextCode: string; /** 資産画像（資産コードごと）。新規の登録でも、入力中の資産コードの画像を枠に出す（確認メモ #540） */ images?: Record<string, string>; onSave: (a: Asset, note?: string, next?: boolean) => void; onCancel: () => void; onReport: (name: string, single?: Asset) => void; onLog: (code: string) => void; onImage: (code: string, name: string) => void; toast: (m: string) => void }) {
+function AssetForm({ zeroMemo = [], accent, asset, manual, dispCalc, capexFor, onAddCapex, onReset, sortItems, nextCode, images, onSave, onCancel, onReport, onLog, onImage, toast }: { /** 備忘価額0円設定の科目（確認メモ #555） */ zeroMemo?: string[]; accent: string; asset: Asset | null; manual: boolean; dispCalc: DispCalc; /** 資本的支出の登録画面として開く */ capexFor?: { kind: CapexKind; parent: Asset }; onAddCapex?: (a: Asset) => void; /** 変更リセット（資本的支出の登録画面） */ onReset?: () => void; sortItems: SortItem[]; nextCode: string; /** 資産画像（資産コードごと）。新規の登録でも、入力中の資産コードの画像を枠に出す（確認メモ #540） */ images?: Record<string, string>; onSave: (a: Asset, note?: string, next?: boolean) => void; onCancel: () => void; onReport: (name: string, single?: Asset) => void; onLog: (code: string) => void; onImage: (code: string, name: string) => void; toast: (m: string) => void }) {
   const [f, setF] = useState({
     code: asset?.code ?? nextCode,
     sort: sortFor(sortItems, asset?.account ?? capexFor?.parent.account ?? '器具及び備品'),
@@ -1356,7 +1418,7 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
     rate: asset?.rate ?? '',
     qty: asset ? String(asset.qty) : '1',
     unit: asset ? String(Math.floor(asset.cost / Math.max(1, asset.qty))) : '',
-    memo: '1',
+    memo: !asset && zeroMemo.includes(capexFor?.parent.account ?? '器具及び備品') ? '0' : '1',
     residual: '0',
     /** リース定額法の残価保証額（確認メモ #549） */
     guarantee: '0',
@@ -1398,8 +1460,9 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
        旧定額法（備忘）… 両方（残存価額まで償却した後、備忘価額まで償却する）／減価償却対象外 … どちらも入力しない
        リース定額法 … 備忘価額・残存価額の代わりに残価保証額 */
   const isLease = f.method === 'リース定額法';
-  const memoOn = f.method === '定額法' || f.method === '旧定額法（備忘）';
-  const residualOn = f.method === '旧定額法' || f.method === '旧定額法（備忘）';
+  // 全項目手入力では、償却方法によらず備忘価額・残存価額とも入力できる（確認メモ #556）
+  const memoOn = manual || f.method === '定額法' || f.method === '旧定額法（備忘）';
+  const residualOn = manual || f.method === '旧定額法' || f.method === '旧定額法（備忘）';
   const memoV = memoOn ? num(f.memo) : 0;
   const residualV = isLease ? num(f.guarantee) : residualOn ? num(f.residual) : 0;
   /** 耐用年数で割る前に取得価額から引く額（償却を終える金額） */
@@ -1637,7 +1700,7 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
           <div className="asset-top-grid">
             <div><span style={lbl}>資産コード</span><input className="field-input" value={f.code} onChange={(e) => set('code', e.target.value)} title="新規の登録では自動で採番します。手入力で変更できます" style={{ ...input, background: '#fff9c4', fontWeight: 700 }} /></div>
             <div><span style={lbl}>並び順項目</span><select value={f.sort} onChange={(e) => set('sort', e.target.value)} style={input}>{sortItems.map((o) => <option key={o.code} value={o.code}>{sortLabel(o)}</option>)}</select></div>
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>科目</span><select value={f.account} onChange={(e) => set('account', e.target.value)} style={input}>{FA_ACCOUNTS.map((o) => <option key={o}>{o}</option>)}</select></div>
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>科目</span><select value={f.account} onChange={(e) => { const v = e.target.value; setF((x) => ({ ...x, account: v, memo: zeroMemo.includes(v) ? '0' : zeroMemo.includes(x.account) ? '1' : x.memo })); }} style={input}>{FA_ACCOUNTS.map((o) => <option key={o}>{o}</option>)}</select></div>
             <div style={{ gridColumn: 'span 2' }}><span style={lbl}>取得年月日</span><WarekiDate value={f.acquired} onChange={(v) => set('acquired', v)} accent={accent} /></div>
             <div style={{ gridColumn: 'span 2' }}><span style={lbl}>資産名称</span><input className="field-input ring" value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="例：調理室エアコン" style={input} /></div>
             {/* 「償却開始年月日を使用する」を入れると、年月日の入力欄を別枠（黄色の枠）で出す（確認メモ #64） */}
@@ -1828,7 +1891,7 @@ function AssetForm({ accent, asset, manual, dispCalc, capexFor, onAddCapex, onRe
       {dlg === 'capexPick' && asset && <CapexChoiceModal parent={asset} onClose={() => setDlg('')} onPick={(k) => { setDlg(''); setCapexKey((n) => n + 1); setCapexKind(k); }} />}
       {capexKind && asset && (
         <Modal open onClose={() => setCapexKind(null)} width={1540} style={{ maxHeight: 'calc(100vh - 48px)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }} title={<>資本的支出の登録<span style={{ marginLeft: 8, fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 8, background: '#b7791f', color: '#fff' }}>{CAPEX_LABEL[capexKind]}</span></>}>
-          <AssetForm key={capexKey} accent={accent} asset={null} manual={false} dispCalc={dispCalc} capexFor={{ kind: capexKind, parent: asset }} sortItems={sortItems} nextCode={nextCode} onSave={(a) => { onAddCapex?.(a); setCapexKind(null); }} onReset={() => setCapexKey((n) => n + 1)} onCancel={() => setCapexKind(null)} onReport={onReport} onLog={onLog} onImage={onImage} toast={toast} />
+          <AssetForm key={capexKey} zeroMemo={zeroMemo} accent={accent} asset={null} manual={false} dispCalc={dispCalc} capexFor={{ kind: capexKind, parent: asset }} sortItems={sortItems} nextCode={nextCode} onSave={(a) => { onAddCapex?.(a); setCapexKind(null); }} onReset={() => setCapexKey((n) => n + 1)} onCancel={() => setCapexKind(null)} onReport={onReport} onLog={onLog} onImage={onImage} toast={toast} />
         </Modal>
       )}
     </div>
@@ -2304,10 +2367,10 @@ function TransferView({ accent, assets, onRegister, toast }: { accent: string; a
 }
 
 /* ================= 動作環境設定 ================= */
-function EnvSettings({ accent, dispCalc, onDispCalc, sortItems, onSortItems, onClose, onSaved, toast }: { accent: string; dispCalc: DispCalc; onDispCalc: (v: DispCalc) => void; sortItems: SortItem[]; onSortItems: (items: SortItem[]) => void; onClose: () => void; onSaved: (desc: string) => void; toast: (m: string) => void }) {
-  const METHODS = ['定額法', '旧定額法(備忘価額まで)', '旧定額法(残存価額まで)', 'リース定額法'];
+function EnvSettings({ accent, dispCalc, onDispCalc, sortItems, onSortItems, zeroMemo, onZeroMemo, onClose, onSaved, toast }: { accent: string; dispCalc: DispCalc; onDispCalc: (v: DispCalc) => void; sortItems: SortItem[]; onSortItems: (items: SortItem[]) => void; /** 備忘価額0円設定の科目（確認メモ #555） */ zeroMemo: string[]; onZeroMemo: (v: string[]) => void; onClose: () => void; onSaved: (desc: string) => void; toast: (m: string) => void }) {
   const [s, setS] = useState({ method: '定額法', dep: '償却率を乗ずる方法', sub: '償却率を乗ずる方法', byDate: false, disposal: dispCalc as string, zero: true, gengo: true, shade: '#eef9fb', line: '#ff7a00' });
-  const [details, setDetails] = useState<Record<string, MethodDetail>>(() => Object.fromEntries(METHODS.map((m) => [m, DEFAULT_DETAIL(m)])));
+  const [details, setDetails] = useState<Record<string, MethodDetail>>(() => Object.fromEntries(ENV_METHODS.map((m) => [m, DEFAULT_DETAIL()])));
+  const [zeroOpen, setZeroOpen] = useState(false);
   const [detailFor, setDetailFor] = useState<string | null>(null);
   const [sortOpen, setSortOpen] = useState(false);
   const shadeRef = useRef<HTMLInputElement>(null);
@@ -2322,7 +2385,7 @@ function EnvSettings({ accent, dispCalc, onDispCalc, sortItems, onSortItems, onC
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, marginBottom: 8 }}>①償却方法 <select value={s.method} onChange={(e) => setS({ ...s, method: e.target.value })} style={{ padding: '6px 10px', border: '1px solid #cfd8e0', borderRadius: 7, fontFamily: 'inherit', fontSize: 14, width: 260 }}>{['定額法', '旧定額法', 'リース定額法'].map((o) => <option key={o}>{o}</option>)}</select></div>
         <div style={{ fontSize: 14, marginBottom: 6 }}>②端数処理その他設定</div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 14 }}>
-          {METHODS.map((m) => { const d = details[m]; return <div key={m} style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ flex: 1 }}>{m}<span style={{ display: 'block', fontSize: 12, color: '#7a8794' }}>償却額 {d.dep}／取崩額 {d.sub}／備忘価額 {d.memo}円{d.residualRate ? `／残存 ${d.residualRate}%` : ''}／{d.prorate}</span></span><button type="button" className="btn-outline" onClick={() => setDetailFor(m)} style={btn()}>詳細設定</button></div>; })}
+          {ENV_METHODS.map((m) => <div key={m} data-env-method={m} style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ flex: 1 }}>{m}<span style={{ display: 'block', fontSize: 12, color: '#7a8794' }}>{detailSummary(m, details[m])}</span></span><button type="button" className="btn-outline" onClick={() => setDetailFor(m)} style={btn()}>詳細設定</button></div>)}
         </div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12 }}>
@@ -2338,6 +2401,9 @@ function EnvSettings({ accent, dispCalc, onDispCalc, sortItems, onSortItems, onC
           <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 8 }}>諸設定</div>
           <button type="button" className="btn-outline" onClick={() => setSortOpen(true)} style={btn()}>並び順項目マスタ</button>
           <div style={{ fontSize: 12, color: '#7a8794', marginTop: 6, lineHeight: 1.6 }}>{sortItems.length} 項目：{sortItems.map(sortLabel).join('、')}</div>
+          {/* 備忘価額0円設定：チェックした科目は固定資産の登録で備忘価額を 0 円にする（確認メモ #555） */}
+          <button type="button" className="btn-outline" data-zero-memo-open onClick={() => setZeroOpen(true)} style={{ ...btn(), marginTop: 10 }}>備忘価額0円設定</button>
+          <div style={{ fontSize: 12, color: '#7a8794', marginTop: 6, lineHeight: 1.6 }}>{zeroMemo.length ? zeroMemo.join('、') : '設定なし'}</div>
         </div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -2369,6 +2435,7 @@ function EnvSettings({ accent, dispCalc, onDispCalc, sortItems, onSortItems, onC
       </div>
       {detailFor && <MethodDetailModal accent={accent} method={detailFor} value={details[detailFor]} onClose={() => setDetailFor(null)} onSave={(v) => { setDetails((d) => ({ ...d, [detailFor]: v })); toast(`${detailFor} の詳細設定を保存しました`); }} />}
       {sortOpen && <SortMasterModal accent={accent} items={sortItems} toast={toast} onClose={() => setSortOpen(false)} onSave={(items) => { onSortItems(items); toast('並び順項目マスタを登録しました'); }} />}
+      {zeroOpen && <ZeroMemoModal accent={accent} value={zeroMemo} onClose={() => setZeroOpen(false)} onSave={(v) => { onZeroMemo(v); toast('備忘価額0円設定を保存しました'); }} />}
     </div>
   );
 }

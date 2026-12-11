@@ -17,7 +17,7 @@ export type DetailItem =
   | { k: string; t: 'select'; label: string; options: string[]; def?: string; note?: string; when?: DetailWhen }
   | { k: string; t: 'text'; label: string; def?: string; placeholder?: string; width?: number; note?: string; when?: DetailWhen; /** 入力できる文字数 */ max?: number }
   /** リストボックス（複数を選ぶ。値は選んだ項目を LIST_SEP でつないだ文字列。確認メモ #405） */
-  | { k: string; t: 'list'; label: string; options: string[]; def?: string; rows?: number; note?: string; when?: DetailWhen }
+  | { k: string; t: 'list'; label: string; options: string[]; def?: string; rows?: number; note?: string; when?: DetailWhen; /** 同時に選べる数の上限 */ max?: number }
   /** スピンボタン（数値を直接入力でき、▲▼で step ずつ増減する。確認メモ #421） */
   | { k: string; t: 'spin'; label: string; def?: string; min: number; max: number; step: number; unit?: string; note?: string; when?: DetailWhen; /** 横に並べる短い欄（範囲の表示を省く。確認メモ #460） */ compact?: boolean }
   /** フォントの行：書体（値は k）と文字サイズ（値は k + 'Size'）を1行で選ぶ。ヘッダー・科目・金額などを行ごとに設定する（確認メモ #424） */
@@ -49,7 +49,7 @@ const sel = (k: string, label: string, options: string[], def?: string, note?: s
 const txt = (k: string, label: string, def = '', placeholder?: string, width?: number): DetailItem => ({ k, t: 'text', label, def, placeholder, width });
 /** リストボックスの値の区切り */
 export const LIST_SEP = '\n';
-const lst = (k: string, label: string, options: string[], def: string[] = [], rows = 8): DetailItem => ({ k, t: 'list', label, options, def: def.join(LIST_SEP), rows });
+const lst = (k: string, label: string, options: string[], def: string[] = [], rows = 8, max?: number): DetailItem => ({ k, t: 'list', label, options, def: def.join(LIST_SEP), rows, ...(max != null ? { max } : {}) });
 /** 行送り（mm）のスピンボタン。枠の見出し「行送り」と同じ名前なので小見出しは出さない（確認メモ #421） */
 /** フォントの行（書体と文字サイズ）。確認メモ #424 */
 export const FONT_FACES = ['ＭＳ 明朝', 'ＭＳ ゴシック', 'ＭＳ Ｐ明朝', 'ＭＳ Ｐゴシック'];
@@ -276,6 +276,18 @@ const D: Record<string, DetailSection[]> = {
     { title: '印刷条件', items: [rad('unit', '単位', ['円', '千円', '万円', '百万円']), sel('graphs', 'グラフ数（1ページ）', ['3', '4', '5', '6', '7', '8'], '6')] },
     { title: '印刷項目', items: [chk('title', 'タイトルを印刷する', true), chk('area', '伝票入力区分名を印刷する', true), chk('scale', '縦軸スケールを自動調整する', true), chk('avg', '平均値を表示する')] },
     { title: '分析項目', items: [lst('items', '分析項目', ANALYSIS_ITEMS.map((a) => a.name), ANALYSIS_ITEMS.slice(0, 6).map((a) => a.name))] },
+  ],
+  // 財務分析シート：財務分析グラフと同じ分析項目のリスト（確認メモ #554）
+  analysisSheet: [
+    { title: '印刷条件', items: [rad('unit', '単位', ['円', '千円', '百万円']), sel('graphs', 'グラフ数（1ページ）', ['3', '4', '5', '6', '7', '8'], '6')] },
+    { title: '印刷項目', items: [chk('title', 'タイトルを印刷する', true), chk('area', '伝票入力区分名を印刷する', true), chk('scale', '縦軸スケールを自動調整する', true), chk('avg', '平均値を表示する')] },
+    { title: '分析項目', items: [lst('items', '分析項目', ANALYSIS_ITEMS.map((a) => a.name), ANALYSIS_ITEMS.slice(0, 6).map((a) => a.name))] },
+  ],
+  // 基本チェック表：分析項目のリスト。同時に選べるのは 3 つまで（確認メモ #553）
+  basicCheck: [
+    { title: '印刷条件', items: [rad('unit', '単位', ['円', '千円', '百万円']), sel('graphs', 'グラフ数（1ページ）', ['3', '4', '5', '6', '7', '8'], '6')] },
+    { title: '印刷項目', items: [chk('title', 'タイトルを印刷する', true), chk('area', '伝票入力区分名を印刷する', true), chk('scale', '縦軸スケールを自動調整する', true), chk('avg', '平均値を表示する')] },
+    { title: '分析項目', items: [lst('items', '分析項目', ANALYSIS_ITEMS.map((a) => a.name), ANALYSIS_ITEMS.slice(0, 3).map((a) => a.name), 8, 3)] },
   ],
   // 前年度同月対比表：現行の詳細設定どおり（確認メモ #408／#409、Windows の現行画面で確認 11/26）。0データは「印刷項目」の先頭
   analysisYoY: [
@@ -575,10 +587,10 @@ export const REPORTS: ReportDef[] = [
   ]),
   ...group('経営分析', '経営分析', [
     ...([['財務分析一覧表', '各種財務分析事項の5年間の推移を一覧表形式で確認'], ['財務分析グラフ', '各種財務分析事項の10年間の推移を棒グラフで確認'], ['財務分析シート', '当年度の各種財務分析事項を円グラフで確認'], ['基本チェック表', '財務3表および選択した財務分析事項のグラフを確認'], ['経年推移グラフ', '各科目毎の推移を年別に棒グラフで確認'], ['経月推移グラフ', '各科目毎の推移を月別に棒グラフで確認'], ['前年度同月対比表', '各科目毎の前年度同月対比を一覧表形式で確認']] as const).map(([name, note], i): R => ({ id: 'a' + (i + 1), name, memo: note, noZero: true,
-      // 経年推移グラフは基本条件に 資産・負債・事業・資金 の科目のリストボックス（確認メモ #406）
-      ...(name === '経年推移グラフ' ? { graphPick: true } : {}),
+      // 経年推移グラフと経月推移グラフは基本条件に 資産・負債・事業・資金 の科目のリストボックス（確認メモ #406・#552）
+      ...(name === '経年推移グラフ' || name === '経月推移グラフ' ? { graphPick: true } : {}),
       ...(name === '前年度同月対比表' ? { noZero: false, zero: false, title: '前年度同月対比表' } : {}),
-      detail: name === '財務分析一覧表' ? D.analysisList : name === '財務分析グラフ' ? D.analysisGraph : name === '経月推移グラフ' ? D.analysisMonthly : name === '前年度同月対比表' ? D.analysisYoY : D.analysis })),
+      detail: name === '財務分析一覧表' ? D.analysisList : name === '財務分析グラフ' ? D.analysisGraph : name === '経月推移グラフ' ? D.analysisMonthly : name === '前年度同月対比表' ? D.analysisYoY : name === '財務分析シート' ? D.analysisSheet : name === '基本チェック表' ? D.basicCheck : D.analysis })),
     { id: 'a8', name: '３期連続資金収支比較表', memo: '3期連続の資金収支を比較。決算予想ができる', zero: false, title: '３年度連続 資金収支比較表', detail: D.threeYears },
     ...([['財務分析内訳グラフ', '各経理区分の財務分析事項を円グラフで確認'], ['経月推移内訳グラフ', '各経理区分、各科目毎の推移を月別に棒グラフで確認'], ['経年推移内訳グラフ', '各経理区分、各科目毎の推移を年別に棒グラフで確認']] as const).map(([name, note], i): R => ({ id: 'a' + (i + 9), name, memo: note, noZero: true, cond: C.parent, detail: name === '財務分析内訳グラフ' ? D.analysisInner : name === '経月推移内訳グラフ' ? D.analysisMonthlyInner : D.analysisYearInner, setupTab: 'innerGraph' })),
   ]),

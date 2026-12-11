@@ -237,22 +237,23 @@ const defaultPrefs = (r: ReportDef, fy: number, common: PrintCommon): FlowPrefs 
 });
 
 /** リストボックス（項目ごとにチェックを付けて複数選ぶ。全てON・全てOFF つき。確認メモ #405／#410／#413） */
-export function PickList({ label, options, value, onChange, rows = 8, disabled, accent }: { label?: string; options: string[]; value: string[]; onChange: (v: string[]) => void; rows?: number; disabled?: boolean; accent: string }) {
+export function PickList({ label, options, value, onChange, rows = 8, disabled, accent, max }: { label?: string; options: string[]; value: string[]; onChange: (v: string[]) => void; rows?: number; disabled?: boolean; accent: string; /** 同時に選べる数の上限。上限に達したら、選んでいない項目は選べなくする（確認メモ #553） */ max?: number }) {
   const put = (x: string[]) => onChange(options.filter((o) => x.includes(o)));
   const n = options.filter((o) => value.includes(o)).length;
+  const full = max != null && n >= max;
   return (
     <div data-pick-list style={{ display: 'grid', gap: 4 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
         {label && <span style={{ fontSize: 12, fontWeight: 700, color: disabled ? '#b4bfca' : '#8290a0' }}>{label}</span>}
-        <span data-list-count style={{ fontSize: 12, color: '#8290a0' }}>{n} / {options.length} 件</span>
+        <span data-list-count style={{ fontSize: 12, color: full ? '#8a5a00' : '#8290a0', fontWeight: full ? 700 : 400 }}>{max != null ? `${n} / ${max} 件まで選べます` : `${n} / ${options.length} 件`}</span>
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
-          <button type="button" data-list-all-on disabled={disabled} onClick={() => put(options)} style={btn('#5b6773', false, true)}>全てON</button>
+          {max == null && <button type="button" data-list-all-on disabled={disabled} onClick={() => put(options)} style={btn('#5b6773', false, true)}>全てON</button>}
           <button type="button" data-list-all-off disabled={disabled} onClick={() => put([])} style={btn('#5b6773', false, true)}>全てOFF</button>
         </span>
       </div>
       <div role="listbox" aria-multiselectable aria-label={label} style={{ border: '1px solid #d5dde5', borderRadius: 8, maxHeight: rows * 27, overflowY: 'auto', padding: '2px 0', opacity: disabled ? 0.55 : 1, background: '#fff' }}>
-        {options.map((o) => { const on = value.includes(o); return (
-          <label key={o} role="option" aria-selected={on} style={{ display: 'flex', gap: 7, alignItems: 'center', fontSize: 14, padding: '3px 10px', cursor: disabled ? 'default' : 'pointer', background: on ? '#eef4fb' : undefined }}><input type="checkbox" checked={on} disabled={disabled} onChange={() => put(on ? value.filter((x) => x !== o) : [...value, o])} style={{ accentColor: accent }} />{o}</label>
+        {options.map((o) => { const on = value.includes(o); const off = disabled || (!on && full); return (
+          <label key={o} role="option" aria-selected={on} aria-disabled={off} style={{ display: 'flex', gap: 7, alignItems: 'center', fontSize: 14, padding: '3px 10px', cursor: off ? 'default' : 'pointer', background: on ? '#eef4fb' : undefined, color: !on && full ? '#aab4be' : undefined }}><input type="checkbox" checked={on} disabled={off} onChange={() => put(on ? value.filter((x) => x !== o) : [...value, o])} style={{ accentColor: accent }} />{o}</label>
         ); })}
       </div>
     </div>
@@ -354,7 +355,7 @@ export function DetailSections({ sections, values, onChange, accent, labelOf, op
               );
               if (it.t === 'list') return (
                 <div key={it.k} data-detail-item={it.k} data-type="list">
-                  <PickList label={dup ? undefined : label(it)} options={it.options} value={String(v ?? '').split(LIST_SEP).filter(Boolean)} onChange={(x) => onChange(it.k, x.join(LIST_SEP))} rows={it.rows} disabled={dis} accent={accent} />
+                  <PickList label={dup ? undefined : label(it)} options={it.options} value={String(v ?? '').split(LIST_SEP).filter(Boolean)} onChange={(x) => onChange(it.k, x.join(LIST_SEP))} rows={it.rows} disabled={dis} accent={accent} max={it.max} />
                 </div>
               );
               if (it.t === 'font') return (
