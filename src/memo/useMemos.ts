@@ -6,7 +6,21 @@ import type { MemoAction } from './memoAction';
 import { useCallback, useEffect, useState } from 'react';
 import { collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from './firebase';
+import { DEP_SCREENS } from '../data';
 import type { MemoAnchor, UiCtx } from './uiContext';
+
+/** 減価償却のタブに置いたメモは、タブを 1 つずつの画面に分けたので、その画面のメモとして扱う（確認メモ #567。保存してある内容は変えない） */
+function depMoved(screen: string, ctx?: UiCtx, path?: string[]) {
+  if (screen !== 'form:減価償却') return { screen, ctx, path };
+  const pageOf = (k: string) => DEP_SCREENS.find((p) => k === p || k.startsWith(p + '（'));
+  const stepPage = (st: string) => { const m = /^(?:tab=|menu=機能:)(.+?)(?:#\d+)?$/.exec(st); return m ? (m[1] === '機能一覧' ? '減価償却' : pageOf(m[1])) : undefined; };
+  const page = (ctx?.tabs ?? []).map(pageOf).find(Boolean) ?? [...(path ?? [])].reverse().map(stepPage).find(Boolean) ?? '減価償却';
+  return {
+    screen: 'form:' + page,
+    ctx: ctx && { ...ctx, tabs: (ctx.tabs ?? []).filter((t) => t !== '機能一覧' && !pageOf(t)) },
+    path: path?.filter((st) => !stepPage(st)),
+  };
+}
 
 export type MemoStatus = 'open' | 'resolved';
 
@@ -55,9 +69,10 @@ export function useMemos() {
         // 同じコレクションに保存している「確認事項・やりとり」（type: 'issue'）は確認メモとしては扱わない
         const list = snap.docs.filter((d) => !(d.data() as { type?: string }).type).map((d) => {
           const r = d.data() as Partial<Memo>;
+          const moved = depMoved(r.screen ?? '', r.ctx, r.path);
           return {
             id: d.id,
-            screen: r.screen ?? '',
+            screen: moved.screen,
             x: r.x ?? 50,
             y: r.y ?? 200,
             text: r.text ?? '',
@@ -66,8 +81,8 @@ export function useMemos() {
             status: (r.status ?? 'open') as MemoStatus,
             createdAt: r.createdAt ?? 0,
             resolvedAt: r.resolvedAt ?? null,
-            ctx: r.ctx,
-            path: r.path,
+            ctx: moved.ctx,
+            path: moved.path,
             anchor: r.anchor,
             action: r.action,
           };

@@ -6,6 +6,8 @@
 //   会計本体が使えないアカウントは、会計本体では区分変更（区分・年度の切替）だけができ、
 //   許可された 小口現金／預金出納／減価償却 だけを開ける。メニューにも許可された機能だけを出す。
 
+import { DEP_SCREENS } from '../data';
+
 export type AccessKey = 'core' | 'petty' | 'bank' | 'dep';
 export type Access = Record<AccessKey, boolean>;
 
@@ -19,7 +21,7 @@ export const ACCESS_ITEMS: { key: AccessKey; label: string; short: string; page?
 export const FULL_ACCESS: Access = { core: true, petty: true, bank: true, dep: true };
 const only = (k: AccessKey): Access => ({ core: false, petty: false, bank: false, dep: false, [k]: true });
 
-const PAGE_KEY: Record<string, AccessKey> = { 小口現金: 'petty', 預金出納: 'bank', 減価償却: 'dep', 減価償却の環境設定: 'dep' };
+const PAGE_KEY: Record<string, AccessKey> = { 小口現金: 'petty', 預金出納: 'bank', 減価償却: 'dep', 減価償却の環境設定: 'dep', ...Object.fromEntries(DEP_SCREENS.map((p) => [p, 'dep' as const])) };
 /** 会計本体が使えないアカウントでも開ける画面（自分のアカウントの設定） */
 const ALWAYS = ['ユーザー設定'];
 

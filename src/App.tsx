@@ -135,12 +135,14 @@ export default function App() {
   const mode: Mode = 'form';
   const [page, setPageRaw] = useState<string>(() => { const saved = readSaved('proto-page'); return alive(bootPage ?? (saved && !MODAL_MENU.includes(saved) ? saved : DEFAULT_MENU)); });
   const setPage = (raw: string) => { const p = alive(raw); setPageRaw(p); save('proto-page', p); };
-  const [auditOpen, setAuditOpen] = useState(boot?.open === '決算調査' || boot?.open === '法人調査');
-  const [countOpen, setCountOpen] = useState(boot?.open === '仕訳数');
-  const [dailyOpen, setDailyOpen] = useState(boot?.open === '日次調査');
-  const [corpPrintOpen, setCorpPrintOpen] = useState(boot?.open === '法人印刷');
+  // URL で直接開いたときも、このアカウントで使える機能だけを開く
+  const bootModal = (...names: string[]) => !!boot && names.includes(boot.open) && canOpen(boot.open, access);
+  const [auditOpen, setAuditOpen] = useState(bootModal('決算調査', '法人調査'));
+  const [countOpen, setCountOpen] = useState(bootModal('仕訳数'));
+  const [dailyOpen, setDailyOpen] = useState(bootModal('日次調査'));
+  const [corpPrintOpen, setCorpPrintOpen] = useState(bootModal('法人印刷'));
   /** 減価償却の環境設定：各種設定から、どの画面の上にも開ける（確認メモ #551） */
-  const [depEnvOpen, setDepEnvOpen] = useState(boot?.open === '減価償却の環境設定' && canOpen('減価償却の環境設定', access));
+  const [depEnvOpen, setDepEnvOpen] = useState(bootModal('減価償却の環境設定'));
   // モーダル（決算調査／仕訳数／日次調査／法人印刷）を開いている間は、確認メモをそのモーダルの画面として扱う
   // 表示する画面：使える機能にない画面が残っていたら（保存済みの画面・初期画面など）、許可された最初の画面に読み替える
   const shown = canOpen(page, access) ? page : firstAllowed(access);

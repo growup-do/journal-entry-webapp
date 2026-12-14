@@ -1,11 +1,11 @@
-// 左メニュー（大メニュー6分類＋ホーム）
+// 左メニュー（大メニュー8分類＋ホーム）
 //   展開（full）… 大メニューをアコーディオンで開閉し、開いている分類の項目を縦に並べる（当初のスプレッドシート型サイドバーと同じ）
 //   折りたたみ（compact）… アイコンだけの細い列。マウスオーバーで、その分類の項目を右側にフライアウト表示。
 //                           分類を押すと開いたまま固定する（確認メモ #144）
-// 出納・資産・決裁（旧オプション）階層は他の階層と同じ見た目（最後尾に配置するのみ）。
+// 小口・預金と減価償却（旧オプション）の分類は、ほかの分類と同じ見た目（最後尾に配置するのみ）。
 // 1600×768 の画面で使う人が多いため、上部のメニューバーをやめて左側に置き、縦のスペースを本文に使う（11/10）。
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { MENU_GROUPS, displayName, groupOf, isOptionMenu, type MenuGroup } from '../data';
 import { startKindOf, useSession, type Session } from '../store/session';
@@ -167,7 +167,7 @@ function CompactMenu({ accent, active, onSelect, afterHome }: Omit<Props, 'compa
 }
 
 /** 折りたたみ時のアイコンボタン（44×44） */
-export const iconBtn: CSSProperties = { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, width: 56, minHeight: 44, margin: '0 auto 8px', padding: '6px 2px 5px', border: 'none', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', background: 'transparent' };
+export const iconBtn: CSSProperties = { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, width: 56, minHeight: 44, margin: '0 auto 5px', padding: '6px 2px 5px', border: 'none', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', background: 'transparent' };
 
 /** 折りたたみ時のアイコンの下に出す分類名（確認メモ #481）。「・」の後ろで折り返す */
 export function RailLabel({ text, color }: { text: string; color: string }) {
@@ -181,8 +181,17 @@ export function RailLabel({ text, color }: { text: string; color: string }) {
 
 /** 折りたたみ時に右へ出すメニュー（分類名の見出し＋項目） */
 export function Flyout({ title, children }: { title: string; children: ReactNode }) {
+  // 下のほうの分類は、項目が画面の下にはみ出さないように、はみ出す分だけ上へずらす
+  const ref = useRef<HTMLDivElement>(null);
+  const [up, setUp] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const zoom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-zoom')) || 1;
+    setUp(Math.max(0, Math.ceil((el.getBoundingClientRect().bottom + 8 - window.innerHeight) / zoom)));
+  }, []);
   return (
-    <div role="menu" data-flyout style={{ position: 'absolute', top: 0, left: 'calc(100% + 8px)', minWidth: 230, background: '#fff', border: '1px solid #dde4ea', borderRadius: 10, boxShadow: '0 12px 32px rgba(24,42,62,.16)', padding: 6, zIndex: 130 }}>
+    <div ref={ref} role="menu" data-flyout style={{ position: 'absolute', top: -up, left: 'calc(100% + 8px)', minWidth: 230, background: '#fff', border: '1px solid #dde4ea', borderRadius: 10, boxShadow: '0 12px 32px rgba(24,42,62,.16)', padding: 6, zIndex: 130 }}>
       <div style={{ padding: '5px 12px 6px', fontSize: 12, fontWeight: 800, color: '#8290a0', letterSpacing: '.03em', whiteSpace: 'nowrap' }}>{title}</div>
       {children}
     </div>
@@ -258,8 +267,11 @@ function Icon({ kind, color, size = 17 }: { kind: MenuGroup['icon']; color: stri
       return <svg {...p}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M9 4v16" /></svg>;
     case 'audit':
       return <svg {...p}><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /><path d="M8 11l2 2 4-4" /></svg>;
-    case 'option':
-      // 出納・資産・決裁（旧オプション）：財布（出納帳・資産）の線画
+    case 'dep':
+      // 減価償却：建物（固定資産）の線画
+      return <svg {...p}><path d="M4 21V8.5L12 3l8 5.5V21" /><path d="M9.5 21v-6h5v6" /><path d="M3 21h18" /></svg>;
+    case 'cash':
+      // 小口・預金：財布（出納帳）の線画
       return <svg {...p}><rect x="3" y="6" width="18" height="14" rx="2" /><path d="M3 10h18" /><path d="M15 15h3" /><path d="M7 6V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1" /></svg>;
     case 'graph':
       return <svg {...p}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>;

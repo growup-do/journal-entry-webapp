@@ -19,7 +19,6 @@ import { TAX_OPTS, taxAmountOf, taxDefaultOf } from '../lib/transferTax';
 import { addVoucher, getVouchers, updateVoucher, useVouchers } from '../store/journalStore';
 import { setSession, specialRatesOf, useSession } from '../store/session';
 import { canEnterVoucher, useEntryDivision } from '../lib/entryDivision';
-import { HeaderTools } from './HeaderTools';
 import { UserMenu } from './UserMenu';
 import { NoticeBell } from './NoticeBell';
 import { SettingsMenu } from './SettingsMenu';
@@ -132,7 +131,7 @@ export function FormScreen({ page, onNavigate, onLogout }: Props) {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              // 幅が足りないときは、左側（区分・年度）と右側（調査・印刷／各種設定／ユーザー）を別の行に分ける（確認メモ #66）
+              // 幅が足りないときは、左側（区分・年度）と右側（各種設定／ユーザー）を別の行に分ける（確認メモ #66）
               flexWrap: 'wrap',
               rowGap: 6,
               columnGap: 12,
@@ -147,7 +146,6 @@ export function FormScreen({ page, onNavigate, onLogout }: Props) {
               <DivisionPicker accent={GREEN} />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 14, color: '#68757f', flex: 'none', marginLeft: 'auto' }}>
-              <HeaderTools accent={GREEN} page={page} onNavigate={menuNav} />
               {/* 各種設定から開いた画面には「← 前の画面に戻る」を出す（画面内のリンクと同じ扱い） */}
               <SettingsMenu accent={GREEN} active={page} onNavigate={pageNav} />
               <NoticeBell accent={GREEN} />

@@ -2,7 +2,7 @@
 //   トップ（機能メニュー＋固定資産／備品一覧）から各機能へ：
 //   固定資産 新規登録・変更／備品 新規登録・変更／一括処理（除却・売却・移管）／決算機能（伝票一覧→伝票作成→決算処理）
 //   全項目手入力／移管（先）取込み／固定資産・備品データ削除／帳票印刷／動作環境設定／操作ログ
-//   ホーム（会計と同じ機能の一覧。確認メモ #244）から各機能を開く。
+//   機能一覧（会計のホームと同じ形。確認メモ #244）から各機能を開く。固定資産台帳などは 1 つずつの画面で、左のメニューからも開ける（確認メモ #567）。
 //   値はサンプル。定額法の年間償却額＝（取得価額－残存価額）÷耐用年数 で自動計算。
 //   帳票・ファイル出力は ExportDialog（印刷／CSV）で実際に出力する。各種設定ダイアログは画面内の状態を変更する。
 
@@ -17,14 +17,14 @@ import { PrintOutButton } from './PrintOutDialog';
 import { DepPrintModal, printMethod, type DepValues } from './DepPrintModal';
 import { PreviewModal } from './PrintCenter';
 import type { ExportSpec } from './ExportDialog';
-import { IconButton, ManualButton, Notice, PrintIcon, SelectionBar, TabStrip, btn as uiBtn, tabBtn, HelpTip } from './ui';
+import { IconButton, ManualButton, Notice, PrintIcon, SelectionBar, btn as uiBtn, HelpTip } from './ui';
 import { askConfirm } from './ConfirmDialog';
 import { ExplainModal } from './ExplainModal';
 import { WIDE_TAB_SPACE, WIDE_WIDTH, usePanelPush } from './WidePanel';
 import { WarekiDate, isWarekiComplete, parseWareki } from './WarekiDate';
 import { ScreenPrintMenu } from './ScreenPrintMenu';
 import { ACCOUNT_META, accountMatches } from '../lib/accounts';
-import { SUMMARIES } from '../data';
+import { SUMMARIES, displayName } from '../data';
 import { DivisionList } from './DivisionPicker';
 import { DivisionOrgChart, OrgChartLegend } from './DivisionOrgChart';
 import { FunctionDirectory, type FunctionGroup } from './FunctionFinder';
@@ -303,14 +303,16 @@ interface Props {
 }
 
 type Tab = 'home' | 'assets' | 'equips' | 'disposal' | 'closing' | 'transfer';
-const TABS: { key: Tab; label: string; hint: string }[] = [
-  { key: 'home', label: '機能一覧', hint: '機能の一覧と、固定資産の概要' },
-  { key: 'assets', label: '固定資産台帳', hint: '登録・変更・削除、経年の確認' },
-  { key: 'equips', label: '備品台帳', hint: '少額備品の登録・一覧' },
-  { key: 'disposal', label: '除却・売却・移管', hint: '複数資産をまとめて処理' },
-  { key: 'closing', label: '決算処理', hint: '減価償却の仕訳伝票を作成' },
-  { key: 'transfer', label: '移管取込', hint: '移管（元）ファイルの読込' },
-];
+/** 画面キー → 出す内容（以前は 1 つの画面のタブ。1 つずつの画面に分けた。確認メモ #567） */
+const VIEWS: Record<string, Tab> = { 減価償却: 'home', 固定資産台帳: 'assets', 備品台帳: 'equips', '除却・売却・移管': 'disposal', 決算処理: 'closing', 移管取込: 'transfer' };
+const pageOfView = (t: Tab) => Object.keys(VIEWS).find((k) => VIEWS[k] === t) ?? '減価償却';
+/** 登録した内容は、減価償却のどの画面にも、ほかの画面から戻ったときにも引き継ぐ */
+const kept = new Map<string, unknown>();
+function useKept<T>(key: string, init: T) {
+  const [v, setV] = useState<T>(() => (kept.has(key) ? (kept.get(key) as T) : init));
+  useEffect(() => { kept.set(key, v); }, [key, v]);
+  return [v, setV] as const;
+}
 /** 一覧・詳細に出す状態。除却・売却した資産はその処理を、移管(元)は「移管年度」を出す（確認メモ #306） */
 type ShownStatus = Asset['status'] | '除却' | '売却';
 const STATUS_COLOR: Record<ShownStatus, [string, string]> = { 償却中: ['#eaf5ef', '#1f7a52'], 償却終了: ['#fff1b8', '#8a6d00'], 対象外: ['#f1f4f6', '#7a8794'], 移管取込: ['#e8f0fb', '#2c5f9e'], 移管年度: ['#f3e8fb', '#6b3fa0'], 除却: ['#fbecea', '#a93226'], 売却: ['#fdf0e2', '#a35a12'] };
@@ -801,10 +803,11 @@ function CapexChoiceModal({ parent, onPick, onClose }: { parent: Asset; onPick: 
 }
 
 /* ================= ページ本体 ================= */
-export function DepreciationPage({ variant, accent }: Props) {
-  const [tab, setTab] = useState<Tab>('home');
-  const [assets, setAssets] = useState<Asset[]>(ASSETS);
-  const [equips, setEquips] = useState<Equip[]>(EQUIPS);
+export function DepreciationPage({ variant, accent, view, onNavigate }: Props & { /** 画面キー（減価償却＝機能一覧、固定資産台帳 など） */ view: string; onNavigate: (page: string) => void }) {
+  const tab = VIEWS[view] ?? 'home';
+  const setTab = (t: Tab) => onNavigate(pageOfView(t));
+  const [assets, setAssets] = useKept<Asset[]>('assets', ASSETS);
+  const [equips, setEquips] = useKept<Equip[]>('equips', EQUIPS);
   const [q, setQ] = useState('');
   const [statusFilter, setStatusFilter] = useState<'すべて' | ShownStatus>('すべて');
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -816,13 +819,13 @@ export function DepreciationPage({ variant, accent }: Props) {
   const [envOpen, setEnvOpen] = useState(false);
   const [logOpen, setLogOpen] = useState<{ open: boolean; code?: string; kind?: LogRow['kind'] }>({ open: false });
   const [logTab, setLogTab] = useState<'資産' | '備品' | 'システム'>('資産');
-  const [ownLogs, setLogs] = useState<LogRow[]>(INITIAL_LOGS);
-  const [disposals, setDisposals] = useState<Disposal[]>([]);
-  const [images, setImages] = useState<Record<string, string>>({});
+  const [ownLogs, setLogs] = useKept<LogRow[]>('logs', INITIAL_LOGS);
+  const [disposals, setDisposals] = useKept<Disposal[]>('disposals', []);
+  const [images, setImages] = useKept<Record<string, string>>('images', {});
   const [imgTarget, setImgTarget] = useState<{ key: string; title: string } | null>(null);
   const { sortItems, dispCalc, zeroMemo, logs: envLogs } = useDepEnv();
   const [exportSpec, setExportSpec] = useState<ExportSpec | null>(null);
-  const [vouchers, setVouchers] = useState<Voucher[]>([]);
+  const [vouchers, setVouchers] = useKept<Voucher[]>('vouchers', []);
   /** 備忘価額0円設定の科目（確認メモ #555） */
   // 一覧の並べ替え（確認メモ #296）
   const [assetSort, setAssetSort] = useState<SortState>(null);
@@ -843,6 +846,14 @@ export function DepreciationPage({ variant, accent }: Props) {
     setPageTop(t > 0 ? t : 52);
     window.scrollTo(0, 0);
   }, [assetModal.open]);
+  // 別の画面へ移ったら、開いていた登録画面を閉じ、検索の言葉を消す
+  useLayoutEffect(() => {
+    setAssetModal({ open: false, asset: null, manual: false });
+    setEquipModal(false);
+    setEquipEdit(null);
+    setQ('');
+    window.scrollTo(0, 0);
+  }, [view]);
   const closeAssetPage = () => setAssetModal({ open: false, asset: null, manual: false });
   const toast = useToast();
   const isSheet = variant === 'sheet';
@@ -939,7 +950,7 @@ export function DepreciationPage({ variant, accent }: Props) {
       {assetModal.open && (
         <div data-asset-page style={{ width: '100%', ...card, display: 'flex', flexDirection: 'column', height: `calc(100vh - ${pageTop + (isSheet ? 44 : 56)}px)`, minHeight: 540 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 18px', borderBottom: '1px solid #eef2f5', flex: 'none' }}>
-            <button type="button" className="btn-outline" data-asset-back onClick={closeAssetPage} title="登録せずに固定資産台帳へ戻ります" style={{ ...btn(), padding: '6px 12px' }}>← 戻る</button>
+            <button type="button" className="btn-outline" data-asset-back onClick={closeAssetPage} title="登録せずに前の画面へ戻ります" style={{ ...btn(), padding: '6px 12px' }}>← 戻る</button>
             <div style={{ fontFamily: "'Zen Kaku Gothic New', sans-serif", fontWeight: 700, fontSize: 19 }}>
               {assetModal.asset ? '固定資産の変更' : '固定資産の登録'}
               {assetModal.manual && <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 8, background: '#fff1b8', color: '#8a6d00', verticalAlign: 'middle' }}>全項目手入力</span>}
@@ -956,36 +967,23 @@ export function DepreciationPage({ variant, accent }: Props) {
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '18px 22px 12px', flexWrap: 'wrap' }}>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontFamily: "'Zen Kaku Gothic New', sans-serif", fontWeight: 700, fontSize: isSheet ? 17 : 21 }}>
-              減価償却
+              {displayName(view)}
               <span style={{ fontSize: 14, fontWeight: 500, color: '#7a8794', marginLeft: 8 }}>チャイルド保育園　令和8年度</span>
               <ManualButton onClick={() => setManualOpen(true)} title="減価償却のマニュアルを開きます" style={{ marginLeft: 8 }} />
             </div>
           </div>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <button type="button" className="submit-btn" onClick={() => setAssetModal({ open: true, asset: null, manual: false })} style={btn(accent, true)}>＋ 固定資産を登録</button>
+            {/* 登録のボタンは、その画面で扱うものだけを出す */}
+            {(tab === 'home' || tab === 'assets') && <button type="button" className="submit-btn" onClick={() => setAssetModal({ open: true, asset: null, manual: false })} style={btn(accent, true)}>＋ 固定資産を登録</button>}
             {/* 全項目手入力は通常の登録とは別の登録パターン。固定資産の登録と並べて別のボタンにする（確認メモ #253） */}
-            <button type="button" className="btn-outline" data-manual-new onClick={() => setAssetModal({ open: true, asset: null, manual: true })} title="自動計算を行わず、償却を開始する年度からすべての年度の金額を手入力して登録します" style={{ ...btn(accent), borderColor: accent }}>＋ 全項目手入力で登録</button>
-            <button type="button" className="btn-outline" onClick={() => setEquipModal(true)} style={btn()}>＋ 備品を登録</button>
-            <span style={{ width: 1, background: '#e2e8ee', margin: '4px 4px' }} />
+            {(tab === 'home' || tab === 'assets') && <button type="button" className="btn-outline" data-manual-new onClick={() => setAssetModal({ open: true, asset: null, manual: true })} title="自動計算を行わず、償却を開始する年度からすべての年度の金額を手入力して登録します" style={{ ...btn(accent), borderColor: accent }}>＋ 全項目手入力で登録</button>}
+            {(tab === 'home' || tab === 'equips') && <button type="button" className={tab === 'equips' ? 'submit-btn' : 'btn-outline'} onClick={() => setEquipModal(true)} style={tab === 'equips' ? btn(accent, true) : btn()}>＋ 備品を登録</button>}
+            {(tab === 'home' || tab === 'assets' || tab === 'equips') && <span style={{ width: 1, background: '#e2e8ee', margin: '4px 4px' }} />}
             <IconButton icon="gear" label="環境設定" onClick={() => setEnvOpen(true)} />
             <IconButton icon="log" label="操作ログ" onClick={() => openLog('資産')} />
             <ScreenPrintMenu accent={accent} actions={[{ label: '固定資産・備品の帳票', items: PRINT_REPORTS.map((r) => ({ name: r, onClick: () => { addLog('システム', '', r, '帳票印刷'); openReport(r); } })) }]} />
           </div>
         </div>
-
-        {/* タブ */}
-        <TabStrip aria-label="減価償却のメニュー" accent={accent}>
-          {TABS.map((t) => {
-            const on = tab === t.key;
-            return (
-              <button key={t.key} type="button" role="tab" aria-selected={on} className="tab-btn" data-tab={t.label} onClick={() => setTab(t.key)} title={t.hint} style={tabBtn(on, accent)}>
-                {t.label}
-                {t.key === 'closing' && vouchers.length > 0 && <span style={{ marginLeft: 6, fontSize: 12, fontWeight: 800, color: '#fff', background: accent, borderRadius: 8, padding: '1px 6px' }}>{vouchers.length}</span>}
-                {t.key === 'disposal' && disposals.length > 0 && <span style={{ marginLeft: 6, fontSize: 12, fontWeight: 800, color: '#fff', background: '#8a6d00', borderRadius: 8, padding: '1px 6px' }}>{disposals.length}</span>}
-              </button>
-            );
-          })}
-        </TabStrip>
 
         {/* ===== 機能一覧（旧 ホーム）：概要と機能の一覧（会計のホームと同じ形。確認メモ #244）。
              処理の 5 分類を 1 段に並べ、項目の多い帳票は下の段に横幅いっぱいで 5 列に並べる（見出しの形はほかの分類と同じ） ===== */}

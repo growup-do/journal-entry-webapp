@@ -2,13 +2,13 @@
 
 import { useRef, useState } from 'react';
 import { Modal } from './Modal';
-import { HOME_CHECKS, IMPLEMENTED_MENU, MENU_GROUPS, SETTINGS_MENU, displayName } from '../data';
+import { IMPLEMENTED_MENU, MENU_GROUPS, SETTINGS_MENU, displayName } from '../data';
 import { setSession, useSession } from '../store/session';
 import { canOpen } from '../store/access';
 import { HelpTip } from './ui';
 
 /** 登録できる機能（プロトタイプで画面があるもの） */
-const CANDIDATES = [...MENU_GROUPS.flatMap((g) => g.items), ...HOME_CHECKS, '元帳１', '元帳２', '残高照合', '法人印刷', ...SETTINGS_MENU].filter((l) => IMPLEMENTED_MENU.includes(l) || l === '印刷センター' || l === '予算' || SETTINGS_MENU.includes(l));
+const CANDIDATES = [...MENU_GROUPS.flatMap((g) => g.items), '元帳１', '元帳２', '残高照合', ...SETTINGS_MENU].filter((l) => IMPLEMENTED_MENU.includes(l) || l === '印刷センター' || l === '予算' || SETTINGS_MENU.includes(l));
 
 export function FavoritesEditModal({ open, onClose, accent }: { open: boolean; onClose: () => void; accent: string }) {
   const s = useSession();

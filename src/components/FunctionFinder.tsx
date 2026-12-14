@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BulkDeleteLauncher } from './JournalListPage';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
-import { HOME_CHECKS, MENU_GROUPS, SETTINGS_GROUPS, displayName, settingsMenuName } from '../data';
+import { MENU_GROUPS, SETTINGS_GROUPS, displayName, settingsMenuName } from '../data';
 import { setSession, startKindOf, useSession } from '../store/session';
 import { canOpen, type Access } from '../store/access';
 import { HomeOptionsModal } from './HomeOptionsModal';
@@ -22,7 +22,6 @@ function allGroups(a: Access): Group[] {
   // アカウントで使えない機能は出さない
   return ([
     ...MENU_GROUPS.map((g) => ({ key: g.key, label: g.label, note: '', danger: false, items: g.items })),
-    { key: 'audit', label: '調査・チェック', note: 'ヘッダーの区分名の横のボタンからも開けます', danger: false, items: HOME_CHECKS },
     ...SETTINGS_GROUPS.filter((g) => g.key !== 'web').map((g) => ({ key: 's-' + g.key, label: '各種設定 › ' + g.label, note: g.note ?? '', danger: !!g.danger, items: g.key === 'config' ? [...g.items, HOME_OPT] : g.items })),
   ] as Group[]).map((g) => ({ ...g, items: g.items.filter((l) => canOpen(l, a)) })).filter((g) => g.items.length > 0);
 }
@@ -37,7 +36,8 @@ const ALIASES: Record<string, string[]> = {
   充実残額: ['社会福祉充実残額', 'シミュレーター'], 預金残高: ['銀行', '口座', '通帳', '預金', '残高'], 印刷センター: ['印刷', '帳票', '一括印刷', 'まとめて印刷', '別紙', '注記', '附属明細書', '財産目録', '予算書', '決算書', '準決算書'],
   事業者: ['法人', '区分', '部門情報'], 勘定科目: ['科目', '科目設定', '科目マスター', '資金科目', '勘定費目', '資金費目', '使用科目', '使用科目設定更新', '補助簿', '明細表'], 取引先: ['取引先', '合算集計用', '業者', '業者マスター'], 摘要辞書: ['摘要', '摘要マスター', '自動補完'], 開始残高: ['残高', '繰越'], 予算: ['予算額'],
   決算附属明細書: ['附属明細書', '明細書'], 環境設定: ['動作環境', '金額書式', '動作印刷設定の読込', '他の区分の設定', '付箋', '付箋の意味'], 減価償却の環境設定: ['動作環境設定', '償却方法', '並び順項目マスタ', '備忘価額', '端数処理'], 年度更新: ['年度', '更新', '繰越'], 整合性チェック: ['伝票チェック', '科目チェック'],
-  データのバックアップ: ['バックアップ', 'ピックアップ', '復元'], 小口現金: ['出納帳', '小口'], 預金出納: ['出納帳', '預金'], 収入支出: ['伺い書', '調書'],
+  データのバックアップ: ['バックアップ', 'ピックアップ', '復元'], 小口現金: ['出納帳', '小口'], 預金出納: ['出納帳', '預金'], 収入支出: ['伺い書', '調書'], 法人印刷: ['一括印刷', '決算書', '附属明細書'],
+  減価償却: ['固定資産', '償却', '帳票', 'タックシール', '固定資産を登録', '備品を登録'], 固定資産台帳: ['減価償却', '償却', '資産', '固定資産を登録'], 備品台帳: ['減価償却', '備品を登録'], '除却・売却・移管': ['減価償却', '処分', '廃棄'], 移管取込: ['減価償却'], 決算処理: ['減価償却', '償却伝票', '決算伝票'],
   繰越判断: ['収支分析表', '高額繰越', '事前協議', '前期末支払資金残高', '委託費', '繰越'], 減価償却連動: ['減価償却連動設定', '借入元金償還補助', '償還補助', '国庫補助金等特別積立金', '連動'],
   '別紙（注記・明細書・財産目録）': ['財産目録設定', '財産目録', '注記', '計算書類に対する注記', '別紙', '附属明細書'],
   共通の印刷設定: ['印刷設定', '共通の印刷設定', '決算書', '帳票選択', '様式設定', '0データ', '除外科目', '動作印刷設定の読込'], 仕訳辞書: ['連続定型仕訳登録', '自動按分仕訳登録', '定型', '按分', 'テンプレート'],
@@ -57,7 +57,7 @@ const INPUT_ONLY = ['単一入力', '伝票入力', '振替入力', '振替単�
 
 /* ---------------- 重要度（確認メモ #241：▲＝高、△＝中、無印＝低） ---------------- */
 type Priority = 'high' | 'mid';
-const PRIORITY: Record<string, Priority> = { 伝票入力: 'high', 印刷センター: 'high', 小口現金: 'high', 減価償却: 'high', 預金出納: 'high', 決算調査: 'mid', 予算: 'mid' };
+const PRIORITY: Record<string, Priority> = { 伝票入力: 'high', 印刷センター: 'high', 小口現金: 'high', 固定資産台帳: 'high', 預金出納: 'high', 決算調査: 'mid', 予算: 'mid' };
 const PRIORITY_LABEL: Record<Priority, string> = { high: '重要度：高', mid: '重要度：中' };
 
 /** 分類ごとのアイコン（24×24 の線画。一覧では大きく表示する） */
@@ -67,7 +67,8 @@ const GROUP_ICONS: Record<string, ReactNode> = {
   trend: <><path d="M3 3v18h18" /><path d="M7 15l4-4 3 3 6-7" /><path d="M16 7h4v4" /></>,
   compare: <><rect x="3.5" y="4" width="17" height="16" rx="1.5" /><path d="M3.5 9h17M3.5 14.5h17M9.5 9v11" /></>,
   print: <><path d="M7 8V3h10v5" /><path d="M7 17H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-3" /><path d="M7 13h10v8H7z" /></>,
-  option: <><path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10v3" /><path d="M20 12h-4a2 2 0 0 0 0 4h4" /></>,
+  dep: <><path d="M4 21V8.5L12 3l8 5.5V21" /><path d="M9.5 21v-6h5v6" /><path d="M3 21h18" /></>,
+  cash: <><path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10v3" /><path d="M20 12h-4a2 2 0 0 0 0 4h4" /></>,
   audit: <><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /><path d="M8 11l2 2 4-4" /></>,
   's-master': <><ellipse cx="12" cy="5.5" rx="7" ry="2.5" /><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13" /><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5" /></>,
   's-config': <><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" /><circle cx="15" cy="6" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="17" cy="18" r="2" /></>,
@@ -94,7 +95,7 @@ export function splitParen(name: string): [string, string] {
 /* ---------------- 全機能の一覧（分類ごと） ----------------
  *  分類ごとに、左に大きなアイコンと分類名、右にその分類の機能を文字のリンクで並べる。
  *  先頭の機能と重要度・高の機能（確認メモ #241）は大きな見出しの文字、重要度・中はやや大きい文字にする。 */
-export function FunctionDirectory({ groups, onNavigate, first, minCol = 270, cols, stacked, wide, big, fav, tiles, links, cards, accent, nameOf, extras, colored }: { /** 分類のアイコンを機能ごとの色で囲む（ホームだけ。ほかの画面の機能一覧は色を付けない） */ colored?: boolean;  /** 分類のカードの左下に置く小さな操作（例：日記帳・元帳の一括削除。確認メモ #261） */ extras?: Record<string, ReactNode>; /** 分類ごとに独立したボックス（白い枠）にして、間に余白をとって並べる（仕切り線は使わない） */ cards?: boolean; /** 機能を枠なしのテキストリンクで 1 列に並べ、項目の間に点線を入れる（星は文字のすぐ右） */ links?: boolean; /** 機能を 2 列のタイル型のボタン（名前を中央、星をタイルの下）で並べる。fav と一緒に使う */ tiles?: boolean; /** アイコン・分類名・ボタンの文字を大きくする（ホームの 1 段目） */ big?: boolean; /** お気に入りの星（ボタンの枠の中。押すと登録・解除。登録済みは金の星、未登録は灰色の星。big と一緒に使うと 2 列のタイルにして星を下に常に出す） */ fav?: boolean; groups: Group[]; onNavigate: (label: string) => void; accent: string; /** 検索中：Enter で開く先頭の項目（強調表示） */ first?: string; /** 列の最小幅 */ minCol?: number; /** 列の数を固定するとき（既定は幅に合わせて自動） */ cols?: number; /** 分類のアイコンと名前を上に置き、機能のボタンをその下に横幅いっぱいで並べる（列が狭いとき。横幅いっぱいの分類も同じ見出しの形） */ stacked?: boolean; /** 横幅いっぱいに置く分類と、その機能を並べる列の数（項目の多い分類。例 減価償却の帳票） */ wide?: Record<string, number>; /** ボタンに出す名前（会計以外の画面で使うとき。既定は会計の表示名） */ nameOf?: (label: string) => string }) {
+export function FunctionDirectory({ groups, onNavigate, first, minCol = 270, cols, pairs, stacked, wide, big, fav, tiles, links, cards, accent, nameOf, extras, colored }: { /** 1 つのマスに上下に重ねて置く分類（上の分類のキー → 下の分類のキー） */ pairs?: Record<string, string>; /** 分類のアイコンを機能ごとの色で囲む（ホームだけ。ほかの画面の機能一覧は色を付けない） */ colored?: boolean;  /** 分類のカードの左下に置く小さな操作（例：日記帳・元帳の一括削除。確認メモ #261） */ extras?: Record<string, ReactNode>; /** 分類ごとに独立したボックス（白い枠）にして、間に余白をとって並べる（仕切り線は使わない） */ cards?: boolean; /** 機能を枠なしのテキストリンクで 1 列に並べ、項目の間に点線を入れる（星は文字のすぐ右） */ links?: boolean; /** 機能を 2 列のタイル型のボタン（名前を中央、星をタイルの下）で並べる。fav と一緒に使う */ tiles?: boolean; /** アイコン・分類名・ボタンの文字を大きくする（ホームの 1 段目） */ big?: boolean; /** お気に入りの星（ボタンの枠の中。押すと登録・解除。登録済みは金の星、未登録は灰色の星。big と一緒に使うと 2 列のタイルにして星を下に常に出す） */ fav?: boolean; groups: Group[]; onNavigate: (label: string) => void; accent: string; /** 検索中：Enter で開く先頭の項目（強調表示） */ first?: string; /** 列の最小幅 */ minCol?: number; /** 列の数を固定するとき（既定は幅に合わせて自動） */ cols?: number; /** 分類のアイコンと名前を上に置き、機能のボタンをその下に横幅いっぱいで並べる（列が狭いとき。横幅いっぱいの分類も同じ見出しの形） */ stacked?: boolean; /** 横幅いっぱいに置く分類と、その機能を並べる列の数（項目の多い分類。例 減価償却の帳票） */ wide?: Record<string, number>; /** ボタンに出す名前（会計以外の画面で使うとき。既定は会計の表示名） */ nameOf?: (label: string) => string }) {
   const session = useSession();
   const kind = startKindOf(session);
   const favs = session.favorites;
@@ -114,7 +115,7 @@ export function FunctionDirectory({ groups, onNavigate, first, minCol = 270, col
       <style>{css}</style>
       <div data-function-directory style={{ display: 'grid', gridTemplateColumns: cols ? `repeat(${cols}, minmax(0, 1fr))` : `repeat(auto-fill, minmax(${minCol}px, 1fr))`, margin: cards ? 0 : '-1px 0 0 -1px', gap: cards ? 14 : undefined, ['--fn-accent' as string]: accent, ['--fn-tint' as string]: tint(8) } as CSSProperties}>
         {groups.length === 0 && <div style={{ gridColumn: '1 / -1', padding: 30, textAlign: 'center', color: '#9aa5b1', fontSize: 14 }}>該当する機能がありません。別の言葉でお試しください。</div>}
-        {groups.map((g) => {
+        {(() => { const card = (g: FunctionGroup) => {
           // 分類のアイコンは既存システムの機能ごとの色で囲み、分類名もその色にする（年度更新は赤）
           const color = g.danger || !colored ? undefined : GROUP_COLORS[g.key];
           const ink = g.danger ? '#c0392b' : color ? color.ink : accent;
@@ -172,7 +173,13 @@ export function FunctionDirectory({ groups, onNavigate, first, minCol = 270, col
               </div>
             </div>
           );
-        })}
+        };
+        const at = (k?: string) => groups.find((x) => x.key === k);
+        const lower = new Set(Object.entries(pairs ?? {}).filter(([top]) => at(top)).map(([, b]) => b));
+        return groups.filter((g) => !lower.has(g.key)).map((g) => {
+          const below = at(pairs?.[g.key]);
+          return below ? <div key={g.key} style={{ display: 'grid', gridTemplateRows: '1fr auto', gap: 14, minWidth: 0 }}>{card(g)}{card(below)}</div> : card(g);
+        }); })()}
       </div>
     </div>
   );
@@ -182,8 +189,9 @@ export function FunctionDirectory({ groups, onNavigate, first, minCol = 270, col
  *  見出し（ホーム・年度・区分）と小さめの検索ボックスを一覧のカードのすぐ上に、帯や枠を付けずに置く。検索は一覧の絞り込みだけで、「開く」はなくした。
  *  どの分類も、アイコンと分類名を左に縦に置き、右に機能を枠なしのテキストリンクで 1 列に並べる（項目の間に点線）。
  *  1 段目はアイコンと文字を大きくし、行を枠の高さいっぱいに均等に伸ばす。星は行の右端にそろえる。
- *  1 段目に「伝票入力」「日記帳・元帳」「帳票・印刷」をアイコンと文字を大きくして並べ、ほかの 8 分類を 2 段×4 列で並べる。
- *  年度更新は一覧に出さず、上部のバーの「年度更新」から開く。左メニューの「機能から探す」画面はホームと同じため廃止。 */
+ *  1 段目に「伝票入力」「日記帳・元帳」「印刷」をアイコンと文字を大きくして並べ、ほかの分類を 2 段×4 列で並べる。
+ *  項目の少ない 調査・チェックと小口・預金、登録機能と年度更新 は、1 つのマスに上下に重ねる。年度更新はヘッダーのボタンをなくしたので一覧に出す（確認メモ #566）。
+ * 左メニューの「機能から探す」画面はホームと同じため廃止。 */
 const HOME_TOP = ['input', 'ledger', 'print'];
 export function FinderPanel({ accent, onNavigate, onSearch }: { accent: string; onNavigate: (label: string) => void; /** 検索で絞り込んでいるか（ホームは絞り込み中に FAQ・バナーを隠す） */ onSearch?: (searching: boolean) => void }) {
   const [q, setQ] = useState('');
@@ -191,7 +199,7 @@ export function FinderPanel({ accent, onNavigate, onSearch }: { accent: string; 
   const inputRef = useRef<HTMLInputElement>(null);
   const s = useSession();
   const go = (label: string) => { if (label === HOME_OPT) setHomeOpt(true); else onNavigate(label); };
-  const groups = useMemo(() => filterGroups(q, s.access).filter((g) => g.key !== 's-update'), [q, s.access]);
+  const groups = useMemo(() => filterGroups(q, s.access), [q, s.access]);
   const total = groups.reduce((a, g) => a + g.items.length, 0);
   const searching = !!q.trim();
   useEffect(() => { onSearch?.(searching); }, [searching, onSearch]);
@@ -235,10 +243,10 @@ export function FinderPanel({ accent, onNavigate, onSearch }: { accent: string; 
         </div>
       </div>
       <section data-finder-search data-finder-panel style={{ ['--finder-accent' as string]: accent } as CSSProperties}>
-      {/* 1 段目：伝票入力・日記帳・元帳・帳票・印刷（大きく）／2・3 段目：ほかの 8 分類（2 段×4 列） */}
+      {/* 1 段目：伝票入力・日記帳・元帳・印刷（大きく）／2・3 段目：ほかの分類（2 段×4 列。項目の少ない分類は上下に重ねる） */}
       <div style={{ display: 'grid', gap: 14 }}>
         {top.length > 0 && <FunctionDirectory groups={top} onNavigate={go} accent={accent} cols={3} big links fav cards colored extras={{ ledger: <BulkDeleteLauncher /> }} />}
-        {(rest.length > 0 || top.length === 0) && <FunctionDirectory groups={rest} onNavigate={go} accent={accent} cols={4} links fav cards colored />}
+        {(rest.length > 0 || top.length === 0) && <FunctionDirectory groups={rest} onNavigate={go} accent={accent} cols={4} links fav cards colored pairs={{ audit: 'cash', 's-register': 's-update' }} />}
       </div>
       </section>
       <HomeOptionsModal open={homeOpt} onClose={() => setHomeOpt(false)} accent={accent} />

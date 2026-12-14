@@ -21,7 +21,7 @@ import { FiscalYearPage } from './FiscalYearPage';
 import { AuditSettingsPage, BackupPage, FinancialAnalysisSettingsPage, JournalRefreshPage } from './MaintenancePages';
 import { renderSettingsPage } from './SettingsPages';
 import { CarryoverJudgmentPage, DepreciationLinkPage } from './CarryoverPages';
-import { SETTINGS_MENU } from '../data';
+import { DEP_SCREENS, SETTINGS_MENU } from '../data';
 import { SingleEntryPage } from './SingleEntryPage';
 import { TransferEntryPage } from './TransferEntryPage';
 
@@ -48,6 +48,8 @@ export function renderPage(page: string, variant: 'form' | 'sheet', accent: stri
     case '別紙（注記・明細書・財産目録）':
       return <PrintCenterPage key="appendix" variant={variant} accent={accent} onNavigate={onNavigate} initialCat="別紙" />;
   }
+  // 減価償却の各画面は 1 つの部品で出し、画面を移っても選んだ資産などを引き継ぐ（確認メモ #567）
+  if (page === '減価償却' || DEP_SCREENS.includes(page)) return <DepreciationPage view={page} variant={variant} accent={accent} onNavigate={onNavigate} />;
   if (SETTINGS_MENU.includes(page)) return renderSettingsPage(page, variant, accent, onNavigate);
   switch (page) {
     case 'ホーム':
@@ -102,8 +104,6 @@ export function renderPage(page: string, variant: 'form' | 'sheet', accent: stri
       return <CashbookPage key="bank" kind="bank" variant={variant} accent={accent} accentRgb={accentRgb} />;
     case '収入支出':
       return <ReceiptsPaymentsPage variant={variant} accent={accent} />;
-    case '減価償却':
-      return <DepreciationPage variant={variant} accent={accent} />;
     case '予算対比':
       return <BudgetComparePage variant={variant} accent={accent} onNavigate={onNavigate} />;
     // 画面のない名前で来たときはホームを出す（未作成の画面は作らない）

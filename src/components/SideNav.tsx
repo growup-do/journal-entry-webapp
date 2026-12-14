@@ -108,13 +108,26 @@ export function SideNav({ accent, active, onSelect, top = 0 }: Props) {
   const width = SIDENAV_COMPACT;
   // 会計本体を使えないアカウント：お気に入りは出さない（使える機能だけのメニューにする）
   const core = useSession().access.core;
+  // 分類が 8 つになったので、画面の高さが足りないときはアイコンと間隔を詰めて、一番下の「非表示にする」と重ならないようにする
+  const [dense, setDense] = useState(false);
+  useEffect(() => {
+    const fit = () => {
+      const zoom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-zoom')) || 1;
+      setDense(window.innerHeight / zoom - top < 712);
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [top]);
   return (
     <aside
       data-side-nav
+      data-dense={dense || undefined}
       data-collapsed={collapsed ? '1' : '0'}
       aria-label="メニュー"
       style={{ position: 'sticky', top, alignSelf: 'flex-start', height: `calc(100vh / var(--app-zoom, 1) - ${top}px)`, width, flex: 'none', background: '#fff', borderRight: '1px solid #dde4ea', display: 'flex', flexDirection: 'column', zIndex: 101, transition: 'width .2s ease' }}
     >
+      <style>{'[data-side-nav][data-dense] .menu-item-v{min-height:36px!important;margin-bottom:0!important;padding:2px!important;gap:1px!important}[data-side-nav][data-dense] span[data-group-icon]{width:24px!important;height:24px!important}[data-side-nav][data-dense] [data-rail-label]{font-size:10px!important;line-height:1.1!important}'}</style>
       {/* メニュー本体。フライアウトが切れないよう overflow を解放 */}
       <div style={{ flex: 1, minHeight: 0, overflowY: collapsed ? 'visible' : 'auto', overflowX: 'visible', padding: collapsed ? '8px 0' : '8px 8px 8px' }}>
         <SideMenu accent={accent} active={active} onSelect={onSelect} compact={collapsed} afterHome={core ? <Favorites accent={accent} active={active} onNavigate={onSelect} compact={collapsed} /> : undefined} />
