@@ -731,8 +731,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   // マスター設定／各種設定 の分け方はチャイルド社の指定（確認メモ #76）
   { key: 'master', label: 'マスター設定', items: ['事業者', '勘定科目', '取引先', '摘要辞書', '税区分'] },
   { key: 'config', label: '各種設定', items: ['開始残高', '予算', '決算附属明細書', '財務分析設定', '繰越判断', '減価償却連動'] },
-  { key: 'register', label: '登録機能', items: [...REGISTER_SCREENS] },
   { key: 'maint', label: '保守・運用', items: ['整合性チェック', '決算チェック設定', '環境設定', '減価償却の環境設定', '仕訳更新', 'データのバックアップ'] },
+  { key: 'register', label: '登録機能', items: [...REGISTER_SCREENS] },
   { key: 'update', label: '年度更新', note: '次年度へ繰り越す（取り消しできません）', danger: true, items: ['年度更新'] },
 ];
 export const SETTINGS_MENU = SETTINGS_GROUPS.flatMap((g) => g.items);
