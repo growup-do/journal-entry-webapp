@@ -14,6 +14,7 @@ import { SettlementAuditModal } from './components/SettlementAuditModal';
 import { JournalCountModal } from './components/JournalCountModal';
 import { DailyAuditModal } from './components/DailyAuditPage';
 import { CorporatePrintModal } from './components/CorporatePrintModal';
+import { DepEnvModal } from './components/DepEnvSettings';
 import { DEFAULT_MENU, displayName } from './data';
 import { LoginPage } from './components/LoginPage';
 import { isReviewMode, setReviewMode, REVIEW_ACCOUNT_DISABLED } from './store/review';
@@ -29,7 +30,7 @@ import { IconButton, btn } from './components/ui';
 
 type Mode = 'form' | 'sheet';
 /** ページ遷移ではなくモーダルで開くメニュー */
-const MODAL_MENU = ['決算調査', '法人調査', '仕訳数', '日次調査', '法人印刷'];
+const MODAL_MENU = ['決算調査', '法人調査', '仕訳数', '日次調査', '法人印刷', '減価償却の環境設定'];
 /** 廃止・統合した画面キーの読み替え（保存済みの画面・お気に入り・確認メモから開いたとき用） */
 /** 旧メニュー名（現行の保守メニュー・廃止した画面）→ Web版の画面。?open= や保存済みの画面名で来たときに読み替える */
 const RETIRED: Record<string, string> = {
@@ -138,10 +139,12 @@ export default function App() {
   const [countOpen, setCountOpen] = useState(boot?.open === '仕訳数');
   const [dailyOpen, setDailyOpen] = useState(boot?.open === '日次調査');
   const [corpPrintOpen, setCorpPrintOpen] = useState(boot?.open === '法人印刷');
+  /** 減価償却の環境設定：各種設定から、どの画面の上にも開ける（確認メモ #551） */
+  const [depEnvOpen, setDepEnvOpen] = useState(boot?.open === '減価償却の環境設定' && canOpen('減価償却の環境設定', access));
   // モーダル（決算調査／仕訳数／日次調査／法人印刷）を開いている間は、確認メモをそのモーダルの画面として扱う
   // 表示する画面：使える機能にない画面が残っていたら（保存済みの画面・初期画面など）、許可された最初の画面に読み替える
   const shown = canOpen(page, access) ? page : firstAllowed(access);
-  const screenKey = auditOpen ? `${mode}:決算調査` : countOpen ? `${mode}:仕訳数` : dailyOpen ? `${mode}:日次調査` : corpPrintOpen ? `${mode}:法人印刷` : `${mode}:${shown}`;
+  const screenKey = auditOpen ? `${mode}:決算調査` : countOpen ? `${mode}:仕訳数` : dailyOpen ? `${mode}:日次調査` : corpPrintOpen ? `${mode}:法人印刷` : depEnvOpen ? `${mode}:減価償却の環境設定` : `${mode}:${shown}`;
 
   // メニュー選択：決算調査はページ遷移ではなくモーダルで開く（既存システムと同じ）
   const selectMenu = (label: string) => {
@@ -155,6 +158,7 @@ export default function App() {
     else if (label === '仕訳数') setCountOpen(true);
     else if (label === '日次調査') setDailyOpen(true);
     else if (label === '法人印刷') setCorpPrintOpen(true);
+    else if (label === '減価償却の環境設定') setDepEnvOpen(true);
     else if (alive(label) !== shown) guard(() => setPage(label));
   };
 
@@ -178,6 +182,7 @@ export default function App() {
       setCountOpen(p === '仕訳数');
       setDailyOpen(p === '日次調査');
       setCorpPrintOpen(p === '法人印刷');
+      setDepEnvOpen(p === '減価償却の環境設定');
       if (!MODAL_MENU.includes(p)) setPage(p);
     };
     if (MODAL_MENU.includes(p) || alive(p) === shown) go(); else guard(go);
@@ -209,6 +214,7 @@ export default function App() {
       <FormScreen page={shown} onNavigate={selectMenu} onLogout={() => guard(logout)} />
       <RoleSwitchBar review={review} guard={guard} />
       <ConfirmHost />
+      <DepEnvModal open={depEnvOpen} onClose={() => setDepEnvOpen(false)} accent="#1f7a52" />
       <CorporatePrintModal open={corpPrintOpen} onClose={() => setCorpPrintOpen(false)} />
 
       <SettlementAuditModal open={auditOpen} onClose={() => setAuditOpen(false)} onNavigate={(p) => { if (alive(p) === shown) setAuditOpen(false); else guard(() => { setAuditOpen(false); setPage(p); }); }} />

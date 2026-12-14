@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { SETTINGS_GROUPS, SETTINGS_MENU, settingsMenuName, type SettingsGroup } from '../data';
 import { startKindOf, useSession } from '../store/session';
+import { canOpen } from '../store/access';
 import { HomeOptionsModal } from './HomeOptionsModal';
 import { MenuDisplayModal } from './MenuDisplayModal';
 
@@ -80,13 +81,14 @@ export function SettingsMenu({ accent, active, onNavigate }: Props) {
         </div>
         {g.note && <div style={{ fontSize: 12, color: g.danger ? '#b5564a' : '#7a8794', marginTop: 1 }}>{g.note}</div>}
       </div>
-      <div style={{ padding: 6 }}>{g.items.map((l) => item(l, g))}{extra}</div>
+      <div style={{ padding: 6 }}>{g.items.filter((l) => canOpen(l, session.access)).map((l) => item(l, g))}{extra}</div>
     </section>
   );
   const by = (k: string) => SETTINGS_GROUPS.find((g) => g.key === k)!;
 
-  // 会計本体を使えないアカウントには出さない（各種設定は会計本体の機能）
-  if (!session.access.core) return null;
+  // 会計本体を使えないアカウントには出さない（各種設定は会計本体の機能）。減価償却だけを使うアカウントには、減価償却の環境設定だけを出す（確認メモ #551）
+  const core = session.access.core;
+  if (!core && !session.access.dep) return null;
 
   return (
     <div ref={ref} style={{ position: 'relative' }}>
@@ -105,13 +107,13 @@ export function SettingsMenu({ accent, active, onNavigate }: Props) {
         </svg>
       </button>
       {open && (
-        <div role="menu" style={{ position: 'absolute', top: 'calc(100% + 8px)', right: 0, width: 860, maxWidth: 'calc(100vw - 24px)', maxHeight: 'calc(100vh - 90px)', overflow: 'auto', background: '#fff', border: '1px solid #dde4ea', borderRadius: 12, boxShadow: '0 12px 32px rgba(24,42,62,.18)', padding: 10, zIndex: 130, fontFamily: "'Noto Sans JP', sans-serif" }}>
+        <div role="menu" style={{ position: 'absolute', top: 'calc(100% + 8px)', right: 0, width: core ? 860 : 300, maxWidth: 'calc(100vw - 24px)', maxHeight: 'calc(100vh - 90px)', overflow: 'auto', background: '#fff', border: '1px solid #dde4ea', borderRadius: 12, boxShadow: '0 12px 32px rgba(24,42,62,.18)', padding: 10, zIndex: 130, fontFamily: "'Noto Sans JP', sans-serif" }}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '4px 10px 8px' }}>
             <span style={{ fontSize: 14, fontWeight: 800 }}>各種設定</span>
             <span style={{ fontSize: 12, color: '#9aa5b1' }}>起動中の区分：{session.division}（{kind}）</span>
           </div>
           {/* 3列：左＝マスター設定＋登録機能、中＝各種設定、右＝保守・運用＋年度更新（警告色。右下に離して置く） */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, alignItems: 'start' }}>
+          {!core ? group(by('maint')) : <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, alignItems: 'start' }}>
             <div style={{ display: 'grid', gap: 12 }}>
               {group(by('master'))}
               {group(by('register'))}
@@ -121,7 +123,7 @@ export function SettingsMenu({ accent, active, onNavigate }: Props) {
               {group(by('maint'))}
               {group(by('update'))}
             </div>
-          </div>
+          </div>}
         </div>
       )}
       <HomeOptionsModal open={homeOpt} onClose={() => setHomeOpt(false)} accent={accent} />

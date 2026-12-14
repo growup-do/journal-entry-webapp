@@ -19,7 +19,7 @@ export const ACCESS_ITEMS: { key: AccessKey; label: string; short: string; page?
 export const FULL_ACCESS: Access = { core: true, petty: true, bank: true, dep: true };
 const only = (k: AccessKey): Access => ({ core: false, petty: false, bank: false, dep: false, [k]: true });
 
-const PAGE_KEY: Record<string, AccessKey> = { 小口現金: 'petty', 預金出納: 'bank', 減価償却: 'dep' };
+const PAGE_KEY: Record<string, AccessKey> = { 小口現金: 'petty', 預金出納: 'bank', 減価償却: 'dep', 減価償却の環境設定: 'dep' };
 /** 会計本体が使えないアカウントでも開ける画面（自分のアカウントの設定） */
 const ALWAYS = ['ユーザー設定'];
 

@@ -9,7 +9,7 @@ import type { CSSProperties } from 'react';
 import { Modal } from './Modal';
 import { FiscalMonthTabs } from './FiscalMonthTabs';
 import { Field, Notice, btn, input, numInput, toInt, yen, HelpTip, IconButton } from './ui';
-import { ActButton, ActDivider, ComboField, ConfirmModal, EntryMonthNote, EntryStyles, FieldLabel, FlagButtons, FundAccountLine, IssueList, ReadOnlyBanner, fieldState, fmtNum, focusId, hasError, hasWarn, judgeEntry, needsPartner, onEnter, parseEntryMonth, entryYearOf, partnerOf, scopeStyle, setPartner, toNum, useShortcuts, type Issue, FusenTab } from './EntryCommon';
+import { ActButton, ActDivider, ComboField, ConfirmModal, EntryMonthNote, EntryStyles, FieldLabel, FlagButtons, FundAccountLine, IssueList, ReadOnlyBanner, fieldState, fmtNum, focusId, hasError, hasWarn, isSpecialParent, judgeEntry, needsPartner, onEnter, parseEntryMonth, entryYearOf, partnerOf, scopeStyle, setPartner, specialChildrenOf, specialParentName, toNum, useShortcuts, type Issue, FusenTab } from './EntryCommon';
 import { SERVICES } from '../data';
 import { InternalSwitch, statementItems, useStatementFlow } from './EntryExtras';
 import { CalendarModal } from './SingleEntryTools';
@@ -215,6 +215,16 @@ const toEditRow = (r: Voucher): EditRow => {
   };
 };
 
+/** 特殊摘要の伝票の、親の科目と、親がある側（どの行の科目も同じ親の子のとき） */
+function specialParentOf(rows: Voucher[]): { side: '借方' | '貸方'; parent: string } | null {
+  for (const side of ['借方', '貸方'] as const) {
+    const of = (r: Voucher) => (side === '借方' ? r.kari : r.kashi), other = (r: Voucher) => (side === '借方' ? r.kashi : r.kari);
+    const parent = specialParentName(of(rows[0]));
+    if (parent && rows.every((r) => specialParentName(of(r)) === parent && other(r) === other(rows[0]))) return { side, parent };
+  }
+  return null;
+}
+
 /** 同じ伝票の行を、指定した順に共有ストア上で並べ替える（同一日の中の入換だけを使う） */
 function applyOrder(ids: number[]) {
   for (let guard = 0; guard < 400; guard++) {
@@ -268,17 +278,19 @@ export function EditVoucherModal({ voucher, onClose, accent, returnTo, entry }: 
     const group = all.filter((r) => sameVoucher(r, target));
     const rows = group.length ? group : [target];
     const transfer = target.kind === '振替' || target.kind === '振単';
-    const shared = !transfer && rows.every((r) => r.kari === rows[0].kari && r.kashi === rows[0].kashi);
+    // 仕訳伝票形式（特殊摘要科目）は、行ごとの子の科目ではなく親の科目を伝票に 1 組で出し、子の科目は摘要の欄で選ぶ（入力画面と同じ。確認メモ #564）
+    const special = target.kind === '特摘' ? specialParentOf(rows) : null;
+    const shared = !!special || (!transfer && rows.every((r) => r.kari === rows[0].kari && r.kashi === rows[0].kashi));
     const [m, d] = target.date.split('/');
     // 決算月は月欄に 99、翌年度の予備月は 13〜15 で表示する（確認メモ #269）
     const mm = rows[0].term === '決算' ? '99' : rows[0].term === '予備' ? String(parseInt(m, 10) + 9) : m ?? '';
     setSt({
       // 振替単一形式は、1枚の伝票に複数行を持てる（確認メモ #195）。1伝票1行なのは単一形式だけ
       base: rows[0], ids: rows.map((r) => r.id), shared, multi: target.kind !== '単一',
-      service: rows[0].service, month: mm, day: d ?? '', no: rows[0].no, kari: rows[0].kari, kashi: rows[0].kashi,
+      service: rows[0].service, month: mm, day: d ?? '', no: rows[0].no, kari: special?.side === '借方' ? special.parent : rows[0].kari, kashi: special?.side === '貸方' ? special.parent : rows[0].kashi,
       aite: partnerOf(rows[0].id), internal: !!rows[0].internal, cheque: rows[0].cheque ?? '',
       flags: { shohyo: rows[0].shohyo, check: rows[0].check, fusen: rows[0].fusen },
-      rows: rows.map(toEditRow),
+      rows: rows.map((r) => (special ? { ...toEditRow(r), tekiyo: special.side === '借方' ? r.kari : r.kashi } : toEditRow(r))),
     });
     setLoadedId(target.id);
     setActive(0);
@@ -331,6 +343,13 @@ export function EditVoucherModal({ voucher, onClose, accent, returnTo, entry }: 
     focusId(firstField(n));
   };
 
+  /** 特殊摘要伝票（確認メモ #564）：借方か貸方が特殊摘要科目（親）なら、摘要の欄は子の一覧から選ぶ */
+  const parentSide = !st?.shared || st.base.kind === '単一' ? '' : isSpecialParent(st.kari) ? '借方' : isSpecialParent(st.kashi) ? '貸方' : '';
+  const bothParent = !!parentSide && !!st && isSpecialParent(st.kari) && isSpecialParent(st.kashi);
+  const children = parentSide && st ? specialChildrenOf(parentSide === '借方' ? st.kari : st.kashi) : null;
+  /** 登録する形式。特殊摘要科目（親）の有無で、仕訳伝票形式と特殊摘要の伝票を分ける（入力画面と同じ） */
+  const kindNow = st && st.shared && (st.base.kind === '伝票' || st.base.kind === '特摘') ? (children ? '特摘' as const : '伝票' as const) : st?.base.kind ?? '伝票';
+
   const pairIssues: Issue[] = st && st.shared ? judgeEntry({ kari: st.kari, kashi: st.kashi, fundMode: '自動資金', internal: st.internal, aite: st.aite, division: st.service, amount: 0 }, sess.env) : [];
   // 振替単一形式は、内部取引と相手区分を行ごとに判定する
   const issuesOfRow = (r: EditRow): Issue[] => (st && !st.shared ? judgeEntry({ kari: r.kari, kashi: r.kashi, fundMode: '自動資金', internal: isTs ? r.internal : st.internal, aite: isTs ? r.aite : st.aite, division: st.service, amount: 0 }, sess.env) : []);
@@ -364,8 +383,10 @@ export function EditVoucherModal({ voucher, onClose, accent, returnTo, entry }: 
     if (!(dd >= 1 && dd <= 31)) { setMsg({ tone: 'error', text: '日を正しく入力してください。' }); focusId('ed-day'); return; }
     if (!st.no.trim()) { setMsg({ tone: 'error', text: '伝票Noを入力してください。' }); focusId('ed-no'); return; }
     if (st.shared && (!st.kari || !st.kashi)) { setMsg({ tone: 'error', text: '借方科目・貸方科目を入力してください。' }); focusId(st.kari ? 'ed-kashi' : 'ed-kari'); return; }
+    if (bothParent) { setMsg({ tone: 'error', text: '借方と貸方の両方を特殊摘要科目（親）にすることはできません。どちらかを通常の科目にしてください。' }); focusId('ed-kashi'); return; }
     const re: Record<string, string> = {};
     st.rows.forEach((r) => {
+      if (children && !children.some((c) => c.value === r.tekiyo.trim())) { re[r.key] = '摘要の欄で特殊摘要科目（子）を選んでください。'; return; }
       if (!st.shared && (!r.kari || !r.kashi)) re[r.key] = '借方科目・貸方科目を入力してください。';
       // 振替伝票形式は、借方金額・貸方金額のどちらかが入っていればよい（行単位では貸借の金額が異なることがある）
       else if (isTr ? !toNum(r.amount) && !toNum(r.kashiAmount) : !toNum(r.amount)) re[r.key] = isTr ? '金額（借方金額または貸方金額）を入力してください。' : '金額を入力してください。';
@@ -396,7 +417,8 @@ export function EditVoucherModal({ voucher, onClose, accent, returnTo, entry }: 
       const kst = taxKindOf(r, 'kashi');
       const tax = taxOn ? { kariTax: kt, kariTaxAmt: r.kariTaxAmt ? toNum(r.kariTaxAmt) : taxAmountOf(kt, ka), kashiTax: kst, kashiTaxAmt: r.kashiTaxAmt ? toNum(r.kashiTaxAmt) : taxAmountOf(kst, sa) } : {};
       const body = {
-        date, service: st.service, kari: st.shared ? st.kari : r.kari, kashi: st.shared ? st.kashi : r.kashi, tekiyo: r.tekiyo, gyosha: r.gyosha || undefined,
+        // 特殊摘要伝票：親の側の科目は、その行で選んだ子の科目で登録する
+        date, service: st.service, kari: parentSide === '借方' ? r.tekiyo.trim() : st.shared ? st.kari : r.kari, kashi: parentSide === '貸方' ? r.tekiyo.trim() : st.shared ? st.kashi : r.kashi, tekiyo: r.tekiyo, gyosha: r.gyosha || undefined,
         amount: ka || sa,
         // 振替伝票形式：行の借方金額と貸方金額をそれぞれ持つ
         ...(isTr ? { kariAmount: ka, kashiAmount: sa } : {}),
@@ -407,8 +429,8 @@ export function EditVoucherModal({ voucher, onClose, accent, returnTo, entry }: 
         internal: rp || undefined,
         term: em.term,
       };
-      if (r.id != null) { updateVoucher(r.id, { ...body, no: st.no.trim(), check: st.flags.check, fusen: st.flags.fusen }); ids.push(r.id); }
-      else { const nv = addVoucher({ ...body, kind: st.base.kind, seq: st.base.seq, no: st.no.trim() }); updateVoucher(nv.id, { check: st.flags.check, fusen: st.flags.fusen }); ids.push(nv.id); }
+      if (r.id != null) { updateVoucher(r.id, { ...body, kind: kindNow, no: st.no.trim(), check: st.flags.check, fusen: st.flags.fusen }); ids.push(r.id); }
+      else { const nv = addVoucher({ ...body, kind: kindNow, seq: st.base.seq, no: st.no.trim() }); updateVoucher(nv.id, { check: st.flags.check, fusen: st.flags.fusen }); ids.push(nv.id); }
       partners.push(rp ? (isTs ? r.aite : st.aite) : '');
     });
     applyOrder(ids);
@@ -486,7 +508,7 @@ export function EditVoucherModal({ voucher, onClose, accent, returnTo, entry }: 
     );
   };
   return (
-    <Modal open onClose={onClose} width={st.shared ? 920 : 1080} title={<>{ro ? '伝票の参照' : '伝票の訂正'} <span style={{ fontSize: 14, color: '#7a8794', fontWeight: 500, marginLeft: 8 }}>Seq {st.base.seq}　伝票No {st.base.no}</span><span style={{ marginLeft: 10, padding: '2px 9px', borderRadius: 8, background: accent, color: '#fff', fontSize: 12, fontWeight: 800 }}>{KIND_FORMAT[st.base.kind]}</span></>} strict>
+    <Modal open onClose={onClose} width={st.shared ? 920 : 1080} title={<>{ro ? '伝票の参照' : '伝票の訂正'} <span style={{ fontSize: 14, color: '#7a8794', fontWeight: 500, marginLeft: 8 }}>Seq {st.base.seq}　伝票No {st.base.no}</span><span style={{ marginLeft: 10, padding: '2px 9px', borderRadius: 8, background: accent, color: '#fff', fontSize: 12, fontWeight: 800 }}>{KIND_FORMAT[kindNow]}</span></>} strict>
       <div className="ef-scope" style={scopeStyle(accent)}>
         <EntryStyles />
         <ReadOnlyBanner reason={reason} />
@@ -526,12 +548,12 @@ export function EditVoucherModal({ voucher, onClose, accent, returnTo, entry }: 
               <div className="ef-field">
                 <FieldLabel color={BLUE}>借方科目（伝票につき1組）</FieldLabel>
                 <ComboField id="ed-kari" kind="account" value={st.kari} onChange={(v) => set({ kari: v })} onCommit={(v) => focusId(needsPartner({ kari: v, kashi: '', internal: st.internal }) ? 'ed-aite' : 'ed-kashi')} placeholder="コード・科目名・フリガナ" disabled={ro} invalid={fieldState(pairIssues, 'kari', 'pair')} listWidth={380} />
-                <FundAccountLine name={st.kari} other={st.kashi} mode="自動資金" />
+                {isSpecialParent(st.kari) ? <div data-special-parent style={{ marginTop: 5, fontSize: 12, fontWeight: 700, color: '#b25e00' }}>特殊摘要科目（親）：摘要の欄で、子の科目を選びます</div> : <FundAccountLine name={st.kari} other={st.kashi} mode="自動資金" />}
               </div>
               <div className="ef-field">
                 <FieldLabel color={PINK}>貸方科目（伝票につき1組）</FieldLabel>
                 <ComboField id="ed-kashi" kind="account" value={st.kashi} onChange={(v) => set({ kashi: v })} onCommit={(v) => focusId(!st.aite && needsPartner({ kari: st.kari, kashi: v, internal: st.internal }) ? 'ed-aite' : firstField(0))} placeholder="コード・科目名・フリガナ" disabled={ro} invalid={fieldState(pairIssues, 'kashi', 'pair')} listWidth={380} />
-                <FundAccountLine name={st.kashi} other={st.kari} mode="自動資金" />
+                {isSpecialParent(st.kashi) ? <div data-special-parent style={{ marginTop: 5, fontSize: 12, fontWeight: 700, color: '#b25e00' }}>特殊摘要科目（親）：摘要の欄で、子の科目を選びます</div> : <FundAccountLine name={st.kashi} other={st.kari} mode="自動資金" />}
               </div>
             </div>
           )}
@@ -560,7 +582,7 @@ export function EditVoucherModal({ voucher, onClose, accent, returnTo, entry }: 
               {isTr && <div style={{ color: BLUE, textAlign: 'right' }}>借方金額</div>}
               {!st.shared && <div style={{ color: BLUE }}>借方科目</div>}
               {!st.shared && <div style={{ color: PINK }}>貸方科目</div>}
-              {isTr ? <div style={{ color: PINK, textAlign: 'right' }}>貸方金額</div> : <><div>摘要</div><div>取引先</div><div style={{ textAlign: 'right' }}>金額</div></>}
+              {isTr ? <div style={{ color: PINK, textAlign: 'right' }}>貸方金額</div> : <><div>{children ? '特殊摘要科目（子）' : '摘要'}</div><div>取引先</div><div style={{ textAlign: 'right' }}>金額</div></>}
               <div style={{ textAlign: 'center' }}>行の操作<span style={{ fontWeight: 500, marginLeft: 4 }}>挿入／削除</span></div>
             </div>
             {st.rows.map((r, i) => {
@@ -577,7 +599,7 @@ export function EditVoucherModal({ voucher, onClose, accent, returnTo, entry }: 
                     {!st.shared && <ComboField id={`ed-r${i}-kari`} kind="account" value={r.kari} onChange={(v) => setRow(i, { kari: v })} onCommit={() => focusId(`ed-r${i}-kashi`)} placeholder="借方科目" disabled={ro} invalid={fieldState(ri, 'kari', 'pair')} fontSize={14} padY={7} listWidth={380} />}
                     {!st.shared && <ComboField id={`ed-r${i}-kashi`} kind="account" value={r.kashi} onChange={(v) => setRow(i, { kashi: v })} onCommit={() => { if (isTr && !r.kashiAmount && r.amount) setRow(i, { kashiAmount: r.amount }); focusId(isTr ? `ed-r${i}-kashiamt` : `ed-r${i}-tekiyo`); }} placeholder="貸方科目" disabled={ro} invalid={fieldState(ri, 'kashi', 'pair')} fontSize={14} padY={7} listWidth={380} />}
                     {isTr && <input id={`ed-r${i}-kashiamt`} data-amount="kashi" aria-label={`${i + 1}行目 貸方金額`} className="ef-input" disabled={ro} value={fmtNum(r.kashiAmount)} onChange={(e) => setRow(i, { kashiAmount: e.target.value.replace(/[^0-9]/g, '') })} onKeyDown={onEnter(() => focusId(`ed-r${i}-tekiyo`))} inputMode="numeric" placeholder="0" style={amountInput(!!rowErr[r.key]?.startsWith('金額'))} />}
-                    {!isTr && <ComboField id={`ed-r${i}-tekiyo`} kind="summary" freeText value={r.tekiyo} onChange={(v) => setRow(i, { tekiyo: v })} onCommit={() => focusId(`ed-r${i}-gyosha`)} placeholder="摘要" disabled={ro} fontSize={14} padY={7} listWidth={340} />}
+                    {!isTr && <ComboField id={`ed-r${i}-tekiyo`} kind="summary" freeText={!children} options={children ?? undefined} value={r.tekiyo} onChange={(v) => setRow(i, { tekiyo: v })} onCommit={() => focusId(`ed-r${i}-gyosha`)} placeholder={children ? '特殊摘要科目（子）' : '摘要'} disabled={ro} fontSize={14} padY={7} listWidth={340} />}
                     {!isTr && <ComboField id={`ed-r${i}-gyosha`} kind="vendor" value={r.gyosha} onChange={(v) => setRow(i, { gyosha: v })} onCommit={() => focusId(`ed-r${i}-amount`)} placeholder="取引先" disabled={ro} fontSize={14} padY={7} listWidth={300} />}
                     {!isTr && <input id={`ed-r${i}-amount`} className="ef-input" disabled={ro} value={fmtNum(r.amount)} onChange={(e) => setRow(i, { amount: e.target.value.replace(/[^0-9]/g, '') })} onKeyDown={onEnter(() => rowNext(i))} inputMode="numeric" placeholder="0" style={amountInput(!!rowErr[r.key]?.startsWith('金額'))} />}
                     {!viewOnly ? <div data-row-ops={i} style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>

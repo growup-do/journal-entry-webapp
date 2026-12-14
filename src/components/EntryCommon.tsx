@@ -150,6 +150,8 @@ const SPECIAL_CHILDREN: Record<string, Candidate[]> = Object.fromEntries(Object.
 /** 特殊摘要科目（親）なら、摘要欄で選ぶ子の一覧を返す（親でなければ null） */
 export const specialChildrenOf = (name: string): Candidate[] | null => SPECIAL_CHILDREN[name] ?? null;
 export const isSpecialParent = (name: string) => !!SPECIAL_CHILDREN[name];
+/** 特殊摘要科目（子）の親の科目名（子でなければ空。確認メモ #564） */
+export const specialParentName = (child: string) => Object.keys(SPECIAL_TREE).find((p) => SPECIAL_TREE[p].includes(child)) ?? '';
 /** 区分は「001 本部」の形で保持しているので、候補の表示名からはコードを外す */
 const nameOf = (kind: ComboKind, c: Candidate) => (kind === 'service' ? c.value.replace(/^\d+\s*/, '') : c.value);
 
