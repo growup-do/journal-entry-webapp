@@ -141,12 +141,12 @@ export function FormScreen({ page, onNavigate, onLogout }: Props) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: '1 1 auto', maxWidth: '100%' }}>
               <AppBrand accent={GREEN} onSelect={menuNav} onMenu={nav.hidden ? () => setDrawer((o) => !o) : undefined} menuOpen={drawer} />
               <span aria-hidden style={{ width: 1, height: 26, background: '#e2e8ee', flex: 'none' }} />
-              {/* 画面内のリンクで移ってきたときの戻るボタン（画面の枠に戻るの帯がある画面では出さない） */}
+              {/* 画面内のリンクで移ってきたときの戻るボタン（タイトルの右横に出している画面では出さない） */}
               {backFrom && claimed <= 0 && <BackButton from={backFrom} onBack={goBack} accent={GREEN} />}
               <DivisionPicker accent={GREEN} />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 14, color: '#68757f', flex: 'none', marginLeft: 'auto' }}>
-              {/* 各種設定から開いた画面には「← 前の画面に戻る」を出す（画面内のリンクと同じ扱い） */}
+              {/* 各種設定から開いた画面には「← 前の画面へ戻る」を出す（画面内のリンクと同じ扱い） */}
               <SettingsMenu accent={GREEN} active={page} onNavigate={pageNav} />
               <NoticeBell accent={GREEN} />
               <UserMenu accent={GREEN} soft="#eef4f0" onNavigate={pageNav} />
@@ -192,7 +192,9 @@ const padRows = (list: Row[]): Row[] => (list.length >= MIN_ROWS ? list : [...li
 const SUBMIT_ID = 'fe-submit';
 const ENTER_ORDER = '月（年は月に合わせて自動で入ります。翌年度の予備月を入力するときだけ年の欄を直します）→ 日 →（伝票No）→ 借方科目 → 貸方科目 → 内部取引（なし／借方／貸方。←→ か Shift+Enter で切替）→（借方か貸方を選んだとき：相手区分）→ 1行目の摘要 → 取引先 →（入力予備１・２）→ 金額 → 次の行の摘要 …（最後の行の金額で Enter を押すと、新しい行を追加します）　入力が終わったら、何も入力していない行の摘要で Enter を押すと「登録する」へ移ります';
 const FE_CSS = `
-.fe-actions { height: 0; }
+.fe-actions { background: #fff; }
+/* 機能ボタンの下部固定は縦に十分な余裕がある画面だけ（低い画面では入力欄が隠れるため通常配置）。下端はプロトタイプの切替バー／メモボタンと重ならないよう余白を取る */
+@media (min-height: 1000px) { .fe-actions { position: sticky; bottom: 0; z-index: 5; padding-bottom: 58px; box-shadow: 0 -8px 18px rgba(30,50,70,.07); } }
 `;
 
 function VoucherEntry({ onNavigate, topOffset }: { onNavigate: (label: string) => void; topOffset: number }) {
@@ -418,7 +420,6 @@ function VoucherEntry({ onNavigate, topOffset }: { onNavigate: (label: string) =
   const extraCols = (sp1 ? 1 : 0) + (sp2 ? 1 : 0) + (rowTaxOn ? 1 : 0);
   const GRID = ['52px', 'minmax(0,1fr)', ...(sp1 ? ['96px'] : []), ...(sp2 ? ['96px'] : []), ...(rowTaxOn ? ['172px'] : []), extraCols ? '150px' : '170px', extraCols ? '116px' : '158px'].join(' ');
   const paperDate: CSSProperties = { ...dateInput, border: '1px solid transparent', borderRadius: 4, background: 'transparent' };
-  const divisionName = division.replace(/^\d+\s*/, '');
   const filled = rows.filter((r) => !rowBlank(r)).length;
 
   return (
@@ -466,8 +467,7 @@ function VoucherEntry({ onNavigate, topOffset }: { onNavigate: (label: string) =
               {/* 表題行：仕訳伝票／拠点区分／取引区分（自動判定）／定型仕訳 */}
               <PaperTitle
                 title="仕訳伝票"
-                division={`${divisionName} 拠点区分`}
-                badge={<span style={{ fontSize: 12, fontWeight: 700, color: GREEN, whiteSpace: 'nowrap' }}>仕訳伝票形式（複数行）{children && <span data-special-voucher title="借方か貸方に特殊摘要科目（親）を選んでいます。摘要欄では、特殊摘要科目（子）を選びます" style={{ marginLeft: 8, padding: '1px 8px', borderRadius: 10, background: '#fff3e0', color: '#b25e00', border: '1px solid #f3d6a8', fontSize: 12, fontWeight: 800 }}>特殊摘要伝票</span>}　<span style={{ color: '#7a8794', fontWeight: 500 }}>{sess.fiscalYear}</span></span>}
+                badge={<span style={{ fontSize: 12, fontWeight: 700, color: GREEN, whiteSpace: 'nowrap' }}>仕訳伝票形式（複数行）{children && <span data-special-voucher title="借方か貸方に特殊摘要科目（親）を選んでいます。摘要欄では、特殊摘要科目（子）を選びます" style={{ marginLeft: 8, padding: '1px 8px', borderRadius: 10, background: '#fff3e0', color: '#b25e00', border: '1px solid #f3d6a8', fontSize: 12, fontWeight: 800 }}>特殊摘要伝票</span>}</span>}
                 right={tools.templateButton}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingLeft: 14, borderLeft: `1px solid ${PAPER.lineSoft}` }}>
@@ -638,8 +638,10 @@ function VoucherEntry({ onNavigate, topOffset }: { onNavigate: (label: string) =
             </div>
           </div>
 
-          {/* 機能ボタン（入力補助／参照／伝票の整理）は画面の下のボトムシートにしまう。ここはシートの位置と幅の目印 */}
-          <div className="fe-actions">{tools.actionBar}</div>
+          {/* 機能ボタン（常に表示。入力補助／参照／伝票の整理） */}
+          <div className="fe-actions" style={{ padding: '10px 18px 14px', borderTop: '1px solid #e2e8ee', borderRadius: '0 0 15px 15px' }}>
+            {tools.actionBar}
+          </div>
         </div>
       </main>
       <ToastView msg={toast.msg} />

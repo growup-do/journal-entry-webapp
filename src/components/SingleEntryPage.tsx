@@ -268,7 +268,6 @@ export function SingleEntryPage({ variant, accent, onNavigate }: Props) {
   const dateInput: CSSProperties = { ...textInput, width: 40, padding: '9px 2px', textAlign: 'center' };
   const afterKashi = () => focusId('se-internal');
   const budgetTh = sess.env.budgetCheck ? sess.env.budgetThreshold : 101;
-  const divisionName = division.replace(/^\d+\s*/, '');
   /** 入力欄の列：伝票No ｜ 日 ｜ （空き） ｜ 借方 ｜ 貸方 ｜ 右端（取引区分・小切手No・金額）。Seq No・チェック・証憑・付箋は上の「伝票の印」の枠 */
   const PCOLS = '72px 124px 104px minmax(0,1fr) minmax(0,1fr) 176px';
   const lab = (text: ReactNode, extra?: CSSProperties, sub?: ReactNode) => <div className="pp-lab" style={extra}><span>{text}{sub && <span className="pp-sub">{sub}</span>}</span></div>;
@@ -330,9 +329,8 @@ export function SingleEntryPage({ variant, accent, onNavigate }: Props) {
           <FusenTab color={flags.fusen} offset={-10} top={64} />
           <PaperTitle
             title="単一式入力"
-            division={`${divisionName} 拠点区分`}
             badge={<span style={{ fontSize: 12, fontWeight: 700, color: accent, whiteSpace: 'nowrap' }}>単一形式（1行＝1伝票）</span>}
-            right={<span style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 14, color: '#68757f', whiteSpace: 'nowrap' }}><span>会計期間　<b style={{ color: '#22303c', fontWeight: 600 }}>令和8年度</b></span>{tools.templateButton}</span>}
+            right={tools.templateButton}
           />
 
           {/* 会計月タブ */}
@@ -532,8 +530,8 @@ export function SingleEntryPage({ variant, accent, onNavigate }: Props) {
           {v.err && <div role="alert" style={{ marginTop: 8, color: '#c0392b', fontSize: 14, fontWeight: 600 }}>{v.err}</div>}
         </div>
 
-        {/* 機能ボタン（入力補助／参照／伝票の整理）は画面の下のボトムシートにしまう。ここはシートの位置と幅の目印 */}
-        <div>{tools.actionBar}</div>
+        {/* 機能ボタン（入力補助／参照／伝票の整理） */}
+        <div style={{ marginTop: 12 }}>{tools.actionBar}</div>
         </div>
       </div>
 

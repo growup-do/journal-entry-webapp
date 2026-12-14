@@ -1,14 +1,15 @@
-// 仕訳辞書（提案E）：連続定型仕訳／自動按分仕訳／特殊金額の按分率／自動按分出力
+// 登録機能：連続定型仕訳／自動按分仕訳／特殊金額の按分率／自動按分出力
+//   以前は 1 つの画面の 4 つのタブだったが、1 つずつの画面に分けた（確認メモ #570）。view が画面の名前
 //   マニュアル 5.3・5.4・7.6 に相当。テンプレートはセッションに保存し、伝票入力から呼び出す。
 
 import { ListScroll } from './ListScroll';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ExportDialog, type ExportSpec } from './ExportDialog';
 import { NUM, TD, TH } from './ReportShell';
 import { ToastView, useToast } from './Toast';
-import { Field, Notice, SettingsShell, Tabs, btn, input, numInput, toInt, yen, HelpTip, IconButton } from './ui';
+import { Field, Notice, SettingsShell, btn, input, numInput, toInt, yen, HelpTip, IconButton } from './ui';
 import { ScreenPrintMenu } from './ScreenPrintMenu';
-import { ACCOUNTS, SERVICES } from '../data';
+import { ACCOUNTS, SERVICES, displayName } from '../data';
 import { allocate, allocationPages, setSession, shareText, specialRatesOf, splitSpecialAmount, templatePages, useSession, type AllocationTemplate, type JournalTemplate } from '../store/session';
 import { AllocationWizardModal, TemplateWizardModal, blankAllocation, blankTemplate } from './TemplateWizards';
 
@@ -25,11 +26,8 @@ const ALLOC_OUT_COLS = ['当年度末', '前年度末', '増減'];
 /** 按分対象の金額（サンプル）。当年度末／前年度末を科目ごとに決めて按分率で区分に配分する */
 const allocBase = (i: number) => [[9_630_000, 8_420_000], [1_800_000, 2_100_000], [400_000, 355_000], [25_800_000, 25_800_000]][i] ?? [0, 0];
 
-export function TemplateJournalPage({ variant, accent }: { variant: 'form' | 'sheet'; accent: string }) {
+export function TemplateJournalPage({ view: tab, variant, accent }: { view: string; variant: 'form' | 'sheet'; accent: string }) {
   const s = useSession();
-  // 帳票の印刷（自動按分出力）から開いたときは、指定のタブを開く（確認メモ #467）
-  const [tab, setTab] = useState(() => { try { return sessionStorage.getItem('proto-open-tab:仕訳辞書') ?? '連続定型仕訳'; } catch { return '連続定型仕訳'; } });
-  useEffect(() => { try { sessionStorage.removeItem('proto-open-tab:仕訳辞書'); } catch { /* なし */ } }, []);
   const toast = useToast();
   // 連続定型ウィザード
   const [wiz, setWiz] = useState<{ step: number; t: JournalTemplate } | null>(null);
@@ -96,14 +94,13 @@ export function TemplateJournalPage({ variant, accent }: { variant: 'form' | 'sh
 
 
   return (
-    <SettingsShell variant={variant} title="仕訳辞書" actions={
+    <SettingsShell variant={variant} title={displayName(tab)} actions={
       tab === '連続定型仕訳' ? <button type="button" className="submit-btn" onClick={() => setWiz({ step: 0, t: blankTemplate() })} style={btn(accent, true)}>＋ 追加</button>
         : tab === '自動按分仕訳' ? <button type="button" className="submit-btn" onClick={() => setAwiz({ step: 0, t: blankAllocation() })} style={btn(accent, true)}>＋ 追加</button>
-          : tab === '自動按分出力' ? <><ScreenPrintMenu page="仕訳辞書" accent={accent} /><button type="button" className="submit-btn" onClick={exportAlloc} style={btn(accent, true)}>出力（CSV）</button></>
+          : tab === '自動按分出力' ? <><ScreenPrintMenu page="自動按分出力" accent={accent} /><button type="button" className="submit-btn" onClick={exportAlloc} style={btn(accent, true)}>出力（CSV）</button></>
             : <button type="button" className="submit-btn" onClick={() => toast.show('按分率を保存しました')} style={btn(accent, true)}>保存</button>
     }>
       <ToastView msg={toast.msg} />
-      <Tabs items={['連続定型仕訳', '自動按分仕訳', '特殊金額の按分率', '自動按分出力']} current={tab} onChange={setTab} accent={accent} />
 
       {tab === '連続定型仕訳' && (
         <div style={{ padding: 22 }}>

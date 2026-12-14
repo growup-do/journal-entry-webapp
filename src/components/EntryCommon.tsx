@@ -6,6 +6,7 @@
 //   ・機能ボタン（性質ごとのグループ）とショートカット（Alt＋英字。フォーカス位置に依存しない）… ActionGroup／ActButton／useShortcuts
 //   ・参照のみ／親区分・合算区分で起動したときの帯 … ReadOnlyBanner
 
+import { TitleBack } from './BackNav';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { Modal } from './Modal';
@@ -805,7 +806,6 @@ export const PAPER = {
 const PAPER_CSS = `
 .pp-sheet { position: relative; background: #fff; border: 1.5px solid ${PAPER.frame}; box-shadow: 0 1px 0 #cfd8d2, 0 10px 26px rgba(30,50,70,.12); }
 .pp-title { font-family: 'Zen Kaku Gothic New', 'Noto Sans JP', sans-serif; font-weight: 700; font-size: 21px; letter-spacing: 0; color: #22303c; line-height: 1.3; white-space: nowrap; }
-.pp-division { font-family: 'Zen Kaku Gothic New', 'Noto Sans JP', sans-serif; font-weight: 600; font-size: 14px; letter-spacing: 0; color: ${PAPER.ink}; white-space: nowrap; }
 /* 罫線は「隙間を線色で塗る」方式。表＝pp-table（行の並び）、行＝pp-row（セルの並び） */
 .pp-table { display: grid; gap: 1px; background: ${PAPER.lineSoft}; border: 1px solid ${PAPER.line}; min-width: 0; }
 .pp-row { display: grid; gap: 1px; background: ${PAPER.lineSoft}; min-width: 0; }
@@ -855,12 +855,11 @@ export function PaperStyles() {
 }
 
 /** 用紙の表題（「仕 訳 伝 票」など）。右端に定型仕訳ボタンなどを置ける */
-export function PaperTitle({ title, division, badge, right, children }: { title: string; division: string; badge?: ReactNode; right?: ReactNode; children?: ReactNode }) {
+export function PaperTitle({ title, badge, right, children }: { title: string; badge?: ReactNode; right?: ReactNode; children?: ReactNode }) {
   return (
     <div style={{ display: 'flex', alignItems: 'flex-end', gap: 18, flexWrap: 'wrap', marginBottom: 12 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 16, flexWrap: 'wrap', minWidth: 0 }}>
-        <span className="pp-title">{title}</span>
-        <span className="pp-division">{division}</span>
+        <span style={{ display: 'inline-flex', alignItems: 'center' }}><span className="pp-title">{title}</span><TitleBack /></span>
         {badge}
       </div>
       {children}

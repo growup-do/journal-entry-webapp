@@ -123,7 +123,7 @@ export function BackToTop({ accent }: { accent: string }) {
   if (!show) return null;
   return (
     <button type="button" data-back-to-top onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} title="ページの先頭へ戻ります" aria-label="トップへ戻る"
-      style={{ position: 'fixed', right: 24, bottom: 84, zIndex: 150, width: 44, height: 44, borderRadius: '50%', border: '1px solid ' + accent, background: '#fff', color: accent, fontSize: 20, fontWeight: 800, lineHeight: 1, cursor: 'pointer', boxShadow: '0 4px 14px rgba(30,50,70,.18)', fontFamily: 'inherit' }}>
+      style={{ position: 'fixed', right: 24, bottom: 'calc(84px + var(--bottom-panel-space, 0px))', zIndex: 150, width: 44, height: 44, borderRadius: '50%', border: '1px solid ' + accent, background: '#fff', color: accent, fontSize: 20, fontWeight: 800, lineHeight: 1, cursor: 'pointer', boxShadow: '0 4px 14px rgba(30,50,70,.18)', fontFamily: 'inherit' }}>
       ↑
     </button>
   );

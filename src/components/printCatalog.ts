@@ -500,7 +500,7 @@ export interface ReportDef {
   /** 開発用のメモ（現行との違いなど）。画面には出さない */ memo?: string;
   /** 年次の帳票（期間は会計年度の期首〜期末。月の指定なし） */ annual?: boolean;
   /** 詳細設定の横に［設定・編集］タブを置く（収支分析表の行の設定。確認メモ #465） */ setupTab?: 'shushiBunseki' | 'innerGraph' | 'subPick';
-  /** 詳細設定の見出しに、設定の画面のタブへ移るボタンを置く（確認メモ #467） */ openTab?: { screen: string; tab: string };
+  /** 詳細設定の見出しに、設定の画面へ移るボタンを置く（確認メモ #467） */ openScreen?: string;
   /** WAMNET連携出力：印刷ではなく WAMNET連携のダイアログを開く */ wamnet?: boolean;
   /** 共通印刷設定＝有（詳細設定に「共通の印刷設定を反映」を置く） */ common?: boolean;
   /** 表示条件 */ cond?: Cond;
@@ -611,7 +611,7 @@ export const REPORTS: ReportDef[] = [
       { title: '行送り', items: [PITCH('6.4')] },
       POSITION('0', '0'),
     ] },
-    { id: 'o3', name: '自動按分出力', cond: C.belowSite, openTab: { screen: '仕訳辞書', tab: '自動按分出力' }, detail: [{ title: '出力条件', items: [rad('kind', '出力種類', ['貸借対照表', '事業活動計算書', '資金収支計算書']), rad('cols', '出力する列', ['当年度末', '前年度末', '増減']), rad('round', '端数の加算区分', ['按分率の最も大きい区分', '最後の区分'])] }, { title: '印刷項目', items: [chk('sum', '合計値を印刷する', true)] }] },
+    { id: 'o3', name: '自動按分出力', cond: C.belowSite, openScreen: '自動按分出力', detail: [{ title: '出力条件', items: [rad('kind', '出力種類', ['貸借対照表', '事業活動計算書', '資金収支計算書']), rad('cols', '出力する列', ['当年度末', '前年度末', '増減']), rad('round', '端数の加算区分', ['按分率の最も大きい区分', '最後の区分'])] }, { title: '印刷項目', items: [chk('sum', '合計値を印刷する', true)] }] },
     { id: 'o4', name: '取引先内訳表', memo: '旧 業者内訳表', cond: C.belowSite,
       // 基本条件に印刷科目のリストボックス（確認メモ #413）
       range: true, basicList: { k: 'printAccts', label: '印刷科目', options: bsAccounts() }, detail: [{ title: '印刷項目', items: [chk('vsub', '取引先コード小計'), chk('zeroV', '0円の取引先を印刷しない', true), chk('area', '区分名を印刷する', true)] }] },

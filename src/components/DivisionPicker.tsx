@@ -140,7 +140,7 @@ export function DivisionDialog({ open, onClose, accent, startup, onApplied }: { 
 
         {/* 組織図：法人 → 事業区分（横に並ぶ）→ 拠点区分・サービス区分（各事業区分の下に縦につながる） */}
         {view === 'ツリー'
-          ? <DivisionOrgChart fit tree={s.tree} accent={accent} isSelected={(n) => sel === divisionLabel(n)} onSelect={(n) => setSel(divisionLabel(n))} onConfirm={(n) => apply(divisionLabel(n))} hint="クリックで選択、ダブルクリックで確定" />
+          ? <DivisionOrgChart fit maxHeight="47vh" tree={s.tree} accent={accent} isSelected={(n) => sel === divisionLabel(n)} onSelect={(n) => setSel(divisionLabel(n))} onConfirm={(n) => apply(divisionLabel(n))} hint="クリックで選択、ダブルクリックで確定" />
           : <DivisionList items={all} accent={accent} selected={sel} onSelect={setSel} onConfirm={apply} />}
 
         {s.merges.length > 0 && (

@@ -6,15 +6,21 @@ import type { MemoAction } from './memoAction';
 import { useCallback, useEffect, useState } from 'react';
 import { collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from './firebase';
-import { DEP_SCREENS } from '../data';
+import { DEP_SCREENS, REGISTER_SCREENS } from '../data';
 import type { MemoAnchor, UiCtx } from './uiContext';
 
-/** 減価償却のタブに置いたメモは、タブを 1 つずつの画面に分けたので、その画面のメモとして扱う（確認メモ #567。保存してある内容は変えない） */
-function depMoved(screen: string, ctx?: UiCtx, path?: string[]) {
-  if (screen !== 'form:減価償却') return { screen, ctx, path };
-  const pageOf = (k: string) => DEP_SCREENS.find((p) => k === p || k.startsWith(p + '（'));
+/** タブを 1 つずつの画面に分けた画面：分けた先の画面と、どのタブか分からないときの画面 */
+const SPLIT: Record<string, { pages: string[]; first: string }> = {
+  'form:減価償却': { pages: DEP_SCREENS, first: '減価償却' },
+  'form:仕訳辞書': { pages: REGISTER_SCREENS, first: '連続定型仕訳' },
+};
+/** 分ける前のタブに置いたメモは、分けた先の画面のメモとして扱う（確認メモ #567・#570。保存してある内容は変えない） */
+function splitMoved(screen: string, ctx?: UiCtx, path?: string[]) {
+  const sp = SPLIT[screen];
+  if (!sp) return { screen, ctx, path };
+  const pageOf = (k: string) => sp.pages.find((p) => k === p || k.startsWith(p + '（'));
   const stepPage = (st: string) => { const m = /^(?:tab=|menu=機能:)(.+?)(?:#\d+)?$/.exec(st); return m ? (m[1] === '機能一覧' ? '減価償却' : pageOf(m[1])) : undefined; };
-  const page = (ctx?.tabs ?? []).map(pageOf).find(Boolean) ?? [...(path ?? [])].reverse().map(stepPage).find(Boolean) ?? '減価償却';
+  const page = (ctx?.tabs ?? []).map(pageOf).find(Boolean) ?? [...(path ?? [])].reverse().map(stepPage).find(Boolean) ?? sp.first;
   return {
     screen: 'form:' + page,
     ctx: ctx && { ...ctx, tabs: (ctx.tabs ?? []).filter((t) => t !== '機能一覧' && !pageOf(t)) },
@@ -69,7 +75,7 @@ export function useMemos() {
         // 同じコレクションに保存している「確認事項・やりとり」（type: 'issue'）は確認メモとしては扱わない
         const list = snap.docs.filter((d) => !(d.data() as { type?: string }).type).map((d) => {
           const r = d.data() as Partial<Memo>;
-          const moved = depMoved(r.screen ?? '', r.ctx, r.path);
+          const moved = splitMoved(r.screen ?? '', r.ctx, r.path);
           return {
             id: d.id,
             screen: moved.screen,

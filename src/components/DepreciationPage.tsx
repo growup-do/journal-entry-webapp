@@ -6,6 +6,7 @@
 //   値はサンプル。定額法の年間償却額＝（取得価額－残存価額）÷耐用年数 で自動計算。
 //   帳票・ファイル出力は ExportDialog（印刷／CSV）で実際に出力する。各種設定ダイアログは画面内の状態を変更する。
 
+import { TitleBack } from './BackNav';
 import { ListScroll } from './ListScroll';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
@@ -950,12 +951,12 @@ export function DepreciationPage({ variant, accent, view, onNavigate }: Props & 
       {assetModal.open && (
         <div data-asset-page style={{ width: '100%', ...card, display: 'flex', flexDirection: 'column', height: `calc(100vh - ${pageTop + (isSheet ? 44 : 56)}px)`, minHeight: 540 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 18px', borderBottom: '1px solid #eef2f5', flex: 'none' }}>
-            <button type="button" className="btn-outline" data-asset-back onClick={closeAssetPage} title="登録せずに前の画面へ戻ります" style={{ ...btn(), padding: '6px 12px' }}>← 戻る</button>
             <div style={{ fontFamily: "'Zen Kaku Gothic New', sans-serif", fontWeight: 700, fontSize: 19 }}>
               {assetModal.asset ? '固定資産の変更' : '固定資産の登録'}
               {assetModal.manual && <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 8, background: '#fff1b8', color: '#8a6d00', verticalAlign: 'middle' }}>全項目手入力</span>}
               <ManualButton onClick={() => setManualOpen(true)} title="減価償却のマニュアルを開きます" style={{ marginLeft: 8 }} />
             </div>
+            <button type="button" className="btn-outline" data-asset-back onClick={closeAssetPage} title="登録せずに前の画面へ戻ります" style={{ ...btn(accent), borderColor: accent, padding: '4px 12px' }}>← {displayName(view)}へ戻る</button>
             <HelpTip style={{ marginLeft: 'auto' }} text="右の「一覧パネル」で、登録済みの固定資産・備品を確認できます" />
           </div>
           <AssetForm key={assetFormKey} zeroMemo={zeroMemo} accent={accent} asset={assetModal.asset} manual={assetModal.manual} dispCalc={dispCalc} onAddCapex={addCapex} sortItems={sortItems} nextCode={String(assets.reduce((m, a) => Math.max(m, Number(a.code) < 10000 ? Number(a.code) : 0), 0) + 1).padStart(5, '0')} images={images} onSave={saveAsset} onCancel={closeAssetPage} onReport={openReport} onLog={(code) => openLog('資産', code)} onImage={(code, name) => setImgTarget({ key: 'A:' + code, title: `資産画像：${name || code}` })} toast={toast.show} />
@@ -968,8 +969,8 @@ export function DepreciationPage({ variant, accent, view, onNavigate }: Props & 
           <div style={{ minWidth: 0 }}>
             <div style={{ fontFamily: "'Zen Kaku Gothic New', sans-serif", fontWeight: 700, fontSize: isSheet ? 17 : 21 }}>
               {displayName(view)}
-              <span style={{ fontSize: 14, fontWeight: 500, color: '#7a8794', marginLeft: 8 }}>チャイルド保育園　令和8年度</span>
               <ManualButton onClick={() => setManualOpen(true)} title="減価償却のマニュアルを開きます" style={{ marginLeft: 8 }} />
+              {!assetModal.open && <TitleBack accent={accent} />}
             </div>
           </div>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap' }}>

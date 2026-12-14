@@ -862,7 +862,7 @@ export function CashbookPage({ kind, variant, accent }: Props) {
       accent={accent}
       title={title}
       badge={badge}
-      org={`チャイルド保育園　${book}`}
+      org={book}
       iconTipBelow
       extraTools={<ScreenPrintMenu accent={accent} actions={[
         { label: '印刷および印刷プレビュー', items: ['集計内訳表', '仕訳伝票', isPetty ? '小口現金出納帳' : '預金出納帳'].map((l) => ({ name: l, onClick: () => openPrint(l) })) },

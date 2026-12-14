@@ -40,7 +40,7 @@ const RETIRED: Record<string, string> = {
   当年仕訳: '伝票入力', 前年仕訳: '伝票入力', 機能から探す: 'ホーム',
   // 依頼書 5.5.3：保守メニューの重複項目は「帳票・印刷 › 別紙」に一本化
   財産目録設定: '別紙（注記・明細書・財産目録）', '計算書類に対する注記（法人全体用）': '別紙（注記・明細書・財産目録）', '計算書類に対する注記（拠点区分用）': '別紙（注記・明細書・財産目録）',
-  データのピックアップ: 'データのバックアップ', 動作印刷設定の読込: '環境設定', 動作環境: '環境設定', 連続定型仕訳登録: '仕訳辞書', 自動按分仕訳登録: '仕訳辞書', 摘要マスター: '摘要辞書', 使用科目設定: '勘定科目', 補助簿設定: '勘定科目',
+  データのピックアップ: 'データのバックアップ', 動作印刷設定の読込: '環境設定', 動作環境: '環境設定', 仕訳辞書: '連続定型仕訳', 連続定型仕訳登録: '連続定型仕訳', 自動按分仕訳登録: '自動按分仕訳', 摘要マスター: '摘要辞書', 使用科目設定: '勘定科目', 補助簿設定: '勘定科目',
   伝票チェック: '整合性チェック', 科目チェック: '整合性チェック', 業者: '取引先', 業者予算: '予算', 資金収支予算: '予算',
 };
 const alive = (p: string) => RETIRED[p] ?? p;
@@ -268,7 +268,7 @@ function RoleSwitchBar({ review, guard }: { /** 確認用アカウント：確�
     const set = () => {
       const top = 18 + el.getBoundingClientRect().height / zoom + 8;
       r.setProperty('--proto-bar-top', `${Math.round(top)}px`);
-      r.setProperty('--proto-dock-space', `calc(${Math.round(top + (review ? 0 : 52))}px + var(--entry-sheet-space, 0px))`);
+      r.setProperty('--proto-dock-space', `${Math.round(top + (review ? 0 : 52))}px`);
     };
     set();
     const ro = new ResizeObserver(set);
@@ -291,7 +291,7 @@ function RoleSwitchBar({ review, guard }: { /** 確認用アカウント：確�
     );
   }
   return (
-    <div ref={barRef} data-proto-dock title="プロトタイプ用：利用者権限の表示確認" style={{ position: 'fixed', right: 18, bottom: 'calc(18px + var(--entry-sheet-space, 0px))', zIndex: 200, display: 'flex', alignItems: 'center', gap: 2, padding: 4, width: 'max-content', maxWidth: 'calc(100vw - 24px)', whiteSpace: 'nowrap', background: '#fff', border: '1px solid #dde4ea', borderRadius: 12, boxShadow: '0 6px 22px rgba(30,50,70,.16)' }}>
+    <div ref={barRef} data-proto-dock title="プロトタイプ用：利用者権限の表示確認" style={{ position: 'fixed', right: 18, bottom: 'calc(18px + var(--bottom-panel-space, 0px))', zIndex: 200, display: 'flex', alignItems: 'center', gap: 2, padding: 4, width: 'max-content', maxWidth: 'calc(100vw - 24px)', whiteSpace: 'nowrap', background: '#fff', border: '1px solid #dde4ea', borderRadius: 12, boxShadow: '0 6px 22px rgba(30,50,70,.16)' }}>
       <span style={caption}>権限の表示確認</span>
       {ROLES.map((r) => {
         const on = s.role === r.key;

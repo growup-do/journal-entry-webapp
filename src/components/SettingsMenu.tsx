@@ -8,7 +8,7 @@ export const SUPPORT_URL = 'https://www.child.co.jp/';
 
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { SETTINGS_GROUPS, SETTINGS_MENU, settingsMenuName, type SettingsGroup } from '../data';
+import { REGISTER_SCREENS, SETTINGS_GROUPS, SETTINGS_MENU, settingsMenuName, type SettingsGroup } from '../data';
 import { startKindOf, useSession } from '../store/session';
 import { canOpen } from '../store/access';
 import { HomeOptionsModal } from './HomeOptionsModal';
@@ -22,7 +22,7 @@ interface Props {
 
 const DANGER = '#c0392b';
 /** 入力区分でのみ使える設定（親区分・合算区分では無効表示） */
-const ENTRY_ONLY = ['仕訳辞書', '摘要辞書', '取引先'];
+const ENTRY_ONLY = [...REGISTER_SCREENS, '摘要辞書', '取引先'];
 
 export function SettingsMenu({ accent, active, onNavigate }: Props) {
   const [open, setOpen] = useState(false);

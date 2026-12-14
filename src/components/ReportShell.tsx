@@ -7,10 +7,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { ToastView, useToast } from './Toast';
-import { displayName } from '../data';
-import { startKindOf, useSession, type EnvSettings } from '../store/session';
-import { HelpTip, Icon, IconButton, TabStrip, tabBtn, type IconName } from './ui';
-import { useBackClaim, useBackNav } from './BackNav';
+import { useSession, type EnvSettings } from '../store/session';
+import { Icon, IconButton, TabStrip, tabBtn, type IconName } from './ui';
+import { TitleBack } from './BackNav';
 
 export interface ToolButton {
   label: string;
@@ -36,9 +35,7 @@ export interface ReturnSpec {
   /** 呼び出し元の画面キー（例 '月次試算'） */
   from: string;
   onBack: () => void;
-  /** 現在地の補足（例 科目名） */
-  here?: string;
-  /** 右端の補足文（省略時は表示条件を引き継ぐ旨の案内） */
+  /** ボタンのツールチップ（省略時は表示条件を引き継ぐ旨の案内） */
   hint?: string;
 }
 
@@ -79,7 +76,7 @@ interface Props {
   children: ReactNode;
   /** 見出しの右に出すバッジ（例：オプション） */
   badge?: ReactNode;
-  /** 見出し右の年度・区分表記を差し替え（通常は指定しない） */
+  /** 見出しの右に出す帳簿の名前など（会計期間・区分名は出さない。確認メモ #571） */
   org?: string;
   /** モーダルの中に置く（外側の余白・枠・影を付けない） */
   embedded?: boolean;
@@ -92,12 +89,7 @@ interface Props {
 
 export function ReportShell({ variant, accent, title, subtitle, tools = [], iconTipBelow = false, extraTools, returnTo, period, periodAside, parts, periodInHeader = false, target, targetLabel = '指定科目', switches, controls, controlsFull = false, notice, listNote, children, badge, org, embedded, asideWidth = 0, editing = false }: Props) {
   const toast = useToast();
-  const s = useSession();
   const isSheet = variant === 'sheet';
-  const kind = startKindOf(s);
-  // 過去年度だけを対象にする（翌年度は含めない）。色はヘッダーの帯と同じ（確認メモ #218）
-  const yearNo = (y: string) => parseInt(y.replace(/[^0-9]/g, ''), 10) || 0;
-  const pastYear = yearNo(s.fiscalYear) < yearNo(s.currentYear);
 
   // 部の切替：← → キー（入力欄・ダイアログ操作中は無視）
   const partsRef = useRef(parts);
@@ -125,40 +117,16 @@ export function ReportShell({ variant, accent, title, subtitle, tools = [], icon
   const hasConditions = !!(periodInConditions || target || switches || controls);
   const row: CSSProperties = { display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' };
 
-  // 画面内のリンクで移ってきたときは、画面の枠の上端に戻るの帯を出す（画面が独自の戻り先を持つときはそちらを優先）
-  const backNav = useBackNav();
-  const rt: ReturnSpec | null = returnTo ?? (!embedded && backNav.from ? { from: backNav.from, onBack: backNav.back } : null);
-  useBackClaim(!embedded && !!rt);
   return (
     <main style={embedded ? { minWidth: 0 } : { flex: 1, minWidth: 0, padding: isSheet ? '20px 24px 24px' : '16px 28px 20px', paddingRight: (isSheet ? 24 : 28) + asideWidth, transition: 'padding-right .28s ease', display: 'flex', justifyContent: 'center' }}>
       <ToastView msg={toast.msg} />
       <div data-editing={editing || undefined} className={editing && !embedded ? 'edit-glow' : undefined} style={embedded ? { width: '100%', background: '#fff', display: 'flex', flexDirection: 'column' } : { width: '100%', maxWidth: isSheet ? 'none' : 1280, background: '#fff', border: '1px solid #dde4ea', borderRadius: isSheet ? 14 : 16, boxShadow: '0 6px 26px rgba(30,50,70,.07)', overflow: 'clip', display: 'flex', flexDirection: 'column' }}>
-        {rt && (
-          <div data-return-bar style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 22px', background: '#f3f6f9', borderBottom: '1px solid #e2e8ee', flexWrap: 'wrap' }}>
-            <button type="button" className="btn-outline" onClick={rt.onBack} style={{ padding: '6px 14px', border: '1px solid ' + accent, borderRadius: 8, background: '#fff', color: accent, fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' }}>
-              ← {displayName(rt.from)}に戻る
-            </button>
-            <span style={{ fontSize: 14, color: '#7a8794' }}>
-              {displayName(rt.from)} <span style={{ margin: '0 4px' }}>›</span> <b style={{ color: '#22303c' }}>{title}</b>{rt.here ? `（${rt.here}）` : ''}
-            </span>
-            {(rt.hint || returnTo) && <HelpTip style={{ marginLeft: 'auto' }} text={rt.hint ?? '戻ると、開く前と同じ表示条件（月・部・表示階層など）で表示します'} />}
-          </div>
-        )}
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16, padding: '14px 24px 12px', borderBottom: '1px solid #eef2f5', flexWrap: 'wrap' }}>
           <div style={{ minWidth: 0, ...(periodInHeader ? { flexBasis: '100%' } : {}) }}>
             <div style={{ fontFamily: "'Zen Kaku Gothic New', sans-serif", fontWeight: 700, fontSize: isSheet ? 17 : 21 }}>
               {title} {badge}
-              {org != null ? (
-                <span style={{ fontSize: 14, fontWeight: 500, color: '#7a8794', marginLeft: 8 }}>{org}</span>
-              ) : (
-                <span data-org style={{ fontSize: 14, fontWeight: 500, color: '#7a8794', marginLeft: 8, whiteSpace: 'nowrap' }}>
-                  <span style={{ fontWeight: 700, color: pastYear ? '#d7191c' : '#48565f' }}>{s.fiscalYear}</span>
-                  {pastYear && <span style={{ marginLeft: 4, padding: '2px 8px', borderRadius: 6, background: '#d7191c', color: '#fff', fontSize: 12, fontWeight: 800 }}>過去年度を表示中</span>}
-                  <span style={{ margin: '0 6px' }}>／</span>
-                  <span style={{ fontWeight: 700, color: '#48565f' }}>{s.division}</span>
-                  <span style={{ marginLeft: 6, padding: '1px 6px', borderRadius: 6, background: '#eef2f6', color: '#5b6773', fontSize: 12, fontWeight: 700 }}>{kind}</span>
-                </span>
-              )}
+              {org != null && <span style={{ fontSize: 14, fontWeight: 500, color: '#7a8794', marginLeft: 8 }}>{org}</span>}
+              {!embedded && <TitleBack accent={accent} spec={returnTo ? { from: returnTo.from, onBack: returnTo.onBack, hint: returnTo.hint ?? '戻ると、開く前と同じ表示条件（月・部・表示階層など）で表示します' } : null} />}
             </div>
             {subtitle && <div style={{ color: '#7a8794', fontSize: 14, marginTop: 4 }}>{subtitle}</div>}
           </div>

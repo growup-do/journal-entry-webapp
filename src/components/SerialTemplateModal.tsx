@@ -1,6 +1,6 @@
 // 連続定型（確認メモ #202／#291）。
 //   定型を 1 つ選び、その定型のページ（1 ページ＝伝票 1 枚）を並べる。ページごとに内容を直し、有効／無効を切り替えて、有効なページをまとめて登録する（最大 50 ページ。現行を踏襲）。
-//   ページは仕訳辞書の連続定型仕訳ウィザードで作る。ここで「定型に保存」すると、選んでいる定型のページと有効／無効を上書きする。
+//   ページは「連続定型仕訳の登録」の画面で作る。ここで「定型に保存」すると、選んでいる定型のページと有効／無効を上書きする。
 //   以前の「定型仕訳」（右上のボタン）と「仕訳登録」（入力補助）はここに統合した。定型の追加・保存もこのダイアログで行う。
 //   EntryExtras から呼ぶので、EntryExtras は import しない（循環を避ける）。
 //   入力中の伝票（後ろの伝票画面）や、伝票の訂正で開いている伝票を、連続定型のページとして登録できる（確認メモ #506・#507）。
@@ -340,7 +340,7 @@ export function SerialTemplateModal({ open, onClose, accent, format, service, ye
               <button type="button" className="ef-act" data-serial-all="off" onClick={() => setAll(false)} style={btn('#5b6773', false, true)}>すべて無効</button>
             </div>
             <div style={{ maxHeight: 330, overflow: 'auto' }}>
-              {pages.length === 0 && <div style={{ padding: 14, fontSize: 14, color: '#8290a0', lineHeight: 1.8 }}>{mine.length === 0 ? 'この形式の定型がまだありません。仕訳辞書の連続定型仕訳ウィザードでも作れます。' : 'この定型にはページがありません。'}</div>}
+              {pages.length === 0 && <div style={{ padding: 14, fontSize: 14, color: '#8290a0', lineHeight: 1.8 }}>{mine.length === 0 ? 'この形式の定型がまだありません。「連続定型仕訳の登録」の画面でも作れます。' : 'この定型にはページがありません。'}</div>}
               {pages.map((p, i) => (
                 <div key={p.id} data-serial-page={i + 1} data-enabled={p.enabled ? '1' : '0'} onClick={() => setSel(i)} style={{ display: 'grid', gridTemplateColumns: '26px 22px minmax(0,1fr) auto', gap: 6, alignItems: 'center', padding: '7px 10px', cursor: 'pointer', borderBottom: '1px solid #eef2f5', background: i === sel ? '#eef4fb' : '#fff', borderLeft: '3px solid ' + (i === sel ? accent : 'transparent'), opacity: p.enabled ? 1 : 0.55 }}>
                   <span style={{ fontSize: 12, color: '#8290a0', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{i + 1}</span>

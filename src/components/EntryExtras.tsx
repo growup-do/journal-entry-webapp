@@ -4,8 +4,7 @@
 //   useEntryTools … 4形式共通の機能ボタン（伝票の操作／行の操作／入力補助／参照）とショートカット、付随するダイアログ一式
 //   （依頼書 5.3.3／5.3.4／5.3.6／付録A：ファンクションキーの代替）。
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useMemo, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { Modal } from './Modal';
 import { NUM, TD, TH } from './ReportShell';
@@ -345,7 +344,7 @@ export function SpecialAmountModal({ open, total, account, onClose, accent, onOk
   return (
     <Modal open={open} onClose={onClose} width={520} title="特殊金額入力（区分別の金額）" strict>
       <div style={{ padding: '14px 22px 18px', display: 'grid', gap: 12 }}>
-        <Notice>金額 <b>{yen(total)}</b> 円を、配下の伝票入力区分に按分します。{sp.byAccount ? <>科目「<b>{account}</b>」の按分率</> : '共通の按分率'}（設定「仕訳辞書」→「特殊金額の按分率」）を初期値として表示しています。端数は<b>端数の加算先区分（{sp.roundTo}）</b>に加算し、合計が一致するよう調整します。</Notice>
+        <Notice>金額 <b>{yen(total)}</b> 円を、配下の伝票入力区分に按分します。{sp.byAccount ? <>科目「<b>{account}</b>」の按分率</> : '共通の按分率'}（各種設定の「特殊金額の按分率」）を初期値として表示しています。端数は<b>端数の加算先区分（{sp.roundTo}）</b>に加算し、合計が一致するよう調整します。</Notice>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}><thead><tr><th style={TH}>伝票入力区分</th><th style={{ ...TH, textAlign: 'right', width: 80 }}>按分率</th><th style={{ ...TH, textAlign: 'right', width: 170 }}>金額</th></tr></thead>
           <tbody>{sp.rates.map((r, i) => <tr key={r.division} data-special-part={i === last ? 'round' : 'part'}><td style={TD}>{r.division}{i === last && <span style={{ marginLeft: 8, padding: '1px 7px', borderRadius: 8, background: '#eef2f5', color: '#5b6773', fontSize: 12, fontWeight: 700 }}>端数の加算先</span>}</td><td style={NUM}>{r.rate}%</td><td style={NUM}>{i === last ? <b style={{ color: fixed[i] < 0 ? '#c0392b' : '#22303c' }}>{yen(fixed[i])}</b> : <input className="field-input ring" value={yen(parts[i])} onChange={(e) => setParts((p) => p.map((v, k) => (k === i ? toInt(e.target.value) : v)))} inputMode="numeric" style={{ ...numInput, padding: '4px 8px' }} />}</td></tr>)}
             <tr style={{ background: '#f3f6f9' }}><td style={{ ...TD, fontWeight: 700 }} colSpan={2}>合計</td><td style={{ ...NUM, fontWeight: 700 }}>{yen(fixed.reduce((a, b) => a + b, 0))}</td></tr></tbody></table>
@@ -793,7 +792,7 @@ export function useEntryTools(o: EntryToolsOptions) {
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3" y="4.5" width="18" height="16.5" rx="2.5" /><path d="M3 9.5h18M8 2.5v4M16 2.5v4" /><path d="M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2" /></svg>
     </button>
   );
-  const actionGroups: ReactNode = (
+  const actionBar: ReactNode = (
     <div data-entry-actions style={{ display: 'grid', gridTemplateColumns: viewOnly ? '1fr' : 'minmax(0, 3fr) minmax(0, 1.25fr) minmax(0, 1.15fr)', gap: 8 }}>
       {!viewOnly && <ActionGroup caption="入力補助">
         <ActButton label="連続定型" k="R" accent={o.accent} disabled={ro} title={why('定型の伝票を一覧で開き、有効にしたものをまとめて登録します（内容の入力と有効／無効の切替もここで行います）')} onClick={() => setDlg('連続')} />
@@ -811,68 +810,6 @@ export function useEntryTools(o: EntryToolsOptions) {
       </ActionGroup>}
     </div>
   );
-  /* 入力補助・参照・伝票の整理は、画面の下のボトムシートにしまう（入力欄を広く見せるため）。
-     ふだんは画面の右下に「入力補助・参照」のつまみだけを出し（左下はコピーライトと利用規約）、押すとシートが下からせり上がる。
-     ボタンを押す・シートの外を押す・Esc で閉じる（入力欄のないメニューなので Esc・外側で閉じてよい）。
-     キーボードの操作（R・A・U・O・H・B・Z）は、シートを開かなくても使える */
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const sheetAnchor = useRef<HTMLDivElement>(null);
-  const sheetRef = useRef<HTMLDivElement>(null);
-  /** シートを出す位置（入力欄の枠の左端・幅・右端から画面の右端までの間。--app-zoom で割って CSS の座標にする） */
-  const [sheetBox, setSheetBox] = useState<{ left: number; width: number; right: number } | null>(null);
-  useLayoutEffect(() => {
-    const measure = () => {
-      const el = sheetAnchor.current?.parentElement;
-      if (!el) return;
-      const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-zoom')) || 1;
-      const r = el.getBoundingClientRect();
-      const right = (window.innerWidth - r.right) / z;
-      setSheetBox((b) => (b && Math.abs(b.left - r.left / z) < 1 && Math.abs(b.width - r.width / z) < 1 && Math.abs(b.right - right) < 1 ? b : { left: r.left / z, width: r.width / z, right }));
-    };
-    measure();
-    // 画面の右下に固定するプロトタイプ確認用の表示を、つまみの高さの分だけ上に逃がす
-    const root = document.documentElement.style;
-    root.setProperty('--entry-sheet-space', '40px');
-    const ro = new ResizeObserver(measure);
-    if (sheetAnchor.current?.parentElement) ro.observe(sheetAnchor.current.parentElement);
-    window.addEventListener('resize', measure);
-    return () => { ro.disconnect(); window.removeEventListener('resize', measure); root.removeProperty('--entry-sheet-space'); };
-  }, []);
-  useEffect(() => {
-    if (!sheetOpen) return;
-    const onDown = (e: MouseEvent) => { if (sheetRef.current && !sheetRef.current.contains(e.target as Node)) setSheetOpen(false); };
-    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') setSheetOpen(false); };
-    document.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey); };
-  }, [sheetOpen]);
-  const sheetLabel = viewOnly ? '参照' : '入力補助・参照・伝票の整理';
-  const chevron = (up: boolean) => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ transform: up ? undefined : 'rotate(180deg)' }}><path d="M6 15l6-6 6 6" /></svg>;
-  const actionBar: ReactNode = (
-    <div ref={sheetAnchor} data-entry-actions-anchor style={{ height: 0 }}>
-      {sheetBox && createPortal(
-        sheetOpen ? (
-          <div ref={sheetRef} data-entry-sheet role="dialog" aria-label={sheetLabel} onClick={(e) => { if ((e.target as HTMLElement).closest('[data-entry-actions] button')) setSheetOpen(false); }}
-            style={{ position: 'fixed', bottom: 0, left: sheetBox.left, width: sheetBox.width, zIndex: 900, background: '#fff', borderRadius: '14px 14px 0 0', boxShadow: '0 -8px 28px rgba(34,48,60,.18)', border: '1px solid #e2e8ee', borderBottom: 'none', padding: '14px 16px 10px', boxSizing: 'border-box', animation: 'entry-sheet-in .18s ease-out' }}>
-            {actionGroups}
-            {/* 閉じるボタンは、開くボタンと同じ右下に置く */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
-              <button type="button" data-entry-sheet-close onClick={() => setSheetOpen(false)} aria-label={`${sheetLabel}を閉じる`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 14px 8px', border: '1px solid #d3dbe3', borderRadius: 10, background: '#fff', color: '#3d4a57', fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                {chevron(false)}閉じる
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button type="button" data-entry-sheet-open onClick={() => setSheetOpen(true)} aria-expanded={false}
-            style={{ position: 'fixed', bottom: 0, right: sheetBox.right + 16, zIndex: 900, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 14px 8px', border: '1px solid #d3dbe3', borderBottom: 'none', borderRadius: '10px 10px 0 0', background: '#fff', boxShadow: '0 -3px 12px rgba(34,48,60,.10)', color: '#3d4a57', fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-            {chevron(true)}{sheetLabel}
-          </button>
-        ),
-        document.body,
-      )}
-    </div>
-  );
-
   // 伝票日付の月を、残高（暦の月）とカレンダー（内部キー：1〜12／99＝決算月／13〜15＝翌年度の予備月）に分けて渡す。
   // year を指定した画面は年と月の組み合わせで判定する（確認メモ #184 の修正）
   const withYear = o.year !== undefined;

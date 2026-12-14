@@ -20,7 +20,7 @@ import { useSession } from '../store/session';
 
 const tag = (label: string, bg: string, fg: string, title?: string): ReactNode => <span title={title} style={{ fontSize: 12, fontWeight: 800, padding: '2px 8px', borderRadius: 8, background: bg, color: fg, whiteSpace: 'nowrap' }}>{label}</span>;
 
-/** 最後に開いていた中区分と帳票（ほかの画面へ移ってから「← 帳票の印刷に戻る」で戻ったときに、同じ帳票を開く） */
+/** 最後に開いていた中区分と帳票（ほかの画面へ移ってから「← 帳票の印刷へ戻る」で戻ったときに、同じ帳票を開く） */
 const lastView: { cat: string | null; curOf: Record<string, string> } = { cat: null, curOf: {} };
 
 export function PrintCenterPage({ variant, accent, onNavigate, initialCat }: { variant: 'form' | 'sheet'; accent: string; onNavigate?: (label: string) => void; /** 最初に開く中区分（旧「別紙」の画面キーから来たとき） */ initialCat?: string }) {

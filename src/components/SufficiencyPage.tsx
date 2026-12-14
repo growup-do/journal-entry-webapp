@@ -11,7 +11,7 @@ import { ExportDialog, type ExportSpec } from './ExportDialog';
 import { PrintOutButton } from './PrintOutDialog';
 import { IconButton, ManualButton } from './ui';
 import { Modal } from './Modal';
-import { useBackNav } from './BackNav';
+import { TitleBack, useBackNav } from './BackNav';
 import { ToastView, useToast } from './Toast';
 import { ACCOUNT_META } from '../lib/accounts';
 import { SUFFICIENCY_DEFAULT as D } from '../data';
@@ -236,7 +236,7 @@ export function SufficiencyPage({ variant, accent, onNavigate }: Props) {
       <div style={{ width: '100%', maxWidth: isSheet ? 'none' : 1100, background: '#fff', border: '1px solid #dde4ea', borderRadius: isSheet ? 14 : 16, boxShadow: '0 6px 26px rgba(30,50,70,.07)', overflow: 'hidden' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '18px 22px 14px', borderBottom: '1px solid #eef2f5', flexWrap: 'wrap' }}>
           <div>
-            <div style={{ fontFamily: "'Zen Kaku Gothic New', sans-serif", fontWeight: 700, fontSize: isSheet ? 17 : 21 }}>簡易充実残額シミュレーター<ManualButton onClick={() => setManualOpen(true)} style={{ marginLeft: 8 }} /></div>
+            <div style={{ fontFamily: "'Zen Kaku Gothic New', sans-serif", fontWeight: 700, fontSize: isSheet ? 17 : 21 }}>簡易充実残額シミュレーター<ManualButton onClick={() => setManualOpen(true)} style={{ marginLeft: 8 }} /><TitleBack accent={accent} /></div>
             <div style={{ color: '#7a8794', fontSize: 14, marginTop: 4 }}>
               入力方式：<b style={{ color: '#22303c' }}>{METHODS.find((m) => m.key === method)?.label.split('（')[0] ?? '未選択'}</b>　{direct ? '金額を編集すると予想額が再計算されます。' : '金額は実績から表示します（手入力できるのは直接入力方式のときだけです）。'}
             </div>

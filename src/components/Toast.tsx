@@ -21,7 +21,7 @@ export function ToastView({ msg }: { msg: string }) {
       style={{
         position: 'fixed',
         left: '50%',
-        bottom: 84,
+        bottom: 'calc(84px + var(--bottom-panel-space, 0px))',
         transform: 'translateX(-50%)',
         zIndex: 270,
         background: '#22303c',

@@ -3,10 +3,10 @@
 //   上段：口座ごとの現在の残高と前日比。下段：月末残高の推移（口座別・合計）。
 //   金額はすべてサンプル値。本番では預金出納（オプション）の銀行連携、または通帳残高の入力を反映する。
 
+import { TitleBack } from './BackNav';
 import { ListScroll } from './ListScroll';
 import type { CSSProperties } from 'react';
 import { HOME_BANKS } from '../data';
-import { useSession } from '../store/session';
 
 const yen = (n: number) => n.toLocaleString('ja-JP');
 const MONTHS = ['4月末', '5月末', '6月末', '7月末', '8月末'];
@@ -26,7 +26,6 @@ interface Props {
 }
 
 export function BankBalancePage({ variant, accent, onNavigate }: Props) {
-  const s = useSession();
   const isSheet = variant === 'sheet';
   const total = HOME_BANKS.reduce((a, b) => a + b.balance, 0);
   const totalDiff = HOME_BANKS.reduce((a, b) => a + b.diff, 0);
@@ -44,8 +43,7 @@ export function BankBalancePage({ variant, accent, onNavigate }: Props) {
     <main data-bank-page style={{ flex: 1, minWidth: 0, padding: isSheet ? '20px 24px 24px' : '16px 28px 20px', display: 'flex', justifyContent: 'center' }}>
       <div style={{ width: '100%', maxWidth: isSheet ? 'none' : 1280, display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ fontFamily: "'Zen Kaku Gothic New', sans-serif", fontWeight: 700, fontSize: 21 }}>預金残高</div>
-          <span style={{ fontSize: 14, color: '#7a8794' }}>{s.fiscalYear}　{s.division}</span>
+          <div style={{ fontFamily: "'Zen Kaku Gothic New', sans-serif", fontWeight: 700, fontSize: 21 }}>預金残高<TitleBack accent={accent} /></div>
           <button type="button" className="btn-outline" data-menu="残高照合" onClick={() => onNavigate('残高照合')} style={{ marginLeft: 'auto', padding: '8px 14px', border: '1px solid ' + accent, borderRadius: 9, background: '#fff', color: accent, fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' }}>残高照合へ ›</button>
         </div>
 

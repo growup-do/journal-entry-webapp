@@ -1,6 +1,6 @@
 // 元帳（総勘定元帳／資金元帳／取引先元帳の共通部品）
 //   骨格は ReportShell 共通：集計期間（月）→ 指定科目（取引先）→ 表示切替 → 一覧。
-//   試算表・決算書・推移表からドリルダウンで開いたときは、先頭に「← ○○に戻る」を表示する（依頼書 5.4.1）。
+//   試算表・決算書・推移表からドリルダウンで開いたときは、タイトルの右横に「← ○○へ戻る」を表示する（依頼書 5.4.1）。
 //   行の操作（証憑／チェック／付箋・▲▼入換・訂正・削除）は RowActions で全一覧共通（依頼書 5.4.4）。
 //   表示切替＝摘要／取引先・区分色・区分名・貸借の色付け・消費税表示（資金元帳のみ：税区分／税額の列を追加）。
 
@@ -113,7 +113,7 @@ export function LedgerPage({ kind, variant, accent, onNavigate }: Props) {
       variant={variant}
       accent={accent}
       title={title}
-      returnTo={from ? { from, onBack: () => onNavigate(from), here: `${target}　${m}月` } : null}
+      returnTo={from ? { from, onBack: () => onNavigate(from) } : null}
       extraTools={<ScreenPrintMenu page={kind === 'vendor' ? '業者元帳' : kind === 'fund' ? '資金元帳' : '勘定元帳'} accent={accent} data={exportTable()} />}
       tools={[{ label: '検索条件', onClick: () => setSearchOpen(true), primary: true, icon: 'search', iconOnly: true, title: '科目・金額・摘要などで絞り込みます' }, { label: '再計算', icon: 'recalc', iconOnly: true, title: '残高を計算し直します', onClick: () => toast.show(`再計算しました（${lines.length} 件　残高 ${moneyText(bal, s.env)}）`) }]}
       period={

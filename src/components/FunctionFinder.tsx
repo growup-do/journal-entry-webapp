@@ -40,7 +40,7 @@ const ALIASES: Record<string, string[]> = {
   減価償却: ['固定資産', '償却', '帳票', 'タックシール', '固定資産を登録', '備品を登録'], 固定資産台帳: ['減価償却', '償却', '資産', '固定資産を登録'], 備品台帳: ['減価償却', '備品を登録'], '除却・売却・移管': ['減価償却', '処分', '廃棄'], 移管取込: ['減価償却'], 決算処理: ['減価償却', '償却伝票', '決算伝票'],
   繰越判断: ['収支分析表', '高額繰越', '事前協議', '前期末支払資金残高', '委託費', '繰越'], 減価償却連動: ['減価償却連動設定', '借入元金償還補助', '償還補助', '国庫補助金等特別積立金', '連動'],
   '別紙（注記・明細書・財産目録）': ['財産目録設定', '財産目録', '注記', '計算書類に対する注記', '別紙', '附属明細書'],
-  共通の印刷設定: ['印刷設定', '共通の印刷設定', '決算書', '帳票選択', '様式設定', '0データ', '除外科目', '動作印刷設定の読込'], 仕訳辞書: ['連続定型仕訳登録', '自動按分仕訳登録', '定型', '按分', 'テンプレート'],
+  共通の印刷設定: ['印刷設定', '共通の印刷設定', '決算書', '帳票選択', '様式設定', '0データ', '除外科目', '動作印刷設定の読込'], 連続定型仕訳: ['仕訳辞書', '定型', 'テンプレート'], 自動按分仕訳: ['仕訳辞書', '按分', 'テンプレート'], 特殊金額の按分率: ['仕訳辞書', '特殊金額入力'], 自動按分出力: ['仕訳辞書', '按分', 'CSV'],
 };
 export const matchesFunction = (key: string, q: string) => {
   const s = q.trim();
@@ -95,7 +95,7 @@ export function splitParen(name: string): [string, string] {
 /* ---------------- 全機能の一覧（分類ごと） ----------------
  *  分類ごとに、左に大きなアイコンと分類名、右にその分類の機能を文字のリンクで並べる。
  *  先頭の機能と重要度・高の機能（確認メモ #241）は大きな見出しの文字、重要度・中はやや大きい文字にする。 */
-export function FunctionDirectory({ groups, onNavigate, first, minCol = 270, cols, pairs, stacked, wide, big, fav, tiles, links, cards, accent, nameOf, extras, colored }: { /** 1 つのマスに上下に重ねて置く分類（上の分類のキー → 下の分類のキー） */ pairs?: Record<string, string>; /** 分類のアイコンを機能ごとの色で囲む（ホームだけ。ほかの画面の機能一覧は色を付けない） */ colored?: boolean;  /** 分類のカードの左下に置く小さな操作（例：日記帳・元帳の一括削除。確認メモ #261） */ extras?: Record<string, ReactNode>; /** 分類ごとに独立したボックス（白い枠）にして、間に余白をとって並べる（仕切り線は使わない） */ cards?: boolean; /** 機能を枠なしのテキストリンクで 1 列に並べ、項目の間に点線を入れる（星は文字のすぐ右） */ links?: boolean; /** 機能を 2 列のタイル型のボタン（名前を中央、星をタイルの下）で並べる。fav と一緒に使う */ tiles?: boolean; /** アイコン・分類名・ボタンの文字を大きくする（ホームの 1 段目） */ big?: boolean; /** お気に入りの星（ボタンの枠の中。押すと登録・解除。登録済みは金の星、未登録は灰色の星。big と一緒に使うと 2 列のタイルにして星を下に常に出す） */ fav?: boolean; groups: Group[]; onNavigate: (label: string) => void; accent: string; /** 検索中：Enter で開く先頭の項目（強調表示） */ first?: string; /** 列の最小幅 */ minCol?: number; /** 列の数を固定するとき（既定は幅に合わせて自動） */ cols?: number; /** 分類のアイコンと名前を上に置き、機能のボタンをその下に横幅いっぱいで並べる（列が狭いとき。横幅いっぱいの分類も同じ見出しの形） */ stacked?: boolean; /** 横幅いっぱいに置く分類と、その機能を並べる列の数（項目の多い分類。例 減価償却の帳票） */ wide?: Record<string, number>; /** ボタンに出す名前（会計以外の画面で使うとき。既定は会計の表示名） */ nameOf?: (label: string) => string }) {
+export function FunctionDirectory({ groups, onNavigate, first, minCol = 270, cols, pairs, trio, stacked, wide, big, fav, tiles, links, cards, accent, nameOf, extras, colored }: { /** 1 つのマスに上下に重ねて置く分類（上の分類のキー → 下の分類のキー） */ pairs?: Record<string, string>; /** 2 列分の場所に置く 3 つの分類：上段に左・右を同じ高さで並べ、下段の 1 つを 2 列分の幅にする */ trio?: [left: string, right: string, below: string]; /** 分類のアイコンを機能ごとの色で囲む（ホームだけ。ほかの画面の機能一覧は色を付けない） */ colored?: boolean;  /** 分類のカードの左下に置く小さな操作（例：日記帳・元帳の一括削除。確認メモ #261） */ extras?: Record<string, ReactNode>; /** 分類ごとに独立したボックス（白い枠）にして、間に余白をとって並べる（仕切り線は使わない） */ cards?: boolean; /** 機能を枠なしのテキストリンクで 1 列に並べ、項目の間に点線を入れる（星は文字のすぐ右） */ links?: boolean; /** 機能を 2 列のタイル型のボタン（名前を中央、星をタイルの下）で並べる。fav と一緒に使う */ tiles?: boolean; /** アイコン・分類名・ボタンの文字を大きくする（ホームの 1 段目） */ big?: boolean; /** お気に入りの星（ボタンの枠の中。押すと登録・解除。登録済みは金の星、未登録は灰色の星。big と一緒に使うと 2 列のタイルにして星を下に常に出す） */ fav?: boolean; groups: Group[]; onNavigate: (label: string) => void; accent: string; /** 検索中：Enter で開く先頭の項目（強調表示） */ first?: string; /** 列の最小幅 */ minCol?: number; /** 列の数を固定するとき（既定は幅に合わせて自動） */ cols?: number; /** 分類のアイコンと名前を上に置き、機能のボタンをその下に横幅いっぱいで並べる（列が狭いとき。横幅いっぱいの分類も同じ見出しの形） */ stacked?: boolean; /** 横幅いっぱいに置く分類と、その機能を並べる列の数（項目の多い分類。例 減価償却の帳票） */ wide?: Record<string, number>; /** ボタンに出す名前（会計以外の画面で使うとき。既定は会計の表示名） */ nameOf?: (label: string) => string }) {
   const session = useSession();
   const kind = startKindOf(session);
   const favs = session.favorites;
@@ -130,7 +130,7 @@ export function FunctionDirectory({ groups, onNavigate, first, minCol = 270, col
           // ホームの 1 段目：機能の列を分類の枠の高さいっぱいに伸ばし、各行の高さを均等にそろえる
           const fill = !!big && !stacked && !tile && !wideCols;
           return (
-            <div key={g.key} data-function-group={g.key} style={{ display: 'grid', gridTemplateColumns: top ? 'minmax(0, 1fr)' : big ? '120px minmax(0, 1fr)' : '104px minmax(0, 1fr)', gridColumn: wideCols ? '1 / -1' : undefined, columnGap: 12, rowGap: 12, alignItems: fill ? 'stretch' : 'start', alignContent: fill ? 'stretch' : 'start', padding: top ? '16px 16px 18px' : cards ? '18px 16px 18px 8px' : '18px 14px 18px 6px', ...(cards ? { border: '1px solid #dde4ea', borderRadius: 14, boxShadow: '0 4px 16px rgba(30,50,70,.05)', background: g.danger ? '#fdf7f5' : '#fff' } : { borderTop: LINE, borderLeft: LINE, background: g.danger ? '#fdf7f5' : undefined }) }}>
+            <div key={g.key} data-function-group={g.key} style={{ /* 年度更新の赤い枠は、となりの枠に合わせて縦に伸ばさない */ alignSelf: cards && g.danger ? 'start' : undefined, display: 'grid', gridTemplateColumns: top ? 'minmax(0, 1fr)' : big ? '120px minmax(0, 1fr)' : '104px minmax(0, 1fr)', gridColumn: wideCols ? '1 / -1' : undefined, columnGap: 12, rowGap: 12, alignItems: fill ? 'stretch' : 'start', alignContent: fill ? 'stretch' : 'start', padding: top ? '16px 16px 18px' : cards ? '18px 16px 18px 8px' : '18px 14px 18px 6px', ...(cards ? { border: '1px solid #dde4ea', borderRadius: 14, boxShadow: '0 4px 16px rgba(30,50,70,.05)', background: g.danger ? '#fdf7f5' : '#fff' } : { borderTop: LINE, borderLeft: LINE, background: g.danger ? '#fdf7f5' : undefined }) }}>
               <div title={g.note || undefined} style={{ display: 'flex', flexDirection: top ? 'row' : 'column', alignItems: 'center', gap: top ? 10 : 8, textAlign: top ? 'left' : 'center' }}>
                 {color ? (
                   // 既存システムの色の角丸の枠でアイコンを囲む
@@ -176,7 +176,14 @@ export function FunctionDirectory({ groups, onNavigate, first, minCol = 270, col
         };
         const at = (k?: string) => groups.find((x) => x.key === k);
         const lower = new Set(Object.entries(pairs ?? {}).filter(([top]) => at(top)).map(([, b]) => b));
-        return groups.filter((g) => !lower.has(g.key)).map((g) => {
+        // 3 つがそろっているときだけ組む（使える機能の制限や検索で欠けたときは、ふつうの並びにする）
+        const set = trio && trio.every((k) => at(k)) ? trio : null;
+        return groups.filter((g) => !lower.has(g.key) && !(set && (g.key === set[1] || g.key === set[2]))).map((g) => {
+          if (set && g.key === set[0]) return (
+            <div key={g.key} data-fn-trio style={{ gridColumn: 'span 2', display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gridTemplateRows: '1fr auto', gap: 14, minWidth: 0 }}>
+              {card(g)}{card(at(set[1])!)}<div style={{ gridColumn: '1 / -1', display: 'grid', minWidth: 0 }}>{card(at(set[2])!)}</div>
+            </div>
+          );
           const below = at(pairs?.[g.key]);
           return below ? <div key={g.key} style={{ display: 'grid', gridTemplateRows: '1fr auto', gap: 14, minWidth: 0 }}>{card(g)}{card(below)}</div> : card(g);
         }); })()}
@@ -246,7 +253,7 @@ export function FinderPanel({ accent, onNavigate, onSearch }: { accent: string; 
       {/* 1 段目：伝票入力・日記帳・元帳・印刷（大きく）／2・3 段目：ほかの分類（2 段×4 列。項目の少ない分類は上下に重ねる） */}
       <div style={{ display: 'grid', gap: 14 }}>
         {top.length > 0 && <FunctionDirectory groups={top} onNavigate={go} accent={accent} cols={3} big links fav cards colored extras={{ ledger: <BulkDeleteLauncher /> }} />}
-        {(rest.length > 0 || top.length === 0) && <FunctionDirectory groups={rest} onNavigate={go} accent={accent} cols={4} links fav cards colored pairs={{ audit: 'cash', 's-register': 's-update' }} />}
+        {(rest.length > 0 || top.length === 0) && <FunctionDirectory groups={rest} onNavigate={go} accent={accent} cols={4} links fav cards colored pairs={{ 's-register': 's-maint' }} trio={['compare', 'audit', 'cash']} />}
       </div>
       </section>
       <HomeOptionsModal open={homeOpt} onClose={() => setHomeOpt(false)} accent={accent} />

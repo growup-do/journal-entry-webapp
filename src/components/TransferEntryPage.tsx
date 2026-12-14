@@ -358,7 +358,6 @@ export function TransferEntryPage({ variant, accent, single, onNavigate }: Props
   };
   const radius = isSheet ? 14 : 16;
   const budgetTh = sess.env.budgetCheck ? sess.env.budgetThreshold : 101;
-  const divisionName = service.replace(/^\d+\s*/, '');
   const fillerRows = Math.max(0, ROW_COUNT - rows.length);
   const cell: CSSProperties = { padding: '6px 8px' };
   const bandCell: CSSProperties = { padding: '2px 8px 6px', minHeight: 32 };
@@ -463,7 +462,6 @@ export function TransferEntryPage({ variant, accent, single, onNavigate }: Props
               <FusenTab color={flags.fusen} offset={-10} top={64} />
               <PaperTitle
                 title={title}
-                division={`${divisionName} 拠点区分`}
                 badge={<span style={{ fontSize: 12, fontWeight: 700, color: accent, whiteSpace: 'nowrap' }}>{single ? '振替単一形式（複数行）' : '振替伝票形式（複数行）'}　<span style={{ color: '#7a8794', fontWeight: 500 }}>{single ? '金額は行ごとに完結します' : '借方合計と貸方合計が一致すると登録できます'}</span></span>}
                 right={tools.templateButton}
               />
@@ -698,8 +696,8 @@ export function TransferEntryPage({ variant, accent, single, onNavigate }: Props
             )}
           </div>
 
-          {/* 機能ボタン（入力補助／参照／伝票の整理）は画面の下のボトムシートにしまう。ここはシートの位置と幅の目印 */}
-          <div>{tools.actionBar}</div>
+          {/* 機能ボタン（入力補助／参照／伝票の整理） */}
+          <div style={{ padding: '10px 22px 16px', borderRadius: `0 0 ${radius}px ${radius}px` }}>{tools.actionBar}</div>
         </div>
 
         {/* 当年仕訳の一覧は置かない（確認メモ #194／#197）。登録した伝票は画面下の参照パネル（仕訳日記帳）で確認する */}

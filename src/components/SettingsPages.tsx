@@ -1,5 +1,5 @@
 // 設定メニューの各画面
-//   マスタ系（勘定科目／税区分／部門／タグ／摘要辞書／仕訳辞書／取引先）… 共通のマスタ管理画面（検索・追加・編集・有効/無効・削除・CSV）
+//   マスタ系（勘定科目／税区分／部門／タグ／摘要辞書／取引先）… 共通のマスタ管理画面（検索・追加・編集・有効/無効・削除・CSV）
 //   事業者 … 法人情報・会計期間・拠点区分／サービス区分
 //   開始残高 … 期首の貸借残高を拠点ごとに入力（貸借一致チェック）
 
@@ -11,7 +11,7 @@ import { ExportDialog, type ExportSpec } from './ExportDialog';
 import { Modal } from './Modal';
 import { NUM, TD, TH } from './ReportShell';
 import { ToastView, useToast } from './Toast';
-import { ACCOUNTS, JOURNAL_ROWS, SUMMARIES, VENDORS, displayName } from '../data';
+import { REGISTER_SCREENS, ACCOUNTS, JOURNAL_ROWS, SUMMARIES, VENDORS, displayName } from '../data';
 import { Tabs, SubAction, SubCheck, SettingsShell, IconButton } from './ui';
 import { TAX_MODES, setSession, setTaxMode, taxModeUsesTax, useSession, type TaxMode } from '../store/session';
 import { DivisionTreeEditor } from './DivisionTreeEditor';
@@ -104,7 +104,6 @@ const MASTERS: Record<string, MasterConfig> = {
   税区分: { title: '税区分', desc: '仕訳入力時の既定値として使われます。印刷名称は帳票に印字し、入力名称は伝票入力の候補に出します。一覧と入力時の候補は「表示順」の小さい順に並びます。', addLabel: '税区分を追加', fields: [{ key: 'code', label: 'コード', width: 90 }, { key: 'name', label: '印刷名称' }, { key: 'iname', label: '入力名称' }, { key: 'rate', label: '税率', type: 'number', width: 90, align: 'right' }, { key: 'order', label: '表示順', type: 'number', width: 90, align: 'right' }], rows: [{ code: '10', name: '課税売上 10%', iname: '課売10%', rate: '10', kind: '課税', order: '1' }, { code: '11', name: '課税仕入 10%', iname: '課仕10%', rate: '10', kind: '課税', order: '2' }, { code: '08', name: '軽減税率 8%', iname: '軽減8%', rate: '8', kind: '課税', order: '3' }, { code: '20', name: '非課税', iname: '非課税', rate: '0', kind: '非課税', order: '4' }, { code: '30', name: '不課税', iname: '不課税', rate: '0', kind: '不課税', order: '5' }, { code: '40', name: '免税', iname: '免税', rate: '0', kind: '免税', order: '6' }, { code: '99', name: '課税区分不明', iname: '不明', rate: '0', kind: '不明', order: '99' }] },
   // 摘要はショートカットではなくコードを持つ（現行の摘要コードと同じ。確認メモ #92）
   摘要辞書: { title: '摘要辞書', desc: '入力時は、コードを入力するかドロップダウンから選びます。', addLabel: '摘要を追加', fields: [{ key: 'code', label: 'コード', width: 90 }, { key: 'name', label: '摘要' }, { key: 'kana', label: 'フリガナ' }, { key: 'acct', label: 'よく使う科目', type: 'select', options: ACCOUNTS.flatMap((g) => g.items) }], rows: SUMMARIES.map((s, i) => ({ code: String(i + 1).padStart(3, '0'), name: s, kana: SUMMARY_KANA[i] ?? '', acct: ['法定福利費', '法定福利費', '法定福利費', '職員俸給', '委託費収益', '通信運搬費', '水道光熱費（事業）', 'その他の利用料収益', '印刷製本費', '保育材料費', '手数料'][i] ?? '' })) },
-  仕訳辞書: { title: '仕訳辞書', desc: '単一入力・伝票入力で呼び出して金額だけ入力できます。', addLabel: '定型仕訳を追加', fields: [{ key: 'name', label: '名称' }, { key: 'kari', label: '借方科目', type: 'select', options: ACCOUNTS.flatMap((g) => g.items) }, { key: 'kashi', label: '貸方科目', type: 'select', options: ACCOUNTS.flatMap((g) => g.items) }, { key: 'tekiyo', label: '摘要' }, { key: 'amount', label: '金額（任意）', type: 'number', width: 110, align: 'right' }], rows: [{ name: '電話料金', kari: '通信運搬費', kashi: '普通預金（保育園）', tekiyo: '電話料金', amount: '' }, { name: '給与支給（本俸）', kari: '職員俸給', kashi: '普通預金（保育園）', tekiyo: '職員俸給', amount: '' }, { name: '副食費 保護者より', kari: '現金（収入）', kashi: 'その他の利用料収益', tekiyo: '副食費ー保護者より', amount: '4500' }, { name: 'コピー機リース', kari: '賃借料（事業）', kashi: '普通預金（保育園）', tekiyo: 'コピー機リース代', amount: '10995' }] },
   '取引先（合算集計用）': { title: '取引先（合算集計用）', desc: '合算区分（法人全体・事業区分）で取引先元帳・取引先推移表を集計するときに、各区分の取引先をまとめて扱うための名簿です。区分ごとの取引先コードが違っていても、ここで同じ取引先として対応づけます。', addLabel: '合算用の取引先を追加', fields: [{ key: 'code', label: 'コード', width: 90 }, { key: 'name', label: '取引先名' }, { key: 'kana', label: 'フリガナ' }, { key: 'map', label: '対応する区分の取引先（区分：コード）', readOnly: true, wide: true, hint: '対応づけは、各区分の「取引先」の画面で「対応する合算集計用の取引先」を選んで行います。ここでは結果の確認だけができます。' }], rows: SUM_VENDORS },
   // 取引先は現行の業者登録と同じ コード・名称・フリガナ（種別・連絡先・備考は持たない。確認メモ #91）。
   // 「対応する合算集計用の取引先」は、現行と同じくこの画面で合算集計用の名簿から選ぶ（確認メモ #220）
@@ -608,7 +607,7 @@ export function renderSettingsPage(label: string, variant: 'form' | 'sheet', acc
   if (label === '決算附属明細書') return <AttachedStatementsPage variant={variant} accent={accent} />;
   if (label === '整合性チェック') return <IntegrityCheckPage variant={variant} accent={accent} />;
   if (label === '勘定科目') return <AccountSettingsPage variant={variant} accent={accent} />;
-  if (label === '仕訳辞書') return <TemplateJournalPage variant={variant} accent={accent} />;
+  if (REGISTER_SCREENS.includes(label)) return <TemplateJournalPage key={label} view={label} variant={variant} accent={accent} />;
   if (label === '摘要辞書') return <SummaryDictPage variant={variant} accent={accent} />;
   if (MASTERS[label]) return <MasterPage key={label} variant={variant} accent={accent} label={label} />;
   return null;

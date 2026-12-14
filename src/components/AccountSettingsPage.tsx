@@ -1,11 +1,10 @@
-// 勘定科目設定（依頼 5.5.7「科目設定（科目マスター登録）画面の一覧性改善」）：
-//   縦長の階層一覧（項目＝集計上の見出し／科目＝伝票に入力する科目）＋ 右側の詳細パネル ＋「標準科目からチェックして追加」。
-//   コード（表示コード・費目コード・区分コード 3-2-2-2-2）は親項目から自動設定。関連する設定（科目色・減価償却連動・1年基準・
-//   決算附属明細書・内部取引）を詳細パネルにまとめて表示。勘定科目／資金科目／費目／使用科目設定タブ、Excel／CSV／印刷、注意事項、▲入換▼。
-//   摘要辞書の自動補完候補もここ（SummaryAutoCompleteTab）。
+// 科目マスター（勘定科目・資金科目の設定。確認メモ #574）：
+//   一覧（AccountMasterTable）は項目・科目の全列を横スクロールで見られる表。鉛筆・ダブルクリック・行間の ⊕・新規登録で、
+//   下の編集メニュー（AccountEditPanel）を開いて入力し、保存で一覧に反映する。科目の説明・施設ごとの表示名・関連する設定は「その他の設定」に置く。
+//   タブは 資金科目／勘定科目／費目／使用科目設定／補助簿。摘要辞書の自動補完候補もここ（SummaryAutoCompleteTab）。
 
 import { ListScroll } from './ListScroll';
-import { Fragment, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { ExplainModal } from './ExplainModal';
 import { ExportDialog, type ExportSpec } from './ExportDialog';
@@ -15,199 +14,17 @@ import { Modal } from './Modal';
 import { TD, TH } from './ReportShell';
 import { ToastView, useToast } from './Toast';
 import { Field, ManualButton, Notice, SelectionBar, SettingsShell, Tabs, Toggle, btn, card, cardHead, input, lbl, HelpTip, SubAction } from './ui';
-import { ACCOUNT_META, accountMatches, toKatakana, type AccountMeta } from '../lib/accounts';
-import { ACCOUNTS, SERVICES, SUMMARIES, displayName } from '../data';
+import { AccountMasterTable, KindBadge as Badge, type Item } from './AccountMasterTable';
+import { AccountEditPanel } from './AccountEditPanel';
+import { GROUPS, HIMOKU_BS, HIMOKU_FUND, INTERNAL_OPTS, MEISAI_OPTS, SITES, EMPTY_BULK, COLOR_PRESETS, STD, autoCodes, autoOf, codeOf, draftOfGroup, draftOfRow, fundList, fundOf, gLabel, groupDef, initRows, insertDraft, isUnder, lastCode, makeRow, moveBlock, newDraft, nextPrefix, parentOptions, parentVal, reparent, rowMatches, siblingsOf, sortRows, stdMeta, type AcctRow, type After, type Cls, type Codes, type Draft, type GroupDef, type Kind } from '../lib/accountMaster';
+import { SERVICES, SUMMARIES, displayName } from '../data';
 import { setSession, useSession } from '../store/session';
 
-const HIMOKU_BS = [[1, 'サービス活動収益計 (1)'], [2, 'サービス活動費用計 (2)'], [3, 'サービス活動増減差額 (3)=(1)-(2)'], [4, 'サービス活動外収益計 (4)'], [5, 'サービス活動外費用計 (5)'], [7, '経常増減差額 (7)=(3)+(6)'], [8, '特別収益計 (8)'], [9, '特別費用計 (9)'], [11, '当期活動増減差額 (11)'], [50, '流動資産'], [51, '基本財産'], [52, 'その他の固定資産'], [60, '流動負債'], [61, '固定負債'], [70, '基本金'], [71, '国庫補助金等特別積立金'], [72, 'その他の積立金'], [80, '次期繰越活動増減差額']] as const;
-const HIMOKU_FUND = [[1, '事業活動収入計 (1)'], [2, '事業活動支出計 (2)'], [3, '事業活動資金収支差額 (3)'], [4, '施設整備等収入計 (4)'], [5, '施設整備等支出計 (5)'], [7, 'その他の活動収入計 (7)'], [8, 'その他の活動支出計 (8)'], [10, '予備費支出 (10)'], [11, '当期資金収支差額合計 (11)'], [12, '前期末支払資金残高 (12)'], [13, '当期末支払資金残高 (11)+(12)']] as const;
-
-type Cls = AccountMeta['cls'];
-/** 項目（集計上の見出し）。top＝大項目、name＝中項目。科目のコードはこの項目から自動設定する */
-interface GroupDef { name: string; top: string; cls: Cls; himoku: string; fundHimoku: string; prefix: string; fixed?: boolean; /** 以下は項目の編集で設定する内容（確認メモ #83）。未設定なら name／自動のコードを使う */ printName?: string; dispName?: string; kana?: string; kubun?: string; /** 画面から追加した項目 */ custom?: boolean; /** 親の項目（自分で作成した項目の下に作ったとき。確認メモ #357） */ parent?: string }
-const GROUPS: GroupDef[] = [
-  { name: '現金及び預金', top: '流動資産', cls: '現預金', himoku: '50', fundHimoku: '', prefix: '11' },
-  { name: '事業未収金', top: '流動資産', cls: '資産', himoku: '50', fundHimoku: '', prefix: '12' },
-  { name: 'その他の流動資産', top: '流動資産', cls: '資産', himoku: '50', fundHimoku: '', prefix: '13' },
-  { name: '基本財産', top: '固定資産', cls: '資産', himoku: '51', fundHimoku: '', prefix: '15', fixed: true },
-  { name: 'その他の固定資産', top: '固定資産', cls: '資産', himoku: '52', fundHimoku: '', prefix: '16', fixed: true },
-  { name: '流動負債', top: '負債', cls: '負債', himoku: '60', fundHimoku: '', prefix: '21' },
-  { name: '固定負債', top: '負債', cls: '負債', himoku: '61', fundHimoku: '', prefix: '22' },
-  { name: '事業収益', top: 'サービス活動収益', cls: '収益', himoku: '1', fundHimoku: '1', prefix: '41' },
-  { name: '保育事業収益', top: 'サービス活動収益', cls: '収益', himoku: '1', fundHimoku: '1', prefix: '42' },
-  { name: '人件費', top: 'サービス活動費用', cls: '費用', himoku: '2', fundHimoku: '2', prefix: '51' },
-  { name: '事業費', top: 'サービス活動費用', cls: '費用', himoku: '2', fundHimoku: '2', prefix: '52' },
-  { name: '事務費', top: 'サービス活動費用', cls: '費用', himoku: '2', fundHimoku: '2', prefix: '53' },
-  { name: '減価償却費等', top: 'サービス活動費用', cls: '費用', himoku: '2', fundHimoku: '', prefix: '54' },
-  { name: 'サービス活動外収益', top: 'サービス活動外増減', cls: '収益', himoku: '4', fundHimoku: '1', prefix: '43' },
-  { name: 'サービス活動外費用', top: 'サービス活動外増減', cls: '費用', himoku: '5', fundHimoku: '2', prefix: '55' },
-];
-const groupDef = (g: string) => GROUPS.find((x) => x.name === g) ?? GROUPS[0];
-const groupIdx = (g: string) => GROUPS.findIndex((x) => x.name === g);
-/** 区分コード（3-2-2-2-2 桁）：表示コードの上2桁＝項目、下2桁＝項目内の連番 */
-const kubunOf = (code: string) => `${code.slice(0, 2).padEnd(2, '0')}0-${code.slice(2, 4).padEnd(2, '0')}-00-00-00`;
-const headKubun = (g: GroupDef) => g.kubun ?? `${g.prefix}0-00-00-00-00`;
-/** 項目の表示名（表示用科目名称。未設定なら項目名） */
-const gLabel = (g: GroupDef) => g.dispName || g.name;
-/** 大項目（項目の親）の一覧 */
-const topsOf = () => GROUPS.map((g) => g.top).filter((t, i, a) => a.indexOf(t) === i);
-/** 項目の深さ（自分で作成した項目の下に作った項目は 1 段ずつ深くなる） */
-const depthOf = (g: GroupDef): number => { let d = 0; let p = g.parent; while (p && d < 8) { d++; p = GROUPS.find((x) => x.name === p)?.parent; } return d; };
-/** 配下の項目（子・孫）か */
-const isUnder = (g: GroupDef, anc: string): boolean => { let p = g.parent; let n = 0; while (p && n < 8) { if (p === anc) return true; p = GROUPS.find((x) => x.name === p)?.parent; n++; } return false; };
-/** 項目を追加の「所属する項目（親）」の選択肢：大項目と、自分で作成した項目（確認メモ #357）。値は大項目＝名前、作成した項目＝'#'＋名前 */
-const parentOptions = () => topsOf().flatMap((t) => [{ value: t, label: t }, ...GROUPS.filter((g) => g.top === t && g.custom).map((g) => ({ value: '#' + g.name, label: `${t} ＞ ${'　'.repeat(depthOf(g))}${gLabel(g)}（作成した項目）` }))]);
-
-/** 社会福祉法人会計基準の標準科目（サンプル）。「科目を追加」でチェックして一覧へ追加する */
-interface StdItem { name: string; kana: string; group: string; desc: string; noFund?: boolean }
-const STD: StdItem[] = [
-  { group: 'その他の流動資産', name: '有価証券', kana: 'ユウカショウケン', desc: '一時的に保有する国債・地方債・株式などの有価証券。' },
-  { group: 'その他の流動資産', name: '貯蔵品', kana: 'チョゾウヒン', desc: '未使用の消耗品・給食用材料などの期末在庫。' },
-  { group: 'その他の流動資産', name: '前払金', kana: 'マエバライキン', desc: '物品の購入代金やサービスの対価を前もって支払った金額。' },
-  { group: 'その他の流動資産', name: '前払費用', kana: 'マエバライヒヨウ', desc: '保険料・賃借料など、翌期以降の期間に対応する支払済みの費用。' },
-  { group: 'その他の流動資産', name: '短期貸付金', kana: 'タンキカシツケキン', desc: '貸借対照表日の翌日から1年以内に回収期限が到来する貸付金。' },
-  { group: 'その他の流動資産', name: '1年以内回収予定長期貸付金', kana: 'イチネンイナイカイシュウヨテイチョウキカシツケキン', desc: '長期貸付金のうち、1年以内に回収期限が到来する部分（1年基準）。' },
-  { group: '基本財産', name: '土地', kana: 'トチ', desc: '基本財産に帰属する土地。減価償却は行いません。' },
-  { group: '基本財産', name: '建物', kana: 'タテモノ', desc: '基本財産に帰属する建物及び建物付属設備。' },
-  { group: 'その他の固定資産', name: '構築物', kana: 'コウチクブツ', desc: '建物以外の土地に固着している建造物（門・塀・遊具の基礎など）。' },
-  { group: 'その他の固定資産', name: '車輌運搬具', kana: 'シャリョウウンパング', desc: '送迎用バス・乗用車などの車輌。' },
-  { group: 'その他の固定資産', name: '器具及び備品', kana: 'キグオヨビビヒン', desc: '耐用年数1年以上かつ一定金額以上の器具・備品。減価償却の対象です。' },
-  { group: 'その他の固定資産', name: 'ソフトウェア', kana: 'ソフトウェア', desc: 'コンピュータソフトウェアの購入・制作費用（無形固定資産）。' },
-  { group: 'その他の固定資産', name: '長期貸付金', kana: 'チョウキカシツケキン', desc: '回収期限が1年を超えて到来する貸付金。' },
-  { group: 'その他の固定資産', name: '退職給付引当資産', kana: 'タイショクキュウフヒキアテシサン', desc: '退職金の支払いに充てるために積み立てた預金等。' },
-  { group: '流動負債', name: '事業未払金', kana: 'ジギョウミバライキン', desc: '事業活動に伴う費用等の未払い債務。' },
-  { group: '流動負債', name: 'その他の未払金', kana: 'ソノタノミバライキン', desc: '固定資産の購入など、事業未払金以外の未払い債務。' },
-  { group: '流動負債', name: '預り金', kana: 'アズカリキン', desc: '職員以外の者からの一時的な預り金。' },
-  { group: '流動負債', name: '職員預り金', kana: 'ショクインアズカリキン', desc: '源泉所得税・社会保険料など、職員に関する一時的な預り金。' },
-  { group: '流動負債', name: '1年以内返済予定設備資金借入金', kana: 'イチネンイナイヘンサイヨテイセツビシキンカリイレキン', desc: '設備資金借入金のうち、1年以内に支払期限が到来する部分（1年基準）。' },
-  { group: '流動負債', name: '賞与引当金', kana: 'ショウヨヒキアテキン', desc: '翌期に支給する職員賞与のうち、当期の負担に属する見積額。' },
-  { group: '固定負債', name: '設備資金借入金', kana: 'セツビシキンカリイレキン', desc: '施設設備等に係る外部からの長期借入金。' },
-  { group: '固定負債', name: '長期運営資金借入金', kana: 'チョウキウンエイシキンカリイレキン', desc: '経常経費に係る外部からの長期借入金。' },
-  { group: '固定負債', name: '退職給付引当金', kana: 'タイショクキュウフヒキアテキン', desc: '将来支給する退職金のうち、当期末までの負担に属する金額。' },
-  { group: '保育事業収益', name: '施設型給付費収益', kana: 'シセツガタキュウフヒシュウエキ', desc: '施設型給付費の代理受領分。' },
-  { group: '保育事業収益', name: '利用者等利用料収益', kana: 'リヨウシャトウリヨウリョウシュウエキ', desc: '実費徴収・特定負担額など、利用者等から受け取る利用料。' },
-  { group: '保育事業収益', name: '私的契約利用料収益', kana: 'シテキケイヤクリヨウリョウシュウエキ', desc: '保育所等における私的契約に基づく利用料収益。' },
-  { group: '人件費', name: '役員報酬', kana: 'ヤクインホウシュウ', desc: '役員（評議員を含む）に支払う報酬・諸手当。' },
-  { group: '人件費', name: '職員賞与', kana: 'ショクインショウヨ', desc: '常勤職員に支払う賞与。' },
-  { group: '人件費', name: '非常勤職員給与', kana: 'ヒジョウキンショクインキュウヨ', desc: '非常勤職員に支払う俸給・諸手当及び賞与。' },
-  { group: '人件費', name: '退職給付費用', kana: 'タイショクキュウフヒヨウ', desc: '退職共済制度の掛金や退職給付引当金の繰入額など。' },
-  { group: '事業費', name: '保健衛生費', kana: 'ホケンエイセイヒ', desc: '利用者の健康診断、施設内の消毒等に要する費用。' },
-  { group: '事業費', name: '被服費', kana: 'ヒフクヒ', desc: '利用者の衣類・寝具等の購入に要する費用。' },
-  { group: '事業費', name: '教養娯楽費', kana: 'キョウヨウゴラクヒ', desc: '行事・レクリエーション等、利用者の教養娯楽に要する費用。' },
-  { group: '事業費', name: '車輌費', kana: 'シャリョウヒ', desc: '送迎用車輌等の燃料費・車検等の費用（事業）。' },
-  { group: '事務費', name: '福利厚生費', kana: 'フクリコウセイヒ', desc: '役員・職員の健康診断、慶弔、福利厚生のための費用。' },
-  { group: '事務費', name: '旅費交通費', kana: 'リョヒコウツウヒ', desc: '業務に係る役員・職員の出張旅費及び交通費。' },
-  { group: '事務費', name: '研修研究費', kana: 'ケンシュウケンキュウヒ', desc: '役員・職員の研修・研究に要する費用。' },
-  { group: '事務費', name: '事務消耗品費', kana: 'ジムショウモウヒンヒ', desc: '事務用の消耗品・器具什器のうち固定資産に該当しないもの。' },
-  { group: '事務費', name: '修繕費', kana: 'シュウゼンヒ', desc: '建物・器具及び備品等の修繕・保守に要する費用。' },
-  { group: '事務費', name: '業務委託費', kana: 'ギョウムイタクヒ', desc: '清掃・警備・会計処理など、業務の一部を外部に委託する費用。' },
-  { group: '事務費', name: '手数料', kana: 'テスウリョウ', desc: '振込手数料など、役務提供に係る手数料。' },
-  { group: '事務費', name: '保険料', kana: 'ホケンリョウ', desc: '火災保険・自動車保険・賠償責任保険等の保険料。' },
-  { group: '事務費', name: '租税公課', kana: 'ソゼイコウカ', desc: '消費税・固定資産税・印紙税・自動車税等。' },
-  { group: '減価償却費等', name: '減価償却費', kana: 'ゲンカショウキャクヒ', desc: '固定資産の減価償却の額。資金収支とは無関係の科目です。', noFund: true },
-  { group: '減価償却費等', name: '国庫補助金等特別積立金取崩額', kana: 'コッコホジョキントウトクベツツミタテキントリクズシガク', desc: '減価償却等に対応して取り崩す国庫補助金等特別積立金の額（費用の控除項目）。', noFund: true },
-  { group: 'サービス活動外収益', name: '借入金利息補助金収益', kana: 'カリイレキンリソクホジョキンシュウエキ', desc: '借入金利息に係る地方公共団体等からの補助金。' },
-  { group: 'サービス活動外収益', name: '受取利息配当金収益', kana: 'ウケトリリソクハイトウキンシュウエキ', desc: '預貯金・有価証券等の利息及び配当金。' },
-  { group: 'サービス活動外費用', name: '支払利息', kana: 'シハライリソク', desc: '設備資金借入金・長期運営資金借入金等の利息。' },
-];
-
-/** 既存科目の説明（サンプル） */
-const DESC: Record<string, string> = {
-  現金: '手許にある現金。小口現金出納帳と連動します。', '普通預金（保育園）': '保育園拠点の普通預金口座。預金出納帳の対象です。', '当座預金（保育園）': '保育園拠点の当座預金口座。', 小口現金: '日常の少額の支払いに充てるための現金。',
-  事業未収金: '事業収益に対する未収入金（委託費・補助金など）。', 未収金: '事業収益以外の未収入金。', 立替金: '一時的に立替払いをした金額。', 仮払金: '処理すべき科目や金額が確定しない場合の支出額を一時的に処理する科目。',
-  保育材料費: '保育に必要な文具材料・絵本・玩具等の購入費用。', 給食費: '食材及び食品の費用。', '水道光熱費（事業）': '利用者に直接必要な電気・ガス・水道等の費用。', 通信運搬費: '電話・郵便・インターネット接続料等。', '賃借料（事業）': '利用者が使用する器具及び備品のリース料・レンタル料。', 印刷製本費: '事務に必要な書類・諸用紙・関係資料の印刷及び製本の費用。', 消耗品費: '事務用品以外の消耗品で固定資産に該当しないもの。',
-  職員俸給: '常勤職員に支払う俸給（本俸）。', 法定福利費: '法令に基づいて法人が負担する健康保険料・厚生年金保険料・雇用保険料等。', 特殊業務手当: '特殊な業務に従事する職員に支払う手当。', 扶養手当: '扶養親族のある職員に支払う手当。', 時間外手当: '所定時間外の勤務に対して支払う手当。', 通勤手当: '通勤に要する費用として支払う手当。', その他手当: '上記に該当しない諸手当。',
-  委託費収益: '保育所運営に係る市区町村からの委託費。', その他の利用料収益: '利用者からの利用料（委託費・補助金以外）。', '現金（収入）': '収入を現金で受け取った場合に使う科目。', 受託事業収益: '地方公共団体から委託された事業に係る収益。', 補助金収益: '保育事業に対する地方公共団体等からの補助金。',
-};
-
-const B_OPTS = ['0：科目特性無し', '1：現金科目（小口現金連動）', '2：預金科目', '7：予算にのみ使用する科目', '8：前年度繰越額', '9：当年度繰越額'];
-const E_OPTS = ['0：両加算', '1：借方加算＆貸方減算', '2：借方減算＆貸方加算', '3：資金収支と無関係（減価償却費など）', '4：資金科目（流動資産・流動負債）'];
-const INTERNAL_OPTS = ['0：通常の勘定科目', '1：事業区分間の取引', '2：拠点区分間の取引', '3：サービス区分間の取引', '4：小サービス区分間の取引'];
-const F_OPTS = ['0：指定なし', '1：保育事業', '2：子育て支援'];
-const MEISAI_OPTS = ['', '借入金明細書', '基本財産及びその他の固定資産（有形・無形固定資産）の明細書', '引当金明細書', '補助金事業等収益明細書', '積立金・積立資産明細書', '事業区分間及び拠点区分間繰入金明細書'];
-/** 施設（拠点）ごとの表示名を設定できる拠点（サンプル） */
-const SITES = ['本部', 'みどり保育園', 'わかば保育園', '子育て支援センター'];
-/** まとめて設定の入力値（''＝変更しない） */
-const EMPTY_BULK = { color: '', depr: '', oneYear: '', meisai: '', internal: '' };
-const COLOR_PRESETS: { label: string; fg: string; bg: string }[] = [{ label: '赤字', fg: '#c0392b', bg: '#ffffff' }, { label: '青字', fg: '#2c5f9e', bg: '#ffffff' }, { label: '黄背景', fg: '#22303c', bg: '#fff1b8' }, { label: '緑背景', fg: '#1f5a3f', bg: '#e1f3e9' }];
-
-interface AcctRow extends AccountMeta {
-  group: string; himoku: string; kubun: string; printName: string; dispName: string; siteNames: Record<string, string>;
-  a: '1' | '2'; b: string; c: '0' | '1'; d: '0' | '1'; e: string; f: string; internal: string; partner: string; fundHimoku: string; fundKubun: string; key: number;
-  /** 対応する資金科目（貸方側）。借方側は fund（確認メモ #85） */ fundCr: string;
-  desc: string; manualCode: boolean; color: { fg: string; bg: string } | null; depr: boolean; oneYear: boolean; meisai: string;
-  /** 新規登録の資金科目タブで作った資金科目（勘定科目の一覧には出さない） */
-  fundOnly?: boolean;
-}
-const fundOf = (name: string, cls: Cls, noFund?: boolean) => (noFund ? '—' : cls === '費用' ? name.replace(/（.*）/, '') + '支出' : cls === '収益' ? name.replace(/収益$/, '収入') : cls === '現預金' ? '（支払資金）' : '—');
-const makeRow = (m: AccountMeta, group: string, key: number, desc = ''): AcctRow => {
-  const g = groupDef(group); const pl = m.cls === '費用' || m.cls === '収益'; const noFund = m.fund === '—';
-  return {
-    ...m, group, himoku: g.himoku, kubun: kubunOf(m.code), printName: m.name, dispName: m.name, siteNames: {},
-    a: m.cls === '収益' || m.cls === '負債' ? '2' : '1', b: m.cls === '現預金' ? (m.name.includes('現金') ? B_OPTS[1] : B_OPTS[2]) : B_OPTS[0], c: /手当|俸給/.test(m.name) ? '1' : '0', d: '1',
-    e: pl ? (noFund ? E_OPTS[3] : m.cls === '費用' ? E_OPTS[2] : E_OPTS[1]) : m.cls === '現預金' || g.top === '流動資産' || g.name === '流動負債' ? E_OPTS[4] : E_OPTS[0],
-    f: '0', internal: INTERNAL_OPTS[0], partner: '', fundHimoku: pl && !noFund ? g.fundHimoku : '', fundKubun: pl && !noFund ? kubunOf(m.code) : '', key,
-    fundCr: m.fund,
-    desc: desc || DESC[m.name] || `「${g.name}」に属する科目です。`, manualCode: false, color: null, depr: !!g.fixed && m.name !== '土地' && !/貸付金|引当資産/.test(m.name), oneYear: /1年以内/.test(m.name),
-    meisai: /借入金$/.test(m.name) ? MEISAI_OPTS[1] : g.fixed ? MEISAI_OPTS[2] : /引当金$/.test(m.name) ? MEISAI_OPTS[3] : /補助金/.test(m.name) ? MEISAI_OPTS[4] : '',
-  };
-};
-const stdMeta = (s: StdItem, code: string): AccountMeta => { const g = groupDef(s.group); return { name: s.name, code, kana: s.kana, kind: g.cls === '費用' || g.cls === '収益' ? 'PL' : 'BS', cls: g.cls, fund: fundOf(s.name, g.cls, s.noFund) }; };
-const sortRows = (rs: AcctRow[]) => [...rs].sort((x, y) => groupIdx(x.group) - groupIdx(y.group));
-/** 新しい項目に付ける上2桁（参照する項目から順に、まだ使っていない番号） */
-const nextPrefix = (ref: GroupDef) => { const used = GROUPS.map((g) => g.prefix); let p = Number(ref.prefix); while (used.includes(String(p))) p += 1; return String(p); };
-/** 新規登録の入力欄の見出し */
-const lblS: CSSProperties = { fontSize: 12, fontWeight: 700, color: '#6b7783' };
-/** 項目内で次に空いている表示コード（10 刻み） */
-const lastCode = (g: GroupDef, rows: AcctRow[]) => Math.max(Number(g.prefix) * 100, ...rows.filter((r) => r.code.length === 4 && r.code.startsWith(g.prefix)).map((r) => Number(r.code)));
-type Codes = { code: string; himoku: string; kubun: string };
-/** チェックした標準科目の表示コード・費目コード・区分コードを親項目から自動設定 */
-const autoCodes = (names: string[], rows: AcctRow[]): Record<string, Codes> => {
-  const last: Record<string, number> = {}; const out: Record<string, Codes> = {};
-  names.forEach((n) => {
-    const s = STD.find((x) => x.name === n); if (!s) return; const g = groupDef(s.group);
-    if (last[g.name] == null) last[g.name] = lastCode(g, rows);
-    last[g.name] += 10; const code = String(last[g.name]); out[n] = { code, himoku: g.himoku, kubun: kubunOf(code) };
-  });
-  return out;
-};
-const initRows = (): AcctRow[] => {
-  const base = ACCOUNT_META.map((m, i) => makeRow(m, ACCOUNTS.find((g) => g.items.includes(m.name))?.group ?? '事業費', 1000 + i));
-  // 標準科目のうち、よく使うものを最初から登録済みにしておく（負債・固定資産の見本）
-  const pre = ['器具及び備品', '事業未払金', '預り金', '設備資金借入金']; const codes = autoCodes(pre, base);
-  const extra = pre.map((n, i) => { const s = STD.find((x) => x.name === n)!; return makeRow(stdMeta(s, codes[n].code), s.group, 1100 + i, s.desc); });
-  return sortRows([...base, ...extra]);
-};
-const rowMatches = (r: AcctRow, q: string) => {
-  const t = q.trim(); if (!t) return true;
-  if (accountMatches(r.name, t)) return true;
-  const d = t.replace(/-/g, '');
-  return r.dispName.includes(t) || r.printName.includes(t) || r.fund.includes(t) || r.code.startsWith(t) || (d !== '' && r.kubun.replace(/-/g, '').startsWith(d)) || (!!r.kana && r.kana.startsWith(toKatakana(t)));
-};
-
-/* ---- 新規登録（既存の科目設定と同じ手順）----
- *  資金科目／勘定科目をタブで切り替え、項目か科目かを選んで、コード・名称・属性を入力して登録する。
- *  費目・区分コード（勘定科目は表示コードも）は、所属する項目から自動で入れる（書き換えもできる） */
-type RegTab = '資金科目' | '勘定科目';
-interface Reg {
-  tab: RegTab; kind: '項目' | '科目'; parent: string;
-  /** コードを手で書き換えたときの値（空欄＝自動） */
-  code: string; himoku: string; kubun: string;
-  print: string; disp: string; kana: string;
-  a: string; b: string; c: string; d: string; e: string; f: string; internal: string; jigyo: string; honsoku: string; kani: string;
-}
-const JIGYO_OPTS = ['', '介護保険事業', '保育事業', '児童福祉事業', '障害福祉サービス等事業', '公益事業', '収益事業'];
-const regBlank = (tab: RegTab, kind: Reg['kind'], parent: string): Reg => ({ tab, kind, parent, code: '', himoku: '', kubun: '', print: '', disp: '', kana: '', a: '', b: B_OPTS[0], c: '0', d: '1', e: '', f: F_OPTS[0], internal: INTERNAL_OPTS[0], jigyo: '', honsoku: '', kani: '' });
-
 /* ---- 小さな表示部品 ---- */
-const Badge = ({ kind }: { kind: '項目' | '科目' }) => (
-  <span title={kind === '項目' ? '集計上の見出し（伝票には入力しません）' : '伝票に入力する科目'} style={{ flex: 'none', fontSize: 12, fontWeight: 800, lineHeight: '16px', padding: '0 6px', borderRadius: 5, border: '1px solid ' + (kind === '項目' ? '#3d4a56' : '#b9c6d2'), background: kind === '項目' ? '#3d4a56' : '#fff', color: kind === '項目' ? '#fff' : '#5b6773' }}>{kind}</span>
-);
 const Chip = ({ on, onClick, accent, children }: { on: boolean; onClick: () => void; accent: string; children: ReactNode }) => (
   <button type="button" aria-pressed={on} onClick={onClick} style={{ padding: '4px 11px', borderRadius: 999, border: '1px solid ' + (on ? accent : '#cfd8e0'), background: on ? accent : '#fff', color: on ? '#fff' : '#48565f', fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' }}>{children}</button>
 );
 const AutoTag = ({ manual }: { manual?: boolean }) => <span style={{ fontSize: 12, fontWeight: 800, padding: '1px 6px', borderRadius: 5, background: manual ? '#fff1b8' : '#e8f0fb', color: manual ? '#8a6d00' : '#2c5f9e', marginLeft: 6 }}>{manual ? '手動' : '自動設定'}</span>;
-const Mark = ({ children, title }: { children: ReactNode; title: string }) => <span title={title} style={{ fontSize: 12, fontWeight: 700, padding: '1px 5px', borderRadius: 4, background: '#eef2f6', color: '#48565f' }}>{children}</span>;
 const Swatch = ({ c }: { c: { fg: string; bg: string } }) => <span title="科目色" style={{ display: 'inline-block', width: 22, height: 15, borderRadius: 4, border: '1px solid #cfd8e0', background: c.bg, color: c.fg, fontSize: 12, fontWeight: 800, lineHeight: '15px', textAlign: 'center' }}>A</span>;
 const Section = ({ title, note, right, children }: { title: string; note?: string; right?: ReactNode; children: ReactNode }) => (
   <section style={{ ...card, marginTop: 12 }}>
@@ -226,19 +43,23 @@ const RelRow = ({ label, note, state, on, onOpen, disabled }: { label: string; n
   </div>
 );
 
-type RelKind = 'color' | 'depr' | 'oneYear' | 'meisai' | 'internal';
-const REL_TITLE: Record<RelKind, string> = { color: '科目色設定', depr: '減価償却連動（固定資産科目）', oneYear: '1年基準科目', meisai: '決算附属明細書へ集計する科目', internal: '内部取引科目と相手区分' };
+type RelKind = 'color' | 'depr' | 'oneYear' | 'meisai';
+const REL_TITLE: Record<RelKind, string> = { color: '科目色設定', depr: '減価償却連動（固定資産科目）', oneYear: '1年基準科目', meisai: '決算附属明細書へ集計する科目' };
 const CLS_CHIPS: Cls[] = ['現預金', '資産', '負債', '収益', '費用'];
 
 export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sheet'; accent: string }) {
   const toast = useToast();
   const [tab, setTab] = useState('勘定科目');
-  /** 選択中の項目（中項目）。項目を選ぶと右側で項目の内容を編集できる（確認メモ #83） */
+  /** 選択中の項目（中項目） */
   const [selGroup, setSelGroup] = useState<string | null>(null);
   /** 項目の定義（GROUPS）を書き換えたときに再描画するためのカウンタ */
   const [, setGv] = useState(0);
-  /** 新規登録（資金科目／勘定科目のタブ・項目か科目か） */
-  const [reg, setReg] = useState<Reg | null>(null);
+  /** 下の編集メニューの内容。開いたときの内容（draftBase）と比べて、変更があるかを見る。たたんでもタブを替えても残る（確認メモ #574） */
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const draftBase = useRef('');
+  const [folded, setFolded] = useState(false);
+  /** その他の設定（科目の説明・施設ごとの表示名・関連する設定） */
+  const [moreOpen, setMoreOpen] = useState(false);
   const [rows, setRows] = useState<AcctRow[]>(initRows);
   const [selKey, setSelKey] = useState<number | null>(null);
   const [q, setQ] = useState('');
@@ -251,7 +72,6 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
   const [link, setLink] = useState<'しない' | '区分内' | '横一列'>('しない');
   const [himokuNames, setHimokuNames] = useState<Record<number, string>>({});
   const [cautionOpen, setCautionOpen] = useState(false);
-  const [descEdit, setDescEdit] = useState(false);
   const [rel, setRel] = useState<RelKind | null>(null);
   /** 科目を追加：標準科目のチェック・コードの手動変更 */
   const [addOpen, setAddOpen] = useState(false);
@@ -259,8 +79,6 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
   const [addManual, setAddManual] = useState(false);
   const [addOver, setAddOver] = useState<Record<string, Partial<Codes>>>({});
   const [blankGroup, setBlankGroup] = useState('事務費');
-  /** ▲入換▼：選択中の科目と同じ項目の中で並び順を編集する */
-  const [swap, setSwap] = useState<{ group: string; keys: number[]; cur: number; drag: number | null } | null>(null);
   /** 使用科目設定の表示：科目（全科目／内部取引科目）と区分（全区分／起動区分のみ）は別のグループ（確認メモ #52） */
   const [acctView, setAcctView] = useState<'全科目' | '内部取引科目'>('全科目');
   const [divView, setDivView] = useState<'全区分' | '起動区分のみ'>('全区分');
@@ -312,44 +130,15 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
   const fundTab = tab === '資金科目';
   const sel = rows.find((r) => r.key === selKey) ?? null;
   const usedCount = (r: AcctRow) => SERVICES.filter((s) => use[r.name + '|' + s]).length;
-  const pick = (key: number | null) => { setSelKey(key); setDescEdit(false); if (key != null) setSelGroup(null); };
-  const pickGroup = (name: string | null) => { setSelGroup(name); if (name) { setSelKey(null); setDescEdit(false); } };
-  const selG = selGroup ? GROUPS.find((g) => g.name === selGroup) ?? null : null;
-  const updGroup = (p: Partial<GroupDef>) => { if (!selG) return; GROUPS[GROUPS.indexOf(selG)] = { ...selG, ...p }; setGv((v) => v + 1); };
-  /** 項目の親（大項目）を変える：新しい親の末尾へ移し、貸借・費目は新しい親に合わせる */
-  const moveGroupTop = (g: GroupDef, top: string) => {
-    const ref = GROUPS.find((x) => x.top === top);
-    if (g.top === top || !ref) return;
-    // 作成した項目の下にある項目・配下に項目がある項目は、大項目を移せない（親子がずれるため。確認メモ #357）
-    if (g.parent || GROUPS.some((x) => x.parent === g.name)) { toast.show('親子になっている項目は、大項目を移動できません'); return; }
-    GROUPS.splice(GROUPS.indexOf(g), 1);
-    let j = -1; GROUPS.forEach((x, k) => { if (x.top === top) j = k; });
-    GROUPS.splice(j + 1, 0, { ...g, top, cls: ref.cls, himoku: ref.himoku, fundHimoku: ref.fundHimoku, fixed: ref.fixed });
-    setRows((rs) => sortRows(rs.map((r) => (r.group === g.name ? { ...r, cls: ref.cls, kind: ref.cls === '費用' || ref.cls === '収益' ? 'PL' : 'BS', himoku: r.manualCode ? r.himoku : ref.himoku } : r))));
-    setGv((v) => v + 1);
-  };
-  /** 項目を作る（親が自分で作成した項目のときは、その項目の配下の最後に入れる。確認メモ #357） */
-  const createGroup = (topVal: string, name: string, disp: string, kana: string, kubun?: string, himoku?: string, fundHimoku?: string): boolean => {
-    if (GROUPS.some((g) => g.name === name)) { toast.show('同じ名称の項目がすでにあります'); return false; }
-    const parentG = topVal.startsWith('#') ? GROUPS.find((x) => x.name === topVal.slice(1)) : undefined;
-    const top = parentG ? parentG.top : topVal;
-    const ref = parentG ?? GROUPS.find((x) => x.top === top)!;
-    const p = nextPrefix(ref);
-    let j = -1; GROUPS.forEach((x, k) => { if (parentG ? x === parentG || isUnder(x, parentG.name) : x.top === top) j = k; });
-    GROUPS.splice(j + 1, 0, { name, top, cls: ref.cls, himoku: himoku || ref.himoku, fundHimoku: fundHimoku ?? ref.fundHimoku, prefix: p, fixed: ref.fixed, printName: name, dispName: disp || name, kana, kubun: kubun || undefined, custom: true, parent: parentG?.name });
-    setQ(''); setClsF(null); setUseF(null);
-    setBlankGroup(name); pickGroup(name);
-    toast.show(`項目「${name}」を「${parentG ? gLabel(parentG) : top}」の下に登録しました`);
+  const pick = (key: number | null) => { setSelKey(key); if (key != null) setSelGroup(null); };
+  const pickGroup = (name: string | null) => { setSelGroup(name); if (name) setSelKey(null); };
+  const deleteGroup = (g: GroupDef) => {
+    if (rows.some((r) => r.group === g.name)) { toast.show('配下に科目がある項目は削除できません'); return false; }
+    if (GROUPS.some((x) => x.parent === g.name)) { toast.show('配下に項目がある項目は削除できません'); return false; }
+    if (!confirm(`項目「${gLabel(g)}」を削除しますか？`)) return false;
+    GROUPS.splice(GROUPS.indexOf(g), 1); pickGroup(null); setGv((v) => v + 1); toast.show(`項目「${gLabel(g)}」を削除しました`);
     return true;
   };
-  const deleteGroup = (g: GroupDef) => {
-    if (rows.some((r) => r.group === g.name)) { toast.show('配下に科目がある項目は削除できません'); return; }
-    if (GROUPS.some((x) => x.parent === g.name)) { toast.show('配下に項目がある項目は削除できません'); return; }
-    if (!confirm(`項目「${gLabel(g)}」を削除しますか？`)) return;
-    GROUPS.splice(GROUPS.indexOf(g), 1); pickGroup(null); setGv((v) => v + 1); toast.show(`項目「${gLabel(g)}」を削除しました`);
-  };
-  /** 対応する資金科目の候補（登録済みの資金科目） */
-  const fundNames = Array.from(new Set(rows.flatMap((r) => [r.fund, r.fundCr]).filter((f) => f && f !== '—')));
   /** 使用科目設定：項目のチェック（未設定のときは、配下に使用する科目があれば使用とみなす）。確認メモ #89 */
   const groupUsed = (g: string, svc: string) => use['#' + g + '|' + svc] ?? rows.some((m) => m.group === g && use[m.name + '|' + svc]);
   const toggleGroupUse = (g: string, svc: string) => {
@@ -376,34 +165,10 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
     const svcs = link === '横一列' ? SERVICES : [svc];
     setFundUse((u) => { const n = { ...u }; svcs.forEach((sv) => { n['#' + g + '|' + sv] = v; fundsOf(g).forEach((f) => { n[f + '|' + sv] = v; }); }); return n; });
   };
-  const openSwap = () => { if (!sel) return; const keys = rows.filter((r) => r.group === sel.group).map((r) => r.key); setSwap({ group: sel.group, keys, cur: keys.indexOf(sel.key), drag: null }); };
-  const moveSwap = (from: number, to: number) => setSwap((sw) => { if (!sw || to < 0 || to >= sw.keys.length || from === to) return sw; const keys = [...sw.keys]; const [k] = keys.splice(from, 1); keys.splice(to, 0, k); return { ...sw, keys, cur: to }; });
-  const applySwap = () => {
-    if (!swap) return;
-    // 同じ項目の行だけを新しい順序で差し替える（他の項目の位置は変えない）
-    const ordered = swap.keys.map((k) => rows.find((r) => r.key === k)!);
-    let i = 0;
-    setRows((rs) => rs.map((r) => (r.group === swap.group ? ordered[i++] : r)));
-    setSwap(null); toast.show(`項目「${swap.group}」の並び順を更新しました（${swap.keys.length} 科目）`);
-  };
   const upd = (p: Partial<AcctRow>) => sel && setRows((rs) => rs.map((r) => (r.key === sel.key ? { ...r, ...p } : r)));
-  /** 親項目の変更：コードが自動設定のときは表示コード・費目コード・区分コードも付け直す */
-  const changeGroup = (gn: string) => {
-    if (!sel) return; const g = groupDef(gn);
-    const code = String(lastCode(g, rows.filter((r) => r.key !== sel.key)) + 10);
-    const auto: Partial<AcctRow> = sel.manualCode ? {} : { code, himoku: g.himoku, kubun: kubunOf(code) };
-    setRows((rs) => sortRows(rs.map((r) => (r.key === sel.key ? { ...r, group: gn, cls: g.cls, kind: g.cls === '費用' || g.cls === '収益' ? 'PL' : 'BS', ...auto } : r))));
-    setCollapsed((c) => c.filter((x) => x !== gn));
-  };
-  const resetRow = (r: AcctRow): AcctRow => {
-    const m = ACCOUNT_META.find((x) => x.name === r.name); if (m) return makeRow(m, ACCOUNTS.find((g) => g.items.includes(m.name))?.group ?? r.group, r.key);
-    const s = STD.find((x) => x.name === r.name); return s ? makeRow(stdMeta(s, r.code), s.group, r.key, s.desc) : r;
-  };
-
   const visible = rows.filter((r) => (fundTab ? r.fund !== '—' && r.fund !== '（支払資金）' : !r.fundOnly) && rowMatches(r, q) && (!clsF || r.cls === clsF) && (!useF || (useF === '使用') === usedCount(r) > 0));
   const filtering = !!q.trim() || !!clsF || !!useF;
   // 階層表示：大項目 ＞ 中項目 ＞ 科目（rows は項目順に並んでいる）
-  type Item = { t: 'top'; name: string; count: number } | { t: 'group'; g: GroupDef; count: number } | { t: 'row'; r: AcctRow };
   const items: Item[] = [];
   { let lastTop = '';
     GROUPS.forEach((g) => {
@@ -418,53 +183,157 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
     });
   }
 
-  /* ---- 新規登録（既存の科目設定と同じ手順） ---- */
-  /** 新規登録を開く。タブは表示中の一覧に合わせ、所属する項目は選択中の項目（科目）を初期値にする */
-  const openReg = (kind: Reg['kind'] = '科目', groupName?: string) => {
-    const t: RegTab = fundTab ? '資金科目' : '勘定科目';
-    const base = groupName ? groupDef(groupName) : selG ?? (sel ? groupDef(sel.group) : null);
-    setReg(regBlank(t, kind, regDefaultParent(t, kind, base)));
+  /* ---- 下の編集メニュー（確認メモ #574） ---- */
+  const dirty = !!draft && JSON.stringify(draft) !== draftBase.current;
+  const openDraft = (d: Draft) => { draftBase.current = JSON.stringify(d); setDraft(d); setFolded(false); };
+  /** 編集中の内容があるときは、捨ててよいかを確かめてから次の編集を始める */
+  const leaveDraft = () => !draft || (!dirty && draft.mode === 'edit') || confirm('編集中の内容は、まだ保存していません。破棄してよろしいですか？');
+  const startEdit = (it: Item) => {
+    if (it.t === 'top') return;
+    const same = draft?.mode === 'edit' && (it.t === 'row' ? draft.key === it.r.key && draft.fund === fundTab : draft.group === it.g.name);
+    if (same) { setFolded(false); return; }
+    if (!leaveDraft()) return;
+    if (it.t === 'row') { pick(it.r.key); openDraft(draftOfRow(it.r, fundTab)); } else { pickGroup(it.g.name); openDraft(draftOfGroup(it.g, fundTab)); }
   };
-  const regGroups = (t: RegTab) => GROUPS.filter((g) => t === '勘定科目' || !!g.fundHimoku);
-  const regParents = (t: RegTab) => parentOptions().filter((o) => t === '勘定科目' || regGroups(t).some((g) => g.top === (o.value.startsWith('#') ? groupDef(o.value.slice(1)).top : o.value)));
-  function regDefaultParent(t: RegTab, kind: Reg['kind'], base: GroupDef | null): string {
-    if (kind === '科目') { const gs = regGroups(t); return base && gs.includes(base) ? base.name : gs[0].name; }
-    const ps = regParents(t); const v = base ? (base.custom ? '#' + base.name : base.top) : ps[0].value;
-    return ps.some((o) => o.value === v) ? v : ps[0].value;
-  }
-  /** 所属する項目から自動で入れるコード */
-  const regAuto = (r: Reg): { code: string; himoku: string; kubun: string } => {
-    if (r.kind === '項目') {
-      const parentG = r.parent.startsWith('#') ? GROUPS.find((x) => x.name === r.parent.slice(1)) : undefined;
-      const ref = parentG ?? GROUPS.find((x) => x.top === r.parent) ?? GROUPS[0];
-      return { code: '', himoku: r.tab === '資金科目' ? ref.fundHimoku : ref.himoku, kubun: `${nextPrefix(ref)}0-00-00-00-00` };
+  const startInsert = (after: After) => { if (leaveDraft()) openDraft(insertDraft(after, fundTab, rows)); };
+  const startNew = () => { if (leaveDraft()) openDraft(newDraft(fundTab)); };
+  const cancelDraft = () => {
+    if (!draft) return;
+    if (draft.mode === 'edit' ? dirty && !confirm('変更した内容を破棄して、編集を終了しますか？') : !confirm(draft.mode === 'insert' ? '追加した行を取り消しますか？入力した内容は破棄されます。' : '新規登録を取り消しますか？入力した内容は破棄されます。')) return;
+    setDraft(null);
+  };
+  const patchDraft = (p: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...p, ...(p.print !== undefined && d.disp === d.print ? { disp: p.print } : {}) } : d));
+  const changeKind = (k: Kind) => {
+    if (!draft || draft.kind === k || draft.mode === 'edit') return;
+    const names = { print: draft.print, disp: draft.disp, kana: draft.kana };
+    setDraft(draft.mode === 'insert' && draft.after ? { ...insertDraft(draft.after, draft.fund, rows, k), ...names } : { ...newDraft(draft.fund), kind: k, ...names });
+  };
+  /** 所属する項目を変えると、コードをその項目に合わせて付け直す */
+  const changeParent = (v: string) => {
+    if (!draft) return;
+    const auto = autoOf(draft.kind, v, draft.fund, rows.filter((r) => r.key !== draft.key));
+    const codes = { code: auto.code, himoku: auto.himoku, kubun: auto.kubun };
+    setDraft({ ...draft, parent: v, ...(draft.mode === 'new' ? auto : codes) });
+  };
+  const draftParents = !draft ? [] : draft.kind === '科目'
+    ? GROUPS.filter((g) => !draft.fund || !!g.fundHimoku || g.name === draft.parent).map((g) => ({ value: g.name, label: `${g.top} ＞ ${gLabel(g)}` }))
+    : (() => {
+      const me = draft.group ? GROUPS.find((g) => g.name === draft.group) : undefined;
+      const list = parentOptions().filter((o) => { const g = o.value.startsWith('#') ? GROUPS.find((x) => x.name === o.value.slice(1)) : undefined; return !g || !me || (g !== me && !isUnder(g, me.name)); }).filter((o) => !draft.fund || GROUPS.some((g) => g.top === (o.value.startsWith('#') ? groupDef(o.value.slice(1)).top : o.value) && !!g.fundHimoku));
+      // 標準の項目の下にある項目の行間から追加したときも、所属する項目を出せるようにする
+      return draft.parent && !list.some((o) => o.value === draft.parent) ? [{ value: draft.parent, label: draft.parent.replace('#', '') }, ...list] : list;
+    })();
+  const funds = fundList(rows);
+  /** 資金科目を選び直したときの、資金収支計算書の費目・区分コード */
+  const fundCodes = (name: string, cur?: AcctRow) => { const f = funds.find((x) => x.name === name); return f ? { fundHimoku: f.himoku, fundKubun: f.kubun } : { fundHimoku: cur?.fundHimoku ?? '', fundKubun: cur?.fundKubun ?? '' }; };
+  const attrsFrom = (d: Draft) => ({ a: codeOf(d.a) as AcctRow['a'], b: d.b, c: codeOf(d.c) as AcctRow['c'], d: codeOf(d.d) as AcctRow['d'], e: d.e, f: codeOf(d.f), internal: d.internal, partner: d.partner, kani: d.kani });
+  const clsOf = (g: GroupDef): Pick<AcctRow, 'group' | 'cls' | 'kind'> => ({ group: g.name, cls: g.cls, kind: g.cls === '費用' || g.cls === '収益' ? 'PL' : 'BS' });
+
+  const saveGroup = (d: Draft) => {
+    const name = d.print.trim(); const disp = d.disp.trim() || name;
+    if (d.mode === 'edit') {
+      const g = GROUPS.find((x) => x.name === d.group); if (!g) return;
+      const moved = parentVal(g) !== d.parent;
+      if (moved) reparent(g, d.parent);
+      const i = GROUPS.findIndex((x) => x.name === d.group);
+      GROUPS[i] = { ...GROUPS[i], printName: name, dispName: disp, kana: d.kana.trim(), kubun: d.kubun, ...(d.fund ? { fundHimoku: d.himoku } : { himoku: d.himoku }) };
+      if (moved) setRows((rs) => sortRows(rs.map((r) => ({ ...r, ...clsOf(groupDef(r.group)) }))));
+      pickGroup(g.name); toast.show(`項目「${disp}」を保存しました`);
+    } else {
+      if (GROUPS.some((g) => g.name === name)) { toast.show('同じ名称の項目がすでにあります'); return; }
+      const pg = d.parent.startsWith('#') ? GROUPS.find((x) => x.name === d.parent.slice(1)) : undefined;
+      const ref = pg ?? GROUPS.find((x) => x.top === d.parent)!;
+      const g: GroupDef = { name, top: ref.top, cls: ref.cls, fixed: ref.fixed, himoku: d.fund ? ref.himoku : d.himoku, fundHimoku: d.fund ? d.himoku : ref.fundHimoku, prefix: nextPrefix(ref), printName: name, dispName: disp, kana: d.kana.trim(), kubun: d.kubun || undefined, custom: true, parent: pg?.name };
+      GROUPS.push(g);
+      // 行間から追加したときは、その行の項目の次に置く。それ以外は、所属する項目の最後に置く
+      const at = d.after?.kind === 'group' ? GROUPS.find((x) => d.after?.kind === 'group' && x.name === d.after.name) : d.after?.kind === 'row' ? groupDef(rows.find((r) => d.after?.kind === 'row' && r.key === d.after.key)?.group ?? '') : undefined;
+      const sib = siblingsOf(g).filter((x) => x !== g);
+      const first = d.after?.kind === 'top' ? sib[0] : undefined;
+      if (at && parentVal(at) === d.parent) moveBlock(g, at, 'after');
+      else if (first) moveBlock(g, first, 'before');
+      else if (sib.length) moveBlock(g, sib[sib.length - 1], 'after');
+      else if (pg) moveBlock(g, pg, 'after');
+      setRows((rs) => sortRows(rs));
+      if (d.mode === 'new') { setQ(''); setClsF(null); setUseF(null); }
+      setBlankGroup(name); pickGroup(name); toast.show(`項目「${disp}」を「${pg ? gLabel(pg) : ref.top}」の下に登録しました`);
     }
-    const g = groupDef(r.parent); const code = String(lastCode(g, rows) + 10);
-    return { code: r.tab === '勘定科目' ? code : '', himoku: r.tab === '資金科目' ? g.fundHimoku : g.himoku, kubun: kubunOf(code) };
+    setGv((v) => v + 1); setDraft(null);
   };
-  const regVal = (r: Reg) => { const a = regAuto(r); return { code: r.code || a.code, himoku: r.himoku || a.himoku, kubun: r.kubun || a.kubun }; };
-  const doReg = () => {
-    if (!reg || !reg.print.trim()) return;
-    const name = reg.print.trim(); const disp = reg.disp.trim() || name; const v = regVal(reg);
-    if (reg.kind === '項目') {
-      if (createGroup(reg.parent, name, disp, reg.kana.trim(), v.kubun, reg.tab === '勘定科目' ? v.himoku : undefined, reg.tab === '資金科目' ? v.himoku : undefined)) setReg(null);
+  const saveRow = (d: Draft) => {
+    const name = d.print.trim(); const disp = d.disp.trim() || name; const g = groupDef(d.parent); const kana = d.kana.trim();
+    if (d.mode === 'edit') {
+      const cur = rows.find((r) => r.key === d.key); if (!cur) return;
+      if (d.fund) {
+        if (name !== cur.fund && rows.some((r) => r.fund === name)) { toast.show('同じ名称の資金科目がすでにあります'); return; }
+        // 資金科目の名称とコードは、その資金科目を指定しているほかの勘定科目にも反映する
+        setRows((rs) => sortRows(rs.map((r) => {
+          const n = { ...r };
+          if (r.fund === cur.fund) { n.fund = name; n.fundHimoku = d.himoku; n.fundKubun = d.kubun; n.fundDisp = disp; n.fundKana = kana; }
+          if (r.fundCr === cur.fund) n.fundCr = name;
+          return r.key === cur.key ? { ...n, ...clsOf(g), f: codeOf(d.f), internal: d.internal, partner: d.partner, ...(r.fundOnly ? { name, printName: name, dispName: disp, kana } : {}) } : n;
+        })));
+      } else {
+        const manual = cur.manualCode || d.code !== cur.code || d.kubun !== cur.kubun || d.himoku !== cur.himoku;
+        setRows((rs) => sortRows(rs.map((r) => (r.key === cur.key ? { ...r, ...clsOf(g), ...attrsFrom(d), code: d.code, himoku: d.himoku, kubun: d.kubun, printName: name, dispName: disp, kana, fund: d.fundDr, fundCr: d.fundCr, ...(d.fundDr !== r.fund ? fundCodes(d.fundDr, r) : {}), manualCode: manual } : r))));
+      }
+      pick(cur.key); toast.show(`「${disp}」を保存しました`); setDraft(null);
       return;
     }
-    if (rows.some((r) => (reg.tab === '勘定科目' ? r.name === name && !r.fundOnly : r.fund === name))) { toast.show(`同じ名称の${reg.tab}がすでにあります`); return; }
-    const g = groupDef(reg.parent); const key = Math.max(...rows.map((r) => r.key)) + 1;
+    if (rows.some((r) => (d.fund ? r.fund === name : r.name === name && !r.fundOnly))) { toast.show(`同じ名称の${d.fund ? '資金科目' : '勘定科目'}がすでにあります`); return; }
+    const key = Math.max(...rows.map((r) => r.key)) + 1;
     const pl = g.cls === '費用' || g.cls === '収益';
-    const manual = !!(reg.code || reg.himoku || reg.kubun);
-    if (reg.tab === '勘定科目') {
-      const base = makeRow({ name, code: v.code, kana: reg.kana.trim(), kind: pl ? 'PL' : 'BS', cls: g.cls, fund: fundOf(name, g.cls) }, g.name, key);
-      const row: AcctRow = { ...base, printName: name, dispName: disp, himoku: v.himoku, kubun: v.kubun, manualCode: manual,
-        a: (reg.a || base.a) as AcctRow['a'], b: reg.b, c: reg.c as AcctRow['c'], d: reg.d as AcctRow['d'], e: reg.e || base.e, f: reg.f, internal: reg.internal };
-      showAdded([row], `勘定科目「${disp}」を登録しました`);
+    let row: AcctRow;
+    if (d.fund) {
+      row = { ...makeRow({ name, code: '', kana, kind: 'PL', cls: g.cls, fund: name }, g.name, key), printName: name, dispName: disp, fund: name, fundCr: name, fundDisp: disp, fundKana: kana, fundHimoku: d.himoku, fundKubun: d.kubun, f: codeOf(d.f), internal: d.internal, partner: d.partner, manualCode: true, fundOnly: true };
     } else {
-      const base = makeRow({ name, code: '', kana: reg.kana.trim(), kind: 'PL', cls: g.cls, fund: name }, g.name, key);
-      showAdded([{ ...base, printName: name, dispName: disp, fund: name, fundCr: name, fundHimoku: v.himoku, fundKubun: v.kubun, internal: reg.internal, manualCode: manual, fundOnly: true }], `資金科目「${disp}」を登録しました`);
+      // 資金科目を選んでいない費用・収益の科目は、同じ名称の資金科目をいっしょに作る
+      const own = d.mode === 'new' && d.fundDr === '—' && d.fundCr === '—' && (g.cls === '現預金' || (pl && !!g.fundHimoku));
+      const base = makeRow({ name, code: d.code, kana, kind: pl ? 'PL' : 'BS', cls: g.cls, fund: own ? fundOf(name, g.cls) : d.fundDr }, g.name, key);
+      row = { ...base, ...attrsFrom(d), himoku: d.himoku, kubun: d.kubun, printName: name, dispName: disp, manualCode: true, ...(own ? {} : { fundCr: d.fundCr, ...fundCodes(d.fundDr) }) };
     }
-    // 登録したタブの一覧を表示する
-    setTab(reg.tab); setReg(null);
+    const a = d.after;
+    setRows((rs) => {
+      const n = [...rs];
+      const i = a?.kind === 'row' ? n.findIndex((r) => r.key === a.key && r.group === g.name) : -1;
+      const firstIn = a?.kind === 'group' && a.name === g.name ? n.findIndex((r) => r.group === g.name) : -1;
+      if (i >= 0) n.splice(i + 1, 0, row); else if (firstIn >= 0) n.splice(firstIn, 0, row); else n.push(row);
+      return sortRows(n);
+    });
+    setUse((u) => ({ ...u, ...Object.fromEntries(SERVICES.map((s) => [name + '|' + s, true])) }));
+    setCollapsed((c) => c.filter((x) => x !== g.name));
+    if (d.mode === 'new') { setQ(''); setClsF(null); setUseF(null); }
+    pick(key); toast.show(`${d.fund ? '資金科目' : '勘定科目'}「${disp}」を登録しました`); setDraft(null);
+  };
+  const saveDraft = () => { if (!draft || !draft.parent || !draft.print.trim()) return; if (draft.kind === '項目') saveGroup(draft); else saveRow(draft); };
+  const draftTitle = !draft ? '' : `${draft.fund ? '資金科目' : '勘定科目'}の${draft.mode === 'edit' ? '編集' : '追加'}：${draft.disp || draft.print || '（名称未入力）'}`;
+
+  /* ---- 並び順の入替（同じ項目の中の科目どうし、同じ階層の項目どうし） ---- */
+  const peers = (it: Item) => (it.t === 'row' ? visible.filter((r) => r.group === it.r.group) : []);
+  const canMove = (it: Item, dir: -1 | 1) => {
+    if (it.t === 'row') { const ps = peers(it); const i = ps.findIndex((r) => r.key === it.r.key) + dir; return i >= 0 && i < ps.length; }
+    if (it.t === 'group') { const ps = siblingsOf(it.g); const i = ps.indexOf(it.g) + dir; return i >= 0 && i < ps.length; }
+    return false;
+  };
+  const placeRow = (key: number, to: number, side: 'before' | 'after') => setRows((rs) => { const n = rs.filter((r) => r.key !== key); const me = rs.find((r) => r.key === key)!; n.splice(n.findIndex((r) => r.key === to) + (side === 'after' ? 1 : 0), 0, me); return n; });
+  const placeGroup = (g: GroupDef, to: GroupDef, side: 'before' | 'after') => { moveBlock(g, to, side); setRows((rs) => sortRows(rs)); setGv((v) => v + 1); };
+  const moveItem = (it: Item, dir: -1 | 1) => {
+    if (!canMove(it, dir)) return;
+    if (it.t === 'row') { const ps = peers(it); placeRow(it.r.key, ps[ps.findIndex((r) => r.key === it.r.key) + dir].key, dir < 0 ? 'before' : 'after'); pick(it.r.key); }
+    if (it.t === 'group') { const ps = siblingsOf(it.g); placeGroup(it.g, ps[ps.indexOf(it.g) + dir], dir < 0 ? 'before' : 'after'); pickGroup(it.g.name); }
+  };
+  const dropItem = (from: string, to: string, side: 'before' | 'after') => {
+    if (from === to) return;
+    const [fk, fv] = [from.split(':')[0], from.slice(from.indexOf(':') + 1)]; const [tk, tv] = [to.split(':')[0], to.slice(to.indexOf(':') + 1)];
+    if (fk === 'row') {
+      const a = rows.find((r) => r.key === Number(fv)); const b = tk === 'row' ? rows.find((r) => r.key === Number(tv)) : undefined;
+      if (!a || !b || a.group !== b.group) { toast.show('科目の入替は、同じ項目の中だけでできます。別の項目へ移すときは、編集で「所属する項目」を変えてください'); return; }
+      placeRow(a.key, b.key, side); pick(a.key);
+    } else if (fk === 'group') {
+      const a = GROUPS.find((g) => g.name === fv); const b = tk === 'group' ? GROUPS.find((g) => g.name === tv) : tk === 'row' ? groupDef(rows.find((r) => r.key === Number(tv))?.group ?? '') : undefined;
+      if (!a || !b || a === b) return;
+      if (parentVal(a) !== parentVal(b)) { toast.show('項目の入替は、同じ階層の中だけでできます。別の項目へ移すときは、編集で「所属する項目」を変えてください'); return; }
+      placeGroup(a, b, tk === 'row' ? 'after' : side); pickGroup(a.name);
+    }
   };
 
   /* ---- 科目を追加（標準科目からチェック） ---- */
@@ -488,7 +357,7 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
   };
   const addBlank = () => {
     const g = groupDef(blankGroup); const key = Math.max(...rows.map((r) => r.key)) + 1; const code = String(lastCode(g, rows) + 10); const name = `新しい科目（${code}）`;
-    showAdded([makeRow({ name, code, kana: '', kind: g.cls === '費用' || g.cls === '収益' ? 'PL' : 'BS', cls: g.cls, fund: fundOf(name, g.cls, !g.fundHimoku && (g.cls === '費用' || g.cls === '収益')) }, g.name, key, '')], `項目「${g.name}」に空の科目を作成しました。右のパネルで名称を入力してください`);
+    showAdded([makeRow({ name, code, kana: '', kind: g.cls === '費用' || g.cls === '収益' ? 'PL' : 'BS', cls: g.cls, fund: fundOf(name, g.cls, !g.fundHimoku && (g.cls === '費用' || g.cls === '収益')) }, g.name, key, '')], `項目「${g.name}」に空の科目を作成しました。鉛筆のアイコンで名称を入力してください`);
   };
 
   const runRecalc = () => { setRecalc(0); const t0 = Date.now(); const id = window.setInterval(() => { const p = Math.min(100, Math.round((Date.now() - t0) / 30)); setRecalc(p); if (p >= 100) { window.clearInterval(id); setTimeout(() => { setRecalc(null); toast.show('仕訳の更新が完了しました（全伝票の勘定科目と資金科目の連動を整理）'); }, 400); } }, 100); };
@@ -498,7 +367,6 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
     setUse((u) => { const n = { ...u, [k]: v }; if (link === '区分内') rows.forEach((m) => { n[m.name + '|' + svc] = v; }); if (link === '横一列') SERVICES.forEach((s) => { n[name + '|' + s] = v; }); if (v && grp) (link === '横一列' ? SERVICES : [svc]).forEach((sv) => { n['#' + grp + '|' + sv] = true; }); return n; });
   };
   const small: CSSProperties = { ...input, padding: '6px 8px', fontSize: 14 };
-  const ro: CSSProperties = { ...small, background: '#f5f7f9', color: '#48565f', fontVariantNumeric: 'tabular-nums' };
   // 表示中のタブ（勘定科目／資金科目）の一覧。「印刷」から出力先（プリンター／PDF／Excel／CSV）を選んで出す
   //   （既存の「貸借科目 Excel 出力」「事業科目 Excel 出力」「ファイル」に相当。確認事項「印刷の画面遷移の統一」）
   const listCond = [q.trim() && `検索：${q.trim()}`, clsF && `区分：${clsF}`, useF && `${useF}のみ`].filter(Boolean).join('　');
@@ -518,29 +386,20 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
   };
 
   const listTab = tab === '勘定科目' || fundTab;
-  const panelOpen = !!sel || !!selG;
-  const cols = panelOpen ? 'minmax(230px, 1fr) 76px 132px 48px 50px' : 'minmax(280px, 1.4fr) 84px 140px 56px minmax(150px, 1fr) 150px 60px';
-  const cell: CSSProperties = { padding: '0 10px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
-  const mono: CSSProperties = { ...cell, fontVariantNumeric: 'tabular-nums', color: '#48565f' };
-  const hcell: CSSProperties = { ...cell, fontSize: 12, fontWeight: 700, color: '#6b7783' };
-  const scrollH = 'calc(100vh - 330px)';
-
   return (
-    <SettingsShell variant={variant} title={displayName('勘定科目')} manual={<ManualButton label="注意事項" onClick={() => setCautionOpen(true)} title="勘定科目設定の注意事項（マニュアル）を開きます" />} actions={<>
+    <SettingsShell variant={variant} wide title={displayName('勘定科目')} manual={<ManualButton label="注意事項" onClick={() => setCautionOpen(true)} title="勘定科目設定の注意事項（マニュアル）を開きます" />} actions={<>
       {/* 出力の形式（プリンター／PDF／Excel／CSV）は「印刷」を押してから「出力先」で選ぶ（確認メモ #84、確認事項「印刷の画面遷移の統一」） */}
       <SubAction icon="recalc" label="仕訳の再集計" onClick={() => { if (confirm('仕訳更新を開始します。1年分の全伝票を対象に、勘定科目と資金科目の連動を整理・更新します。途中で中断はできません。よろしいですか？')) runRecalc(); }} />
-      {/* 新規登録は既存の科目設定と同じ手順（資金科目／勘定科目のタブ、項目か科目か、コードと名称）。標準科目から選ぶこともできる */}
-      {listTab && <button type="button" className="submit-btn" onClick={() => openReg()} style={btn(accent, true)} data-reg-open>＋ 新規登録</button>}
+      {/* 新規登録は下の編集メニューを空で開く。標準科目から選ぶこともできる */}
+      {listTab && <button type="button" className="submit-btn" onClick={startNew} style={btn(accent, true)} data-reg-open>＋ 新規登録</button>}
       <PrintOutButton name={fundTab ? '資金科目一覧' : '勘定科目一覧'} accent={accent} data={listData} meta={listMeta} />
     </>}>
       <ToastView msg={toast.msg} />
       {/* 勘定科目の設定で資金科目を指定するため、資金科目を先（左）に置く（確認メモ #82） */}
-      <Tabs items={['資金科目', '勘定科目', '費目', '使用科目設定（資金科目）', '使用科目設定（勘定科目）', '補助簿（明細表）']} current={tab} onChange={(t) => { setTab(t); pickGroup(null); }} accent={accent} />
+      <Tabs items={['資金科目', '勘定科目', '費目', '使用科目設定（資金科目）', '使用科目設定（勘定科目）', '補助簿（明細表）']} current={tab} onChange={setTab} accent={accent} />
 
       {listTab && (
-        <div style={{ display: 'grid', gridTemplateColumns: panelOpen ? 'minmax(0, 1fr) minmax(400px, 460px)' : 'minmax(0, 1fr)', minHeight: 520 }}>
-          {/* ---- 科目一覧（縦長・階層表示） ---- */}
-          <div style={{ minWidth: 0, borderRight: panelOpen ? '1px solid #e2e8ee' : 'none' }}>
+        <div style={{ minHeight: 420 }}>
             <div style={{ padding: '10px 14px', borderBottom: '1px solid #eef2f5', display: 'grid', gap: 8 }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <input className="search-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="名称・コード・フリガナで検索" aria-label="科目を検索" style={{ ...input, width: 250 }} />
@@ -563,189 +422,21 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
             </div>
             {/* 複数科目を選んだときの操作（日記帳と同じ選択バー） */}
             <SelectionBar count={bulk.length} unit="科目" hint={<HelpTip text="行頭のチェックで追加・解除します" />} onClear={() => setBulk([])} actions={<button type="button" onClick={() => setBulkOpen(true)} style={btn(accent, true, true)} data-bulk-open>まとめて設定</button>} />
-            <div style={{ overflow: 'auto', maxHeight: scrollH }}>
-              <div role="row" style={{ display: 'grid', gridTemplateColumns: cols, alignItems: 'center', height: 32, background: '#f6f8fa', borderBottom: '1px solid #e2e8ee', position: 'sticky', top: 0, zIndex: 1 }}>
-                <span style={hcell}>{fundTab ? '資金科目' : '科目名称'}</span><span style={hcell}>表示コード</span><span style={hcell}>区分コード</span><span style={hcell}>貸借</span>
-                {!panelOpen && <><span style={hcell}>{fundTab ? '勘定科目' : '対応する資金科目'}</span><span style={hcell}>関連する設定</span></>}
-                <span style={hcell}>使用</span>
-              </div>
-              {items.length === 0 && <div style={{ padding: 28, color: '#9aa5b1', fontSize: 14, textAlign: 'center' }}>条件に合う科目がありません。</div>}
-              {items.map((it) => {
-                if (it.t === 'top') return (
-                  <div key={'t' + it.name} style={{ display: 'flex', alignItems: 'center', gap: 8, height: 36, padding: '0 10px', background: '#e6ecf1', borderBottom: '1px solid #d5dde4', fontSize: 14.5, fontWeight: 800 }}>
-                    <Badge kind="項目" />{it.name}<span style={{ fontSize: 12, fontWeight: 500, color: '#6b7783' }}>{it.count} 科目</span>
-                  </div>
-                );
-                if (it.t === 'group') { const open = filtering || !collapsed.includes(it.g.name); const gOn = selGroup === it.g.name; const toggle = () => setCollapsed((c) => (c.includes(it.g.name) ? c.filter((x) => x !== it.g.name) : [...c, it.g.name])); return (
-                  <div key={'g' + it.g.name} role="button" tabIndex={0} aria-pressed={gOn} data-group-row={it.g.name} title={fundTab ? undefined : '押すと、右側でこの項目の内容を編集できます'} onClick={() => pickGroup(gOn ? null : it.g.name)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) pickGroup(it.g.name); }}
-                    style={{ display: 'grid', gridTemplateColumns: cols, alignItems: 'center', height: 36, background: gOn ? '#eaf1f8' : '#f3f6f9', boxShadow: gOn ? `inset 3px 0 0 ${accent}` : 'none', borderBottom: '1px solid #e6ebf0', cursor: 'pointer', fontSize: 14 }}>
-                    <span style={{ ...cell, paddingLeft: 16 + depthOf(it.g) * 20, display: 'flex', alignItems: 'center', gap: 7, fontWeight: 800 }}>
-                      <button type="button" aria-expanded={open} aria-label={open ? '科目をたたむ' : '科目を開く'} title={open ? '科目をたたむ' : '科目を開く'} onClick={(e) => { e.stopPropagation(); toggle(); }} style={{ flex: 'none', width: 22, height: 22, border: 'none', background: 'transparent', color: '#6b7783', fontSize: 12, cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}>{open ? '▼' : '▶'}</button><Badge kind="項目" /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{gLabel(it.g)}</span><span style={{ fontSize: 12, fontWeight: 500, color: '#6b7783' }}>{it.count} 科目</span>
-                    </span>
-                    <span style={mono} /><span style={{ ...mono, fontSize: 14 }}>{headKubun(it.g)}</span><span style={cell} />
-                    {!panelOpen && <><span style={{ ...cell, fontSize: 14, color: '#8290a0' }}>費目 {it.g.himoku}</span><span style={cell} /></>}
-                    <span style={cell} />
-                  </div>
-                ); }
-                const r = it.r; const on = selKey === r.key; const used = usedCount(r);
-                return (
-                  <div key={r.key} role="button" tabIndex={0} aria-pressed={on} className="row-hover" onClick={() => pick(on ? null : r.key)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) pick(r.key); }}
-                    style={{ display: 'grid', gridTemplateColumns: cols, alignItems: 'center', minHeight: 40, borderBottom: '1px solid #f1f4f6', cursor: 'pointer', fontSize: 14, background: on ? '#eaf1f8' : '#fff', boxShadow: on ? `inset 3px 0 0 ${accent}` : 'none', opacity: used ? 1 : 0.6 }}>
-                    <span style={{ ...cell, paddingLeft: 36 + depthOf(groupDef(r.group)) * 20, display: 'flex', alignItems: 'center', gap: 7 }}>
-                      <input type="checkbox" checked={bulk.includes(r.key)} onClick={(e) => e.stopPropagation()} onChange={() => setBulk((b) => (b.includes(r.key) ? b.filter((k) => k !== r.key) : [...b, r.key]))} aria-label={`${r.dispName}を選択（まとめて設定）`} title="チェックして「まとめて設定」" style={{ margin: 0 }} data-bulk-check />
-                      <Badge kind="科目" />
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: on ? 700 : 500, ...(r.color ? { color: r.color.fg, background: r.color.bg, padding: '1px 6px', borderRadius: 4 } : {}) }}>{fundTab ? r.fund : r.dispName}</span>
-                    </span>
-                    <span style={mono}>{r.code}</span>
-                    <span style={{ ...mono, fontSize: 14 }}>{fundTab ? r.fundKubun : r.kubun}</span>
-                    <span style={{ ...cell, fontSize: 14 }}>{r.a === '1' ? '借方' : '貸方'}</span>
-                    {!panelOpen && <>
-                      <span style={{ ...cell, fontSize: 14, color: r.fund === '—' ? '#b7c2cc' : '#48565f' }}>{fundTab ? r.dispName : r.fundCr !== r.fund ? `借 ${r.fund}／貸 ${r.fundCr}` : r.fund}</span>
-                      <span style={{ ...cell, display: 'flex', gap: 4, alignItems: 'center' }}>
-                        {r.color && <Swatch c={r.color} />}{r.depr && <Mark title="減価償却連動">償却</Mark>}{r.oneYear && <Mark title="1年基準科目">1年</Mark>}{r.meisai && <Mark title={`決算附属明細書：${r.meisai}`}>明細</Mark>}{!r.internal.startsWith('0') && <Mark title={`内部取引：${r.internal}`}>内部</Mark>}
-                      </span>
-                    </>}
-                    <span style={{ ...cell, fontSize: 14, fontWeight: 700, color: used ? '#1f7a52' : '#9aa5b1' }}>{used ? '使用' : '非使用'}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* ---- 詳細パネル（右側） ---- */}
-          {sel && (
-            <aside aria-label="科目の詳細" data-memo-panel="科目の詳細" style={{ padding: '14px 16px 18px', overflow: 'auto', maxHeight: 'calc(100vh - 250px)', background: '#fcfdfe' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Badge kind="科目" /><b style={{ fontSize: 16, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fundTab ? `${sel.fund}（${sel.dispName}）` : sel.dispName}</b>
-                <button type="button" aria-label="詳細パネルを閉じる" onClick={() => pick(null)} style={{ ...btn('#5b6773', false, true), marginLeft: 'auto' }}>× 閉じる</button>
-              </div>
-              <div style={{ fontSize: 12, color: '#8290a0', marginTop: 4 }}>{groupDef(sel.group).top} ＞ {gLabel(groupDef(sel.group))}　／　キーコード {sel.key}（登録順に自動付与・変更不可）</div>
-
-              <Section title="科目の説明" right={<button type="button" onClick={() => setDescEdit(!descEdit)} style={btn(descEdit ? accent : '#5b6773', descEdit, true)}>{descEdit ? '編集を終了' : '編集'}</button>}>
-                {descEdit
-                  ? <textarea className="field-input" value={sel.desc} onChange={(e) => upd({ desc: e.target.value })} rows={3} aria-label="科目の説明" placeholder="この科目で処理する内容を入力（伝票入力の科目選択時にも表示されます）" style={{ ...small, resize: 'vertical', lineHeight: 1.7 }} />
-                  : <div style={{ fontSize: 14, lineHeight: 1.8, color: sel.desc ? '#22303c' : '#9aa5b1' }}>{sel.desc || '説明は未登録です。'}</div>}
-              </Section>
-
-              <Section title="項目とコード" note="親の項目から自動設定">
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                  <Field label="所属する項目（親）" span={2}><select value={sel.group} onChange={(e) => changeGroup(e.target.value)} style={small}>{GROUPS.map((g) => <option key={g.name} value={g.name}>{g.top} ＞ {gLabel(g)}</option>)}</select></Field>
-                  {!fundTab && <div><span style={lbl}>表示コード（1〜9桁）<AutoTag manual={sel.manualCode} /></span>{sel.manualCode ? <input className="field-input ring" value={sel.code} onChange={(e) => upd({ code: e.target.value.replace(/[^0-9]/g, '').slice(0, 9) })} style={small} /> : <div style={ro}>{sel.code}</div>}</div>}
-                  <div style={{ gridColumn: fundTab ? 'span 2' : undefined }}><span style={lbl}>費目コード<AutoTag manual={sel.manualCode} /></span>{sel.manualCode ? <select value={sel.himoku} onChange={(e) => upd({ himoku: e.target.value })} style={small}>{HIMOKU_BS.map(([n, l]) => <option key={n} value={String(n)}>{n} {l}</option>)}</select> : <div style={ro}>{sel.himoku}　{HIMOKU_BS.find(([n]) => String(n) === sel.himoku)?.[1] ?? ''}</div>}</div>
-                  <div style={{ gridColumn: 'span 2' }}><span style={lbl}>区分コード（3-2-2-2-2 桁）<AutoTag manual={sel.manualCode} /></span>{sel.manualCode ? <input className="field-input ring" value={sel.kubun} onChange={(e) => upd({ kubun: e.target.value.replace(/[^0-9-]/g, '').slice(0, 15) })} style={{ ...small, fontVariantNumeric: 'tabular-nums' }} /> : <div style={ro}>{sel.kubun}</div>}</div>
-                </div>
-                <div style={{ marginTop: 10 }}>
-                  <Toggle on={sel.manualCode} accent={accent} label={<span style={{ fontSize: 14 }}>コードを手動で変更</span>} onChange={(v) => upd(v ? { manualCode: true } : { manualCode: false, himoku: groupDef(sel.group).himoku, kubun: kubunOf(sel.code) })} />
-                </div>
-              </Section>
-
-              <Section title="名称">
-                <div style={{ display: 'grid', gap: 10 }}>
-                  <Field label="印刷用科目名称（40文字まで）"><input className="field-input ring" value={sel.printName} onChange={(e) => upd({ printName: e.target.value.slice(0, 40), dispName: sel.dispName === sel.printName ? e.target.value.slice(0, 40) : sel.dispName })} style={small} /></Field>
-                  <Field label="表示用科目名称（画面に表示する名称）"><input className="field-input ring" value={sel.dispName} onChange={(e) => upd({ dispName: e.target.value })} style={small} /></Field>
-                  <Field label="フリガナ（検索用）"><input className="field-input" value={sel.kana} onChange={(e) => upd({ kana: e.target.value })} style={small} /></Field>
-                  <div>
-                    <span style={lbl}>施設ごとの表示名（空欄の施設は表示用科目名称を使います）</span>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #e2e8ee' }}>
-                      <thead><tr><th style={{ ...TH, width: 150 }}>拠点（施設）</th><th style={TH}>表示名</th></tr></thead>
-                      <tbody>{SITES.map((s) => <tr key={s}><td style={{ ...TD, fontSize: 14 }}>{s}</td><td style={{ ...TD, padding: 3 }}><input className="field-input" value={sel.siteNames[s] ?? ''} onChange={(e) => upd({ siteNames: { ...sel.siteNames, [s]: e.target.value } })} placeholder={sel.dispName} aria-label={`${s}の表示名`} style={{ ...small, padding: '4px 8px' }} /></td></tr>)}</tbody>
-                    </table>
-                  </div>
-                </div>
-              </Section>
-
-              <Section title="属性" note={fundTab ? '資金科目で設定するのは事業種別と内部取引です' : undefined}>
-                {fundTab ? (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }} data-fund-attrs>
-                  <Field label="事業種別" span={2}><select value={sel.f} onChange={(e) => upd({ f: e.target.value })} style={small}>{F_OPTS.map((o) => <option key={o} value={o.split('：')[0]}>{o}</option>)}</select></Field>
-                  <Field label="内部取引" span={2}><select value={sel.internal} onChange={(e) => upd({ internal: e.target.value, partner: e.target.value.startsWith('0') ? '' : sel.partner })} style={small}>{INTERNAL_OPTS.map((o) => <option key={o}>{o}</option>)}</select></Field>
-                </div>
-                ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                  <Field label="貸借区分"><select value={sel.a} onChange={(e) => upd({ a: e.target.value as '1' | '2' })} style={small}><option value="1">1：借方</option><option value="2">2：貸方</option></select></Field>
-                  <Field label="特質指定"><select value={sel.b} onChange={(e) => upd({ b: e.target.value })} style={small}>{B_OPTS.map((o) => <option key={o}>{o}</option>)}</select></Field>
-                  <Field label="資金区分" span={2}><select value={sel.e} onChange={(e) => upd({ e: e.target.value })} style={small}>{E_OPTS.map((o) => <option key={o}>{o}</option>)}</select></Field>
-                  <Field label="事業種別"><select value={sel.f} onChange={(e) => upd({ f: e.target.value })} style={small}>{F_OPTS.map((o) => <option key={o} value={o.split('：')[0]}>{o}</option>)}</select></Field>
-                  <Field label="伝票入力"><select value={sel.d} onChange={(e) => upd({ d: e.target.value as '0' | '1' })} style={small}><option value="1">1：伝票に入力する</option><option value="0">0：科目欄に入力しない</option></select></Field>
-                  <Field label="特殊摘要科目" span={2}><select value={sel.c} onChange={(e) => upd({ c: e.target.value as '0' | '1' })} style={small}><option value="0">0：通常の科目</option><option value="1">1：特殊摘要で使用</option></select></Field>
-                  <Field label="内部取引指定" span={2}><select value={sel.internal} onChange={(e) => upd({ internal: e.target.value, partner: e.target.value.startsWith('0') ? '' : sel.partner })} style={small}>{INTERNAL_OPTS.map((o) => <option key={o}>{o}</option>)}</select></Field>
-                  <Field label="相手区分（内部取引の相手先）" span={2}><select value={sel.partner} onChange={(e) => upd({ partner: e.target.value })} style={{ ...small, background: sel.internal.startsWith('0') ? '#f5f7f9' : '#fff' }} disabled={sel.internal.startsWith('0')}><option value="">伝票入力時に指定</option>{SERVICES.map((s) => <option key={s}>{s}</option>)}</select></Field>
-                </div>
-                )}
-              </Section>
-
-              {/* 資金科目の編集には「対応する資金科目」は出さない（自分自身が資金科目のため。確認メモ #86）。費目・区分コードだけ */}
-              <Section title={fundTab ? '費目・区分コード' : '対応する資金科目'} note={fundTab ? '資金収支計算書での集計先' : '資金収支計算書の科目'}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                  {!fundTab && (
-                    <>
-                      <Field label="資金科目（借方）" span={2}><select value={sel.fund} onChange={(e) => upd({ fund: e.target.value })} style={small} data-fund-dr><option value="—">（対応する資金科目なし）</option>{fundNames.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
-                      <Field label="資金科目（貸方）" span={2}><select value={sel.fundCr} onChange={(e) => upd({ fundCr: e.target.value })} style={small} data-fund-cr><option value="—">（対応する資金科目なし）</option>{fundNames.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
-                    </>
-                  )}
-                  <Field label="費目"><select value={sel.fundHimoku} onChange={(e) => upd({ fundHimoku: e.target.value })} style={small}><option value="">—</option>{HIMOKU_FUND.map(([n, l]) => <option key={n} value={String(n)}>{n} {l}</option>)}</select></Field>
-                  <Field label="区分コード"><input className="field-input" value={sel.fundKubun} onChange={(e) => upd({ fundKubun: e.target.value })} style={{ ...small, fontVariantNumeric: 'tabular-nums' }} /></Field>
-                </div>
-              </Section>
-
-              <section style={{ ...card, marginTop: 12 }}>
-                <div style={cardHead}>関連する設定</div>
-                <RelRow label="科目色設定" note="文字色・背景色。カラー帳票有効時に印刷へ反映" on={!!sel.color} state={sel.color ? <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Swatch c={sel.color} />設定あり</span> : '設定なし'} onOpen={() => setRel('color')} />
-                <RelRow label="減価償却連動" note="固定資産科目を減価償却と連動させます" on={sel.depr} state={groupDef(sel.group).fixed ? (sel.depr ? '連動する' : '連動しない') : '対象外（固定資産のみ）'} onOpen={() => setRel('depr')} disabled={!groupDef(sel.group).fixed} />
-                <RelRow label="1年基準科目" note="1年以内に期限が到来する分を流動へ振り替える科目" on={sel.oneYear} state={sel.oneYear ? '対象' : '対象外'} onOpen={() => setRel('oneYear')} />
-                <RelRow label="決算附属明細書へ集計" note={`${displayName('決算附属明細書')}で集計する科目`} on={!!sel.meisai} state={sel.meisai || '集計しない'} onOpen={() => setRel('meisai')} />
-                <RelRow label="内部取引科目と相手区分" note="区分間の取引に使う科目と相手先の対応" on={!sel.internal.startsWith('0')} state={sel.internal.startsWith('0') ? '通常の科目' : `${sel.internal.split('：')[1]}／${sel.partner || '入力時に指定'}`} onOpen={() => setRel('internal')} />
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px' }}>
-                  <div style={{ flex: 1 }}><div style={{ fontSize: 14, fontWeight: 700 }}>使用科目設定</div><div style={{ fontSize: 12, color: '#8290a0' }}>区分ごとの使用／非使用</div></div>
-                  <span style={{ fontSize: 14, fontWeight: 700, color: usedCount(sel) ? '#1f7a52' : '#9aa5b1' }}>{usedCount(sel) ? `${usedCount(sel)} / ${SERVICES.length} 区分で使用` : '非使用'}</span>
-                  <button type="button" onClick={() => setTab(fundTab ? '使用科目設定（資金科目）' : '使用科目設定（勘定科目）')} style={btn('#5b6773', false, true)}>開く</button>
-                </div>
-              </section>
-
-              <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
-                <button type="button" onClick={openSwap} style={btn()}>▲入換▼</button>
-                <button type="button" onClick={() => { setRows((rs) => rs.map((r) => (r.key === sel.key ? resetRow(r) : r))); toast.show('入力を初期の内容に戻しました'); }} style={btn()}>入力をクリア</button>
-                <button type="button" className="submit-btn" onClick={() => toast.show(`「${sel.dispName}」を登録／更新しました`)} style={{ ...btn(accent, true), marginLeft: 'auto' }}>登録 / 更新</button>
-              </div>
-              <div style={{ marginTop: 10 }}><Notice tone="warn">設定されている科目を変更する前に、担当者またはカスタマーセンターへご相談ください。変更の影響は各帳票の計算結果・印刷順に及びます。</Notice></div>
-            </aside>
-          )}
-
-          {/* ---- 項目の詳細パネル：項目（集計上の見出し）の内容を編集する（確認メモ #83） ---- */}
-          {selG && !sel && (
-            <aside aria-label="項目の詳細" data-group-panel data-memo-panel="項目の詳細" style={{ padding: '14px 16px 18px', overflow: 'auto', maxHeight: 'calc(100vh - 250px)', background: '#fcfdfe' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Badge kind="項目" /><b style={{ fontSize: 16, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{gLabel(selG)}</b>
-                <button type="button" aria-label="詳細パネルを閉じる" onClick={() => pickGroup(null)} style={{ ...btn('#5b6773', false, true), marginLeft: 'auto' }}>× 閉じる</button>
-              </div>
-              <div style={{ fontSize: 12, color: '#8290a0', marginTop: 4 }}>{selG.top} の下の項目　／　配下の科目 {rows.filter((r) => r.group === selG.name).length} 件</div>
-
-              <Section title="名称">
-                <div style={{ display: 'grid', gap: 10 }}>
-                  <Field label="印刷用科目名称（40文字まで）"><input className="field-input ring" data-group-print value={selG.printName ?? selG.name} onChange={(e) => { const v = e.target.value.slice(0, 40); updGroup({ printName: v, dispName: gLabel(selG) === (selG.printName ?? selG.name) ? v : selG.dispName }); }} style={small} /></Field>
-                  <Field label="表示用科目名称（画面に表示する名称）"><input className="field-input ring" data-group-disp value={selG.dispName ?? selG.name} onChange={(e) => updGroup({ dispName: e.target.value })} style={small} /></Field>
-                  <Field label="フリガナ（検索用）"><input className="field-input" value={selG.kana ?? ''} onChange={(e) => updGroup({ kana: e.target.value })} style={small} /></Field>
-                </div>
-              </Section>
-
-              <Section title="項目とコード">
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                  <Field label="所属する項目（親）" span={2}><select value={selG.top} onChange={(e) => moveGroupTop(selG, e.target.value)} style={small} data-group-top>{topsOf().map((t) => <option key={t} value={t}>{t}</option>)}</select></Field>
-                  <Field label="費目コード" span={2}><select value={selG.himoku} onChange={(e) => updGroup({ himoku: e.target.value })} style={small}>{HIMOKU_BS.map(([n, l]) => <option key={n} value={String(n)}>{n} {l}</option>)}</select></Field>
-                  <Field label="区分コード（3-2-2-2-2 桁）" span={2}><input className="field-input ring" value={headKubun(selG)} onChange={(e) => updGroup({ kubun: e.target.value.replace(/[^0-9-]/g, '').slice(0, 15) })} style={{ ...small, fontVariantNumeric: 'tabular-nums' }} /></Field>
-                </div>
-              </Section>
-
-              <div style={{ marginTop: 12 }}><Notice>項目は集計上の見出しです。伝票には入力しません。項目か科目かは作成するときに決まり、作成した後で変更することはできません。</Notice></div>
-              <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap', alignItems: 'center' }}>
-                {selG.custom && rows.every((r) => r.group !== selG.name) && <button type="button" onClick={() => deleteGroup(selG)} style={btn('#c0392b')}>この項目を削除</button>}
-                <button type="button" onClick={() => { setBlankGroup(selG.name); openReg('科目', selG.name); }} style={btn()}>この項目に科目を登録</button>
-                <button type="button" className="submit-btn" onClick={() => toast.show(`項目「${gLabel(selG)}」を登録／更新しました`)} style={{ ...btn(accent, true), marginLeft: 'auto' }}>登録 / 更新</button>
-              </div>
-              <div style={{ marginTop: 10 }}><Notice tone="warn">設定されている項目を変更する前に、担当者またはカスタマーセンターへご相談ください。変更の影響は各帳票の計算結果・印刷順に及びます。</Notice></div>
-            </aside>
-          )}
+            <AccountMasterTable items={items} rows={rows} fund={fundTab} accent={accent} draft={draft} selKey={selKey} selGroup={selGroup} bulk={bulk} locked={filtering}
+              isOpen={(g) => filtering || !collapsed.includes(g.name)} dim={(r) => !usedCount(r)}
+              onToggle={(g) => setCollapsed((c) => (c.includes(g.name) ? c.filter((x) => x !== g.name) : [...c, g.name]))}
+              onPick={(it) => { if (it.t === 'row') pick(it.r.key); else if (it.t === 'group') pickGroup(it.g.name); }}
+              onEdit={startEdit} onBulk={(key) => setBulk((b) => (b.includes(key) ? b.filter((k) => k !== key) : [...b, key]))}
+              onMove={moveItem} canMove={canMove} onDrop={dropItem} onInsert={startInsert} />
         </div>
+      )}
+      {listTab && draft && (
+        <AccountEditPanel draft={draft} accent={accent} funds={funds} parents={draftParents} title={draftTitle} folded={folded} onFold={setFolded} onChange={patchDraft} onKind={changeKind} onParent={changeParent} onSave={saveDraft} onCancel={cancelDraft}
+          extra={<>
+            {draft.mode === 'new' && !draft.fund && draft.kind === '科目' && <button type="button" data-reg-std onClick={() => { if (!dirty || leaveDraft()) { setDraft(null); openAdd(); } }} style={btn('#5b6773', false, true)}>標準科目から選ぶ</button>}
+            {draft.mode === 'edit' && draft.kind === '科目' && sel && <button type="button" data-acct-more onClick={() => setMoreOpen(true)} style={btn('#5b6773', false, true)}>その他の設定</button>}
+            {draft.mode === 'edit' && draft.kind === '項目' && (() => { const g = GROUPS.find((x) => x.name === draft.group); return g?.custom && rows.every((r) => r.group !== g.name) && !GROUPS.some((x) => x.parent === g.name) ? <button type="button" data-acct-del onClick={() => { if (deleteGroup(g)) setDraft(null); }} style={btn('#c0392b', false, true)}>この項目を削除</button> : null; })()}
+          </>} />
       )}
 
       {tab === '費目' && (
@@ -793,7 +484,7 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
                   </tr>,
                   ...fundsOf(g.name).map((f) => <tr key={g.name + '|' + f}><td style={{ ...TD, fontWeight: 500, paddingLeft: 30 }}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, verticalAlign: 'middle' }}><Badge kind="科目" />{f}</span></td>{useCols.map((sv) => <td key={sv} style={{ ...TD, textAlign: 'center' }}><input type="checkbox" aria-label={`${f}を${sv}で使用`} checked={fundUsed(f, sv)} onChange={() => toggleFundUse(f, sv)} /></td>)}</tr>),
                 ])}</tbody>
-              ) : <tbody>{useRows.length === 0 && <tr><td colSpan={useCols.length + 1} style={{ ...TD, color: '#9aa5b1', textAlign: 'center', padding: 28 }}>内部取引科目として設定された科目はありません。勘定科目タブで科目を選び「関連する設定 › 内部取引科目と相手区分」で指定します。</td></tr>}{GROUPS.filter((g) => useRows.some((m) => m.group === g.name)).flatMap((g) => [
+              ) : <tbody>{useRows.length === 0 && <tr><td colSpan={useCols.length + 1} style={{ ...TD, color: '#9aa5b1', textAlign: 'center', padding: 28 }}>内部取引科目として設定された科目はありません。勘定科目タブで科目を編集し、「内部取引」で指定します。</td></tr>}{GROUPS.filter((g) => useRows.some((m) => m.group === g.name)).flatMap((g) => [
                 <tr key={'#' + g.name} data-use-group={g.name} style={{ background: '#f3f6f9' }}>
                   <td style={{ ...TD, fontWeight: 800 }}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, verticalAlign: 'middle' }}><Badge kind="項目" />{gLabel(g)}</span><span style={{ fontSize: 12, fontWeight: 500, color: '#9aa5b1', marginLeft: 8 }}>{g.top}</span></td>
                   {useCols.map((sv) => <td key={sv} style={{ ...TD, textAlign: 'center' }}><input type="checkbox" aria-label={`項目 ${gLabel(g)} を${sv}で使用`} checked={groupUsed(g.name, sv)} onChange={() => toggleGroupUse(g.name, sv)} /></td>)}
@@ -955,6 +646,33 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
         </div>
       </Modal>
 
+      {/* ---- その他の設定：科目の説明・施設ごとの表示名・関連する設定 ---- */}
+      <Modal open={moreOpen && !!sel} onClose={() => setMoreOpen(false)} width={640} title={`その他の設定：${sel?.dispName ?? ''}`}>
+        {sel && (
+          <div data-acct-more-panel style={{ padding: '4px 22px 18px' }}>
+            <Section title="科目の説明">
+              <textarea className="field-input" value={sel.desc} onChange={(e) => upd({ desc: e.target.value })} rows={3} aria-label="科目の説明" style={{ ...small, resize: 'vertical', lineHeight: 1.7 }} />
+            </Section>
+            <Section title="施設ごとの表示名" right={<HelpTip text="空欄の施設は、表示用科目名を使います" />}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>{SITES.map((s) => <Field key={s} label={s}><input className="field-input" value={sel.siteNames[s] ?? ''} onChange={(e) => upd({ siteNames: { ...sel.siteNames, [s]: e.target.value } })} placeholder={sel.dispName} aria-label={`${s}の表示名`} style={small} /></Field>)}</div>
+            </Section>
+            <section style={{ ...card, marginTop: 12 }}>
+              <div style={cardHead}>関連する設定</div>
+              <RelRow label="科目色設定" note="文字色・背景色。カラー帳票有効時に印刷へ反映" on={!!sel.color} state={sel.color ? <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Swatch c={sel.color} />設定あり</span> : '設定なし'} onOpen={() => setRel('color')} />
+              <RelRow label="減価償却連動" note="固定資産科目を減価償却と連動させます" on={sel.depr} state={groupDef(sel.group).fixed ? (sel.depr ? '連動する' : '連動しない') : '対象外（固定資産のみ）'} onOpen={() => setRel('depr')} disabled={!groupDef(sel.group).fixed} />
+              <RelRow label="1年基準科目" note="1年以内に期限が到来する分を流動へ振り替える科目" on={sel.oneYear} state={sel.oneYear ? '対象' : '対象外'} onOpen={() => setRel('oneYear')} />
+              <RelRow label="決算附属明細書へ集計" note={`${displayName('決算附属明細書')}で集計する科目`} on={!!sel.meisai} state={sel.meisai || '集計しない'} onOpen={() => setRel('meisai')} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px' }}>
+                <div style={{ flex: 1 }}><div style={{ fontSize: 14, fontWeight: 700 }}>使用科目設定</div><div style={{ fontSize: 12, color: '#8290a0' }}>区分ごとの使用／非使用</div></div>
+                <span style={{ fontSize: 14, fontWeight: 700, color: usedCount(sel) ? '#1f7a52' : '#9aa5b1' }}>{usedCount(sel) ? `${usedCount(sel)} / ${SERVICES.length} 区分で使用` : '非使用'}</span>
+                <button type="button" onClick={() => { setMoreOpen(false); setTab(fundTab ? '使用科目設定（資金科目）' : '使用科目設定（勘定科目）'); }} style={btn('#5b6773', false, true)}>開く</button>
+              </div>
+            </section>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}><button type="button" className="submit-btn" onClick={() => { setMoreOpen(false); toast.show('その他の設定を保存しました'); }} style={btn(accent, true)}>保存</button></div>
+          </div>
+        )}
+      </Modal>
+
       {/* ---- 関連する設定：その場で開く小さなダイアログ ---- */}
       <Modal open={!!rel && !!sel} onClose={() => setRel(null)} width={500} title={rel ? `${REL_TITLE[rel]}：${sel?.dispName ?? ''}` : ''}>
         {rel && sel && (
@@ -983,138 +701,21 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
               <Field label="集計先の明細書"><select value={sel.meisai} onChange={(e) => upd({ meisai: e.target.value })} style={small}>{MEISAI_OPTS.map((o) => <option key={o} value={o}>{o || '集計しない'}</option>)}</select></Field>
               <Notice>選んだ明細書に、この科目の金額が集計されます。明細書ごとの様式・印刷は「{displayName('決算附属明細書')}」で設定します。</Notice>
             </>}
-            {rel === 'internal' && <>
-              <Field label="内部取引指定"><select value={sel.internal} onChange={(e) => upd({ internal: e.target.value, partner: e.target.value.startsWith('0') ? '' : sel.partner })} style={small}>{INTERNAL_OPTS.map((o) => <option key={o}>{o}</option>)}</select></Field>
-              <Field label="相手区分（内部取引の相手先）"><select value={sel.partner} onChange={(e) => upd({ partner: e.target.value })} disabled={sel.internal.startsWith('0')} style={{ ...small, background: sel.internal.startsWith('0') ? '#f5f7f9' : '#fff' }}><option value="">伝票入力時に指定</option>{SERVICES.map((s) => <option key={s}>{s}</option>)}</select></Field>
-              <Notice>内部取引科目にすると、法人全体の集計で相手区分の科目と相殺（内部取引消去）されます。相手区分を固定しない場合は伝票入力時に指定します。</Notice>
-            </>}
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button type="button" className="submit-btn" onClick={() => { setRel(null); toast.show(`${REL_TITLE[rel]}を更新しました`); }} style={btn(accent, true)}>保存</button></div>
           </div>
         )}
       </Modal>
 
-      {/* ---- 新規登録：既存の科目設定と同じ手順。資金科目／勘定科目をタブで切り替え、項目か科目かを選んで入力する。
-           項目か科目かは作成するときに決まり、後から変更できない（確認メモ #83） ---- */}
-      <Modal open={!!reg} onClose={() => setReg(null)} width={920} title="新規登録">
-        {reg && (() => {
-          const v = regVal(reg); const auto = regAuto(reg); const isItem = reg.kind === '項目'; const fund = reg.tab === '資金科目';
-          const set = (p: Partial<Reg>) => setReg({ ...reg, ...p });
-          const sw = (t: RegTab) => { if (t !== reg.tab) setReg({ ...regBlank(t, reg.kind, regDefaultParent(t, reg.kind, null)), print: reg.print, disp: reg.disp, kana: reg.kana }); };
-          const kind = (k: Reg['kind']) => { if (k !== reg.kind) setReg({ ...reg, kind: k, parent: regDefaultParent(reg.tab, k, null), code: '', himoku: '', kubun: '' }); };
-          const ci: CSSProperties = { ...small, fontVariantNumeric: 'tabular-nums' };
-          const off: CSSProperties = { ...ci, background: '#f5f7f9', color: '#9aa5b1' };
-          const codeIn = (k: 'code' | 'himoku' | 'kubun', w: number, max: number, disabled = false) => (
-            <input className="field-input" data-reg-code={k} aria-label={k} disabled={disabled} value={disabled ? '' : v[k]} placeholder={disabled ? '' : auto[k]}
-              onChange={(e) => set({ [k]: e.target.value.replace(/[^0-9-]/g, '').slice(0, max) } as Partial<Reg>)} style={{ ...(disabled ? off : ci), width: w }} />
-          );
-          const opt = (k: 'a' | 'b' | 'c' | 'd' | 'e' | 'f', opts: string[], label: string) => (
-            <label key={k} style={{ display: 'grid', gap: 3, justifyItems: 'center' }} title={label}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#6b7783' }}>{k.toUpperCase()}</span>
-              <select data-reg-opt={k} disabled={isItem} value={isItem ? '' : reg[k] || opts[0]} onChange={(e) => set({ [k]: e.target.value } as Partial<Reg>)} style={{ ...(isItem ? off : ci), width: 64, padding: '6px 4px' }}>
-                {isItem ? <option value="" /> : opts.map((o) => <option key={o} value={o}>{o.split('：')[0]}</option>)}
-              </select>
-            </label>
-          );
-          const A_OPTS = ['1：借方', '2：貸方']; const CD = ['0', '1'];
-          return (
-            <div data-reg style={{ display: 'grid', gap: 0 }}>
-              <div style={{ padding: '10px 22px 0' }}>
-                <Tabs items={['資金科目', '勘定科目']} current={reg.tab} onChange={(t) => sw(t as RegTab)} accent={accent} />
-              </div>
-              <div style={{ padding: '16px 22px 18px', display: 'grid', gap: 14 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
-                  <div role="radiogroup" aria-label="項目か科目か" style={{ display: 'flex', gap: 14 }}>
-                    {(['項目', '科目'] as const).map((k) => (
-                      <label key={k} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 15, fontWeight: 700, cursor: 'pointer' }}>
-                        <input type="radio" name="reg-kind" data-reg-kind={k} checked={reg.kind === k} onChange={() => kind(k)} style={{ width: 16, height: 16 }} />{k}
-                      </label>
-                    ))}
-                  </div>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, color: '#6b7783' }}>キー<span data-reg-key style={{ padding: '3px 10px', border: '1px solid #cfd8e0', borderRadius: 6, background: '#f5f7f9', color: '#22303c', fontWeight: 700 }}>新規</span></span>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 700, color: '#6b7783', marginLeft: 'auto' }}>
-                    所属する項目
-                    <select data-reg-parent value={reg.parent} onChange={(e) => set({ parent: e.target.value, code: '', himoku: '', kubun: '' })} style={{ ...small, width: 300 }}>
-                      {isItem ? regParents(reg.tab).map((o) => <option key={o.value} value={o.value}>{o.label}</option>) : regGroups(reg.tab).map((g) => <option key={g.name} value={g.name}>{g.top} ＞ {gLabel(g)}</option>)}
-                    </select>
-                  </label>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: fund ? '64px 170px minmax(0, 1fr) 190px' : '86px 64px 170px minmax(0, 1fr) 190px', gap: '6px 10px', alignItems: 'end' }}>
-                  {!fund && <span style={lblS}>表示コード</span>}<span style={lblS}>費目</span><span style={lblS}>区分コード</span><span style={lblS}>印刷用科目名／表示用科目名</span><span style={lblS}>フリガナ</span>
-                  {!fund && codeIn('code', 86, 9, isItem)}{codeIn('himoku', 64, 2)}{codeIn('kubun', 170, 15)}
-                  <input className="field-input ring" data-reg-print autoFocus value={reg.print} onChange={(e) => set({ print: e.target.value.slice(0, 40) })} placeholder="印刷用科目名（40文字まで）" style={ci} />
-                  <input className="field-input" data-reg-kana value={reg.kana} onChange={(e) => set({ kana: e.target.value })} style={ci} />
-                  {!fund && <span />}<span /><span />
-                  <input className="field-input" data-reg-disp value={reg.disp} onChange={(e) => set({ disp: e.target.value })} placeholder={reg.print || '表示用科目名（空欄のときは印刷用と同じ）'} style={ci} />
-                  <span />
-                </div>
-                <div style={{ display: 'flex', alignItems: 'flex-end', gap: 14, flexWrap: 'wrap' }}>
-                  {!fund && <div style={{ display: 'flex', gap: 6 }}>{opt('a', A_OPTS, '貸借')}{opt('b', B_OPTS, '科目特性')}{opt('c', CD, '人件費')}{opt('d', CD, '使用')}{opt('e', E_OPTS, '資金収支との関係')}{opt('f', F_OPTS, '事業')}</div>}
-                  {fund && (
-                    <label style={{ display: 'grid', gap: 3 }}>
-                      <span style={lblS}>事業種別</span>
-                      <select data-reg-jigyo disabled={isItem} value={reg.jigyo} onChange={(e) => set({ jigyo: e.target.value })} style={{ ...(isItem ? off : ci), width: 200 }}>{JIGYO_OPTS.map((o) => <option key={o} value={o}>{o || '指定なし'}</option>)}</select>
-                    </label>
-                  )}
-                  <label style={{ display: 'grid', gap: 3 }}>
-                    <span style={lblS}>内部取引</span>
-                    <select data-reg-internal disabled={isItem} value={isItem ? '' : reg.internal} onChange={(e) => set({ internal: e.target.value })} style={{ ...(isItem ? off : ci), width: 220 }}>{isItem ? <option value="" /> : INTERNAL_OPTS.map((o) => <option key={o}>{o}</option>)}</select>
-                  </label>
-                  <label style={{ display: 'grid', gap: 3 }}>
-                    <span style={lblS}>本則</span>
-                    <input className="field-input" disabled value="" aria-label="本則" style={{ ...off, width: 64 }} />
-                  </label>
-                  <label style={{ display: 'grid', gap: 3 }}>
-                    <span style={lblS}>簡易</span>
-                    <input className="field-input" data-reg-kani disabled={isItem} value={isItem ? '' : reg.kani} onChange={(e) => set({ kani: e.target.value.replace(/[^0-9]/g, '').slice(0, 2) })} aria-label="簡易" style={{ ...(isItem ? off : ci), width: 64 }} />
-                  </label>
-                </div>
-                <div data-reg-note style={{ fontSize: 14, fontWeight: 700, color: '#c0392b' }}>{fund ? '伝票に持つ科目情報は「費目」＋「区分コード」となっております。' : '伝票に持つ科目情報は「キー」コードのみとなっております。'}</div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 22px 16px', borderTop: '1px solid #eef2f5' }}>
-                {!fund && !isItem && <button type="button" data-reg-std onClick={() => { setReg(null); openAdd(); }} style={btn('#5b6773')}>標準科目から選ぶ</button>}
-                <span style={{ marginLeft: 'auto' }} />
-                <button type="button" data-reg-clear onClick={() => setReg(regBlank(reg.tab, reg.kind, reg.parent))} style={btn()}>入力をクリア</button>
-                <button type="button" onClick={() => setReg(null)} style={btn()}>キャンセル</button>
-                <span data-tip={reg.print.trim() ? undefined : '印刷用科目名を入力すると押せます'} style={{ display: 'inline-flex' }}>
-                  <button type="button" className="submit-btn" data-reg-ok disabled={!reg.print.trim()} onClick={doReg} style={{ ...btn(accent, true), opacity: reg.print.trim() ? 1 : 0.45, cursor: reg.print.trim() ? 'pointer' : 'not-allowed' }}>登録</button>
-                </span>
-              </div>
-            </div>
-          );
-        })()}
-      </Modal>
-
       <ExplainModal open={cautionOpen} onClose={() => setCautionOpen(false)} accent={accent} title="勘定科目設定の注意事項" source="マニュアル 2.3.4 勘定科目・資金科目の設定／2.2 キーコード" sections={[
         { h: '変更前に必ずご相談ください', body: <>設定されている科目を変更する前に、担当者またはカスタマーセンター（Tel:050-3786-5432）までご相談ください。科目を変更・修正した結果の影響（帳票の計算結果・印刷順・過去伝票の表示）については補償の対象外です。</>},
-        { h: '項目と科目', body: <>「項目」は集計上の見出しで、伝票には入力しません。「科目」は伝票に入力する科目で、必ずいずれかの項目に属します。一覧では項目を濃いラベルと太字、科目を字下げして表示しています。</>},
-        { h: '科目の追加', body: <>「＋ 科目を追加」で標準科目の一覧を開き、追加したい科目にチェックを入れて「チェックした科目を追加」を押します。表示コード（1〜9桁）・費目コード・区分コード（3-2-2-2-2）は親の項目から自動設定されます。独自のコードを使う場合のみ「コードを手動で変更」をオンにしてください。費用・収益の科目は「対応する資金科目」（費目・区分コード）も確認してください。連動が無いと資金収支計算書に反映されません。</>},
+        { h: '項目と科目', body: <>「項目」は集計上の見出しで、伝票には入力しません。「科目」は伝票に入力する科目で、必ずいずれかの項目に属します。一覧では項目を濃いラベルと太字で表示しています。項目か科目かは、作成した後では変更できません。</>},
+        { h: '科目の追加', body: <>行と行の間の ⊕ を押すとその位置に、「＋ 新規登録」を押すと選んだ項目の最後に追加します。表示コード（1〜9桁）・費目・区分コード（3-2-2-2-2）は、上の行か所属する項目から自動で入り、書き換えもできます。「標準科目から選ぶ」では、標準科目の一覧からチェックしてまとめて追加できます。費用・収益の科目は、借方・貸方の資金科目も確認してください。連動が無いと資金収支計算書に反映されません。</>},
         { h: '科目の削除・変更', body: <>伝票で使用済みの科目は削除できません（先に伝票側の科目を付け替えるか、「使用科目設定」で非表示にします）。表示コードや区分コードを変更しても過去の伝票はキーコードで紐付いているため壊れませんが、帳票上の並び順・集計位置が変わります。変更後は「仕訳の再集計」を実行してください。</>},
-        { h: '科目の移動（▲入換▼）', body: <>並び順の変更は「▲入換▼」で同じ項目内の科目を上下に入れ換えます。項目をまたぐ移動は詳細パネルの「所属する項目」を変更します。費目の集計行（費目No.99まで）は固定のため訂正・削除しないでください。</>},
+        { h: '科目の入替と移動', body: <>並び順は「編集・入替」の列のつまみのドラッグか ↑↓ で、同じ項目の中で入れ替えます。項目をまたぐ移動は、編集で「所属する項目」を変更します。費目の集計行（費目No.99まで）は固定のため訂正・削除しないでください。</>},
         { h: 'キーコード', body: <>登録された伝票が持つ科目情報は「キーコード」（登録順にシステムが自動付与・変更不可）のみです。複数の端末で運用する場合は、特定の1台でのみ科目の追加・変更を行い、全端末の科目マスターをキーコードのレベルで一致させてください。見かけ上同じ科目体系でもキーコードが異なると、法人合算で正しく集計されません。</>},
         { h: '名称・コードの制限', body: <>印刷用科目名称は最大40文字。表示用科目名称は画面表示用で、新規登録時は印刷用名称が自動入力されます。施設ごとの表示名を入力すると、その施設の画面ではその名称で表示されます。表示コードは1〜9桁の数値で、同一区分内で重複しないようにしてください。フリガナは科目検索に使われます。</>},
         { h: '属性の意味', body: <>貸借区分（借方／貸方）、特質指定（現金・預金科目、予算専用、繰越額）、特殊摘要科目、伝票の科目欄に入力するか、資金区分（両加算／借方加算＆貸方減算／借方減算＆貸方加算／資金収支と無関係／資金科目）、事業種別。資金区分の設定を誤ると資金収支計算書の金額が合わなくなります。</>},
       ]} />
-      <Modal open={!!swap} onClose={() => setSwap(null)} width={560} title={`▲入換▼ 科目の並び順（項目：${swap?.group ?? ''}）`}>
-        {swap && (
-          <div style={{ padding: '12px 22px 18px', display: 'grid', gap: 10 }}>
-            <Notice>決定で一覧・帳票の印刷順に反映します（表示コードは変わりません）。<HelpTip style={{ marginLeft: 6 }} text="行をドラッグするか、選択して「▲上へ」「▼下へ」で並び順を変えます" /></Notice>
-            <div style={{ border: '1px solid #e2e8ee', borderRadius: 10, maxHeight: 360, overflow: 'auto' }}>
-              {swap.keys.map((k, i) => { const r = rows.find((x) => x.key === k)!; const on = i === swap.cur; return (
-                <div key={k} draggable onDragStart={() => setSwap({ ...swap, drag: i, cur: i })} onDragOver={(e) => { e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); if (swap.drag != null) moveSwap(swap.drag, i); }} onDragEnd={() => setSwap((sw) => (sw ? { ...sw, drag: null } : sw))} onClick={() => setSwap({ ...swap, cur: i })}
-                  style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 12px', borderBottom: '1px solid #f1f4f6', background: on ? '#eef2f6' : '#fff', cursor: 'grab', fontSize: 14, opacity: swap.drag === i ? 0.4 : 1 }}>
-                  <span style={{ color: '#b7c2cc', fontSize: 14 }}>⋮⋮</span><span style={{ width: 28, color: '#8290a0', fontVariantNumeric: 'tabular-nums', fontSize: 14 }}>{i + 1}</span><span style={{ width: 60, fontVariantNumeric: 'tabular-nums', color: '#5b6773' }}>{r.code}</span><span style={{ flex: 1, fontWeight: on ? 700 : 500 }}>{r.dispName}</span><span style={{ fontSize: 12, color: '#9aa5b1' }}>キー {r.key}</span>
-                </div>); })}
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <span data-tip={swap.cur <= 0 ? '先頭の科目のため、これ以上は上へ動かせません' : undefined} style={{ display: 'inline-flex' }}><button type="button" onClick={() => moveSwap(swap.cur, swap.cur - 1)} disabled={swap.cur <= 0} style={{ ...btn(), opacity: swap.cur <= 0 ? 0.5 : 1 }}>▲ 上へ</button></span>
-              <span data-tip={swap.cur >= swap.keys.length - 1 ? '最後の科目のため、これ以上は下へ動かせません' : undefined} style={{ display: 'inline-flex' }}><button type="button" onClick={() => moveSwap(swap.cur, swap.cur + 1)} disabled={swap.cur >= swap.keys.length - 1} style={{ ...btn(), opacity: swap.cur >= swap.keys.length - 1 ? 0.5 : 1 }}>▼ 下へ</button></span>
-              <button type="button" onClick={() => moveSwap(swap.cur, 0)} style={btn()}>先頭へ</button>
-              <button type="button" onClick={() => moveSwap(swap.cur, swap.keys.length - 1)} style={btn()}>末尾へ</button>
-              <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}><button type="button" onClick={() => setSwap(null)} style={btn()}>キャンセル</button><button type="button" className="submit-btn" onClick={applySwap} style={btn(accent, true)}>決定</button></span>
-            </div>
-          </div>
-        )}
-      </Modal>
       <Modal open={recalc != null} onClose={() => {}} closable={false} width={460} title="仕訳更新">
         <div style={{ padding: '18px 22px 22px' }}>
           <div style={{ fontSize: 14, marginBottom: 10 }}>全仕訳の勘定科目と資金科目の連動を整理しています…　{recalc}%</div>

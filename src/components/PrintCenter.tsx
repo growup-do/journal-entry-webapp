@@ -652,9 +652,9 @@ export function PrintFlow({ report, accent, data, onPreview, onClose, extraTab, 
             </div>
           </ScopeBlock>}
         detail={<>
-            <ScopeBlock kind="帳票個別" title="この帳票の詳細設定" right={report.openTab ? (
-              // 設定の画面の該当タブへ移る（自動按分出力 → 連続定型仕訳・自動按分仕訳の登録の「自動按分出力」タブ。確認メモ #467）
-              <button type="button" data-open-tab={report.openTab.tab} onClick={(e) => { e.stopPropagation(); try { sessionStorage.setItem('proto-open-tab:' + report.openTab!.screen, report.openTab!.tab); } catch { /* 開くタブは既定のまま */ } goScreen(report.openTab!.screen); }} style={{ ...btn('#5b6773', false, true), whiteSpace: 'nowrap' }}>{displayName(report.openTab.screen)}を開く</button>
+            <ScopeBlock kind="帳票個別" title="この帳票の詳細設定" right={report.openScreen ? (
+              // 設定の画面へ移る（自動按分出力の帳票 → 登録機能の「自動按分出力」。確認メモ #467）
+              <button type="button" data-open-screen={report.openScreen} onClick={(e) => { e.stopPropagation(); goScreen(report.openScreen!); }} style={{ ...btn('#5b6773', false, true), whiteSpace: 'nowrap' }}>{displayName(report.openScreen)}を開く</button>
             ) : report.common ? <>
               <button type="button" data-apply-common onClick={(e) => { e.stopPropagation(); applyCommon(); }} title="決算書 共通印刷設定の値を、この帳票の詳細設定に写します" style={{ ...btn(accent, true, true), whiteSpace: 'nowrap' }}>共通の印刷設定を反映</button>
               <button type="button" data-open-common onClick={(e) => { e.stopPropagation(); goScreen('共通の印刷設定'); }} title="決算書 共通印刷設定の画面を開きます" style={{ ...btn('#5b6773', false, true), whiteSpace: 'nowrap' }}>決算書 共通印刷設定を開く</button>
