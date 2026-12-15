@@ -66,7 +66,11 @@ export const detailSummary = (m: string, d: MethodDetail) => {
 };
 
 /* ================= 設定値の store ================= */
-interface DepGeneral { method: string; dep: string; sub: string; byDate: boolean; zero: boolean; gengo: boolean; shade: string; line: string }
+/** 定額計算方法の日付別設定（取得年月日指定。確認メモ #577）：境界の取得年月日までと、それより後で、定額法の計算方法を分ける */
+export interface DateSplit { gengo: string; y: string; m: string; d: string; before: { dep: string; sub: string }; after: { dep: string; sub: string } }
+const DEFAULT_DATE_SPLIT: DateSplit = { gengo: '平成', y: '19', m: '3', d: '31', before: { dep: '旧償却率を乗ずる方法', sub: '旧償却率を乗ずる方法' }, after: { dep: '償却率を乗ずる方法', sub: '償却率を乗ずる方法' } };
+const TEIGAKU_CALC = ['旧償却率を乗ずる方法', '耐用年数で除算する方法', '償却率を乗ずる方法'];
+interface DepGeneral { method: string; dep: string; sub: string; byDate: boolean; dateSplit: DateSplit; zero: boolean; gengo: boolean; shade: string; line: string }
 interface DepEnv {
   general: DepGeneral;
   dispCalc: DispCalc;
@@ -76,7 +80,7 @@ interface DepEnv {
   /** 環境設定を登録した記録（操作ログの「システム」に出す） */ logs: { time: string; action: string }[];
 }
 let depEnv: DepEnv = {
-  general: { method: '定額法', dep: '償却率を乗ずる方法', sub: '償却率を乗ずる方法', byDate: false, zero: true, gengo: true, shade: '#eef9fb', line: '#ff7a00' },
+  general: { method: '定額法', dep: '償却率を乗ずる方法', sub: '償却率を乗ずる方法', byDate: false, dateSplit: DEFAULT_DATE_SPLIT, zero: true, gengo: true, shade: '#eef9fb', line: '#ff7a00' },
   dispCalc: '除却月／移管月まで（月按分する）',
   sortItems: DEFAULT_SORT_ITEMS,
   zeroMemo: [],
@@ -274,18 +278,63 @@ export function SortMasterModal({ items, onClose, onSave, accent, toast }: { ite
   );
 }
 
+/* ================= 定額計算方法の日付別設定（取得年月日指定。確認メモ #577） ================= */
+function DateSplitModal({ accent, value, onClose, onSave }: { accent: string; value: DateSplit; onClose: () => void; onSave: (v: DateSplit) => void }) {
+  const [v, setV] = useState<DateSplit>(value);
+  const [err, setErr] = useState('');
+  const box: CSSProperties = { border: '1px solid #e2e8ee', borderRadius: 10, padding: '10px 12px' };
+  const num = (k: 'y' | 'm' | 'd', label: string, w: number) => <><input className="field-input" data-split-date={k} aria-label={label} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value.replace(/[^0-9]/g, '').slice(0, 2) })} onFocus={(e) => e.target.select()} inputMode="numeric" style={{ ...IN_NUM, width: w }} /><span>{label}</span></>;
+  const group = (side: 'before' | 'after', title: string) => (
+    <div data-split-side={side} style={box}>
+      <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 8 }}>{title}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        {([['dep', '減価償却費'], ['sub', '国庫補助金等取崩']] as const).map(([k, l]) => (
+          <div key={k}><div style={{ fontSize: 13, fontWeight: 700, color: '#5b6773', marginBottom: 4 }}>{l}</div>
+            {TEIGAKU_CALC.map((o) => <label key={o} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 14, padding: '2px 0' }}><input type="radio" name={`split-${side}-${k}`} checked={v[side][k] === o} onChange={() => setV({ ...v, [side]: { ...v[side], [k]: o } })} />{o}</label>)}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+  const save = () => {
+    const y = Number(v.y), m = Number(v.m), d = Number(v.d);
+    if (!v.gengo || !y || m < 1 || m > 12 || d < 1 || d > new Date(2000, m, 0).getDate()) return setErr('計算方法を変更する取得年月日を正しく入力してください');
+    onSave(v); onClose();
+  };
+  return (
+    <Modal open onClose={onClose} width={720} title="定額計算方法の日付別設定">
+      <div data-date-split style={{ padding: '12px 22px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ fontSize: 14 }}>取得年月日の境界を入力し、定額法の計算方法を選択してください。</div>
+        <div style={{ ...box, display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, flexWrap: 'wrap' }}>
+          <span style={{ fontWeight: 700, marginRight: 6 }}>計算方法を変更する取得年月日</span>
+          <select data-split-gengo value={v.gengo} onChange={(e) => setV({ ...v, gengo: e.target.value })} style={{ ...IN, width: 90 }}>{['', '令和', '平成', '昭和', '大正', '明治'].map((o) => <option key={o} value={o}>{o || '\u3000'}</option>)}</select>
+          {num('y', '年', 56)}{num('m', '月', 48)}{num('d', '日', 48)}
+        </div>
+        {group('before', '上記日付までに取得した固定資産の定額法')}
+        {group('after', '上記日付より後に取得した固定資産の定額法')}
+        {err && <div role="alert" style={{ color: '#c0392b', fontSize: 13, fontWeight: 700 }}>{err}</div>}
+        <div style={FOOT}><button type="button" onClick={onClose} style={BTN()}>キャンセル</button><button type="button" className="submit-btn" data-split-save onClick={save} style={BTN(accent, true)}>登録</button></div>
+      </div>
+    </Modal>
+  );
+}
+/** 日付別設定の要約（環境設定の画面に出す） */
+const splitDate = (v: DateSplit) => `${v.gengo}${v.y}年${v.m}月${v.d}日`;
+const shortCalc = (s: string) => s.replace(/を乗ずる方法|で除算する方法/, '');
+
 /* ================= 環境設定の画面 ================= */
 function EnvSettings({ accent, onClose, toast }: { accent: string; onClose: () => void; toast: (m: string) => void }) {
   const { general, dispCalc, sortItems, zeroMemo, details } = useDepEnv();
-  const [s, setS] = useState({ ...general, disposal: dispCalc as string });
+  const [s, setS] = useState({ ...general, dateSplit: general.dateSplit ?? DEFAULT_DATE_SPLIT, disposal: dispCalc as string });
   const [zeroOpen, setZeroOpen] = useState(false);
   const [detailFor, setDetailFor] = useState<string | null>(null);
   const [sortOpen, setSortOpen] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(false);
   const shadeRef = useRef<HTMLInputElement>(null);
   const lineRef = useRef<HTMLInputElement>(null);
   const btn = (color = '#5b6773', solid = false): CSSProperties => ({ padding: '7px 12px', borderRadius: 7, border: '1px solid ' + (solid ? color : '#cfd8e0'), background: solid ? color : '#eef0fa', color: solid ? '#fff' : '#22303c', fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' });
   const box: CSSProperties = { border: '1px solid #e2e8ee', borderRadius: 10, padding: 12 };
-  const radio = (name: string, opts: string[], val: string, set: (v: string) => void) => opts.map((o) => <label key={o} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 14, padding: '2px 0' }}><input type="radio" name={name} checked={val === o} onChange={() => set(o)} />{o}</label>);
+  const radio = (name: string, opts: string[], val: string, set: (v: string) => void, disabled = false) => opts.map((o) => <label key={o} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 14, padding: '2px 0', color: disabled ? '#9aa5b1' : undefined }}><input type="radio" name={name} checked={val === o} disabled={disabled} onChange={() => set(o)} />{o}</label>);
   return (
     <div style={{ padding: '14px 22px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={box}>
@@ -299,10 +348,15 @@ function EnvSettings({ accent, onClose, toast }: { accent: string; onClose: () =
       <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12 }}>
         <div style={box}>
           <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>定額法の計算方法</div>
-          <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 14, marginBottom: 8 }}><input type="checkbox" checked={s.byDate} onChange={() => setS({ ...s, byDate: !s.byDate })} />取得年月日で指定する <button type="button" className="btn-outline" disabled={!s.byDate} onClick={() => toast('平成19年4月1日以降に取得した資産は「償却率を乗ずる方法」、それ以前は「旧償却率を乗ずる方法」で計算します')} style={{ ...btn(), opacity: s.byDate ? 1 : 0.4 }}>取得年月日指定</button></label>
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 14, marginBottom: 8 }}><input type="checkbox" checked={s.byDate} onChange={() => setS({ ...s, byDate: !s.byDate })} />取得年月日で指定する <button type="button" className="btn-outline" disabled={!s.byDate} data-date-split-open onClick={() => setSplitOpen(true)} style={{ ...btn(), opacity: s.byDate ? 1 : 0.4 }}>取得年月日指定</button></label>
+          {/* 取得年月日で指定するときは、下の計算方法は使わない（選んだ値は残す）。日付別設定の内容を要約して出す（確認メモ #577） */}
+          {s.byDate && <div data-date-split-summary style={{ fontSize: 12, color: '#48565f', background: '#f5f8fb', borderRadius: 7, padding: '5px 9px', marginBottom: 8, lineHeight: 1.6 }}>
+            <div>{splitDate(s.dateSplit)}まで：減価償却費 {shortCalc(s.dateSplit.before.dep)}・国庫補助金等取崩 {shortCalc(s.dateSplit.before.sub)}</div>
+            <div>{splitDate(s.dateSplit)}より後：減価償却費 {shortCalc(s.dateSplit.after.dep)}・国庫補助金等取崩 {shortCalc(s.dateSplit.after.sub)}</div>
+          </div>}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <div><div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>減価償却費</div>{radio('dep', ['旧償却率を乗ずる方法', '耐用年数で除算する方法', '償却率を乗ずる方法'], s.dep, (v) => setS({ ...s, dep: v }))}</div>
-            <div><div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>国庫補助金等取崩</div>{radio('sub', ['旧償却率を乗ずる方法', '耐用年数で除算する方法', '償却率を乗ずる方法'], s.sub, (v) => setS({ ...s, sub: v }))}</div>
+            <div><div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>減価償却費</div>{radio('dep', TEIGAKU_CALC, s.dep, (v) => setS({ ...s, dep: v }), s.byDate)}</div>
+            <div><div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>国庫補助金等取崩</div>{radio('sub', TEIGAKU_CALC, s.sub, (v) => setS({ ...s, sub: v }), s.byDate)}</div>
           </div>
         </div>
         <div style={box}>
@@ -342,6 +396,7 @@ function EnvSettings({ accent, onClose, toast }: { accent: string; onClose: () =
         <button type="button" onClick={onClose} style={{ ...btn(), padding: '9px 20px', fontSize: 14 }}>キャンセル</button>
       </div>
       {detailFor && <MethodDetailModal accent={accent} method={detailFor} value={details[detailFor]} onClose={() => setDetailFor(null)} onSave={(v) => { setDepEnv({ details: { ...depEnv.details, [detailFor]: v } }); toast(`${detailFor} の詳細設定を保存しました`); }} />}
+      {splitOpen && <DateSplitModal accent={accent} value={s.dateSplit} onClose={() => setSplitOpen(false)} onSave={(v) => setS({ ...s, dateSplit: v })} />}
       {sortOpen && <SortMasterModal accent={accent} items={sortItems} toast={toast} onClose={() => setSortOpen(false)} onSave={(items) => { setDepEnv({ sortItems: items }); toast('並び順項目マスタを登録しました'); }} />}
       {zeroOpen && <ZeroMemoModal accent={accent} value={zeroMemo} onClose={() => setZeroOpen(false)} onSave={(v) => { setDepEnv({ zeroMemo: v }); toast('備忘価額0円設定を保存しました'); }} />}
     </div>
