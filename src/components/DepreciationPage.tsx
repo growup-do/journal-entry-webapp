@@ -134,15 +134,18 @@ function SortTh({ label, k, sort, onSort, right, style }: { label: string; k: st
 const PANEL_KEY = 'dep-asset-panel';
 const readLS = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const writeLS = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } };
-function AssetListPanel({ accent, assets, equips, collapsed, onToggle, top, currentCode }: { accent: string; assets: Asset[]; equips: Equip[]; collapsed: boolean; onToggle: () => void; top: number; currentCode?: string }) {
+/** 一覧パネル（確認メモ #299）。行のダブルクリックか鉛筆で、その固定資産・備品を開いて編集する（確認メモ #578）。
+ *  資本的支出は元の固定資産の下に字下げして並べ、行に色を付ける（確認メモ #580・#581） */
+function AssetListPanel({ accent, assets, equips, collapsed, onToggle, top, currentCode, onOpenAsset, onOpenEquip }: { accent: string; assets: Asset[]; equips: Equip[]; collapsed: boolean; onToggle: () => void; top: number; currentCode?: string; onOpenAsset: (a: Asset) => void; onOpenEquip: (e: Equip) => void }) {
   const [view, setView] = useState<'固定資産' | '備品'>(() => (readLS(PANEL_KEY + ':view') === '備品' ? '備品' : '固定資産'));
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<SortState>(null);
   const pick = (v: '固定資産' | '備品') => { setView(v); setSort(null); writeLS(PANEL_KEY + ':view', v); };
   const hit = (name: string, code: string, account?: string) => !q || name.includes(q) || code.includes(q) || (account ?? '').includes(q);
-  const aRows = sortRows(assets.filter((a) => hit(a.name, a.code, a.account)), sort, (a, k) => (k === 'acquired' ? warekiKey(a.acquired) : k === 'cost' ? a.cost : k === 'name' ? a.name : a.code));
+  const aRows = nestCapex(sortRows(assets.filter((a) => hit(a.name, a.code, a.account)), sort, (a, k) => (k === 'acquired' ? warekiKey(a.acquired) : k === 'cost' ? a.cost : k === 'name' ? a.name : a.code)));
   const eRows = sortRows(equips.filter((e) => hit(e.name, e.code, e.account)), sort, (e, k) => (k === 'acquired' ? warekiKey(e.acquired) : k === 'cost' ? e.cost : k === 'name' ? e.name : e.code));
   const td: CSSProperties = { ...TD, padding: '6px 8px', fontSize: 13 };
+  const editCell = (on: boolean, label: string, open: () => void) => <td style={{ ...td, width: 36, padding: '4px 6px', textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>{on ? <span style={{ fontSize: 11, fontWeight: 700, color: accent, whiteSpace: 'nowrap' }}>編集中</span> : <IconButton icon="edit" label={label} size={26} color="#3d4a57" onClick={open} data-dep-panel-open />}</td>;
   return (
     <>
       <button type="button" data-dep-panel-toggle aria-expanded={!collapsed} onClick={onToggle} title={collapsed ? '一覧パネル（登録済みの固定資産・備品）を開く' : '一覧パネルを折りたたむ'} style={{ position: 'fixed', top: top + 12, right: collapsed ? 0 : `min(${WIDE_WIDTH}px, 94vw)`, zIndex: 95, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, width: 32, boxSizing: 'border-box', padding: '12px 0', background: '#fff', border: '1px solid #dde4ea', borderRight: 'none', borderRadius: '10px 0 0 10px', boxShadow: '-3px 3px 12px rgba(30,50,70,.14)', cursor: 'pointer', color: '#48565f', fontFamily: 'inherit', fontSize: 14, fontWeight: 700, transition: 'right .28s ease' }}>
@@ -172,25 +175,28 @@ function AssetListPanel({ accent, assets, equips, collapsed, onToggle, top, curr
               <SortTh label="名称" k="name" sort={sort} onSort={setSort} style={{ padding: '6px 8px', fontSize: 12 }} />
               <SortTh label="取得" k="acquired" sort={sort} onSort={setSort} style={{ padding: '6px 8px', fontSize: 12 }} />
               <SortTh label="取得価額" k="cost" sort={sort} onSort={setSort} right style={{ padding: '6px 8px', fontSize: 12 }} />
+              <th style={{ ...TH, padding: '6px 6px', width: 36 }} aria-label="開く" />
             </tr></thead>
             <tbody>
               {view === '固定資産' && aRows.map((a) => (
-                <tr key={a.code} data-dep-panel-row={a.code} style={{ background: a.code === currentCode ? '#eef4fb' : undefined }}>
-                  <td style={{ ...td, color: '#7a8794', fontVariantNumeric: 'tabular-nums' }}>{a.code}</td>
-                  <td style={{ ...td, fontWeight: 600 }}>{a.name}<div style={{ fontSize: 11, fontWeight: 400, color: '#8290a0' }}>{a.account}　<span style={{ color: a.status === '償却中' ? '#1f7a52' : '#8290a0' }}>{a.status}</span>{a.manual ? '　全項目手入力' : ''}</div></td>
+                <tr key={a.code} data-dep-panel-row={a.code} data-capex-row={a.capexOf || undefined} className="menu-sub" onDoubleClick={() => { if (a.code !== currentCode) onOpenAsset(a); }} title={a.code === currentCode ? undefined : 'ダブルクリックで開きます'} style={{ cursor: 'pointer', background: a.code === currentCode ? '#eef4fb' : a.capexOf ? CAPEX_BG : undefined }}>
+                  <td style={{ ...td, color: '#7a8794', fontVariantNumeric: 'tabular-nums', boxShadow: a.capexOf ? CAPEX_LINE : undefined }}>{a.code}</td>
+                  <td style={{ ...td, fontWeight: 600 }}><div style={{ paddingLeft: capexDepth(a, aRows) * 14 }}>{capexDepth(a, aRows) > 0 && <span aria-hidden style={{ color: '#b4bfca', fontWeight: 400, marginRight: 3 }}>└</span>}{a.name}<div style={{ fontSize: 11, fontWeight: 400, color: '#8290a0' }}>{a.capexOf ? <span style={{ color: '#8a6d00', fontWeight: 700 }}>{a.capexOf} の資本的支出　</span> : `${a.account}　`}<span style={{ color: a.status === '償却中' ? '#1f7a52' : '#8290a0' }}>{a.status}</span>{a.manual ? '　全項目手入力' : ''}</div></div></td>
                   <td style={{ ...td, whiteSpace: 'nowrap', fontSize: 12 }}>{a.acquired}</td>
                   <td style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{yen(a.cost)}</td>
+                  {editCell(a.code === currentCode, '開いて編集', () => onOpenAsset(a))}
                 </tr>
               ))}
               {view === '備品' && eRows.map((e) => (
-                <tr key={e.code} data-dep-panel-row={e.code}>
+                <tr key={e.code} data-dep-panel-row={e.code} className="menu-sub" onDoubleClick={() => onOpenEquip(e)} title="ダブルクリックで開きます" style={{ cursor: 'pointer' }}>
                   <td style={{ ...td, color: '#7a8794', fontVariantNumeric: 'tabular-nums' }}>{e.code}</td>
                   <td style={{ ...td, fontWeight: 600 }}>{e.name}<div style={{ fontSize: 11, fontWeight: 400, color: '#8290a0' }}>{e.account ?? ''}</div></td>
                   <td style={{ ...td, whiteSpace: 'nowrap', fontSize: 12 }}>{e.acquired}</td>
                   <td style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{yen(e.cost)}</td>
+                  {editCell(false, '開いて編集', () => onOpenEquip(e))}
                 </tr>
               ))}
-              {(view === '固定資産' ? aRows : eRows).length === 0 && <tr><td colSpan={4} style={{ ...td, textAlign: 'center', color: '#9aa5b1', padding: 30 }}>該当する{view}がありません。</td></tr>}
+              {(view === '固定資産' ? aRows : eRows).length === 0 && <tr><td colSpan={5} style={{ ...td, textAlign: 'center', color: '#9aa5b1', padding: 30 }}>該当する{view}がありません。</td></tr>}
             </tbody>
           </table>
         </div>
@@ -321,13 +327,18 @@ const shownStatus = (a: Asset): ShownStatus => (a.disposal?.proc === '除却' ? 
 const statusTitle = (a: Asset) => (a.disposal ? `${a.disposal.proc === '移管(元)' ? '移管' : a.disposal.proc}（${a.disposal.date}）` : a.partials?.length ? `一部処分：${partialText(a.partials)}` : undefined);
 /** 一部処分の内容（例「除却 2・売却 1」） */
 const partialText = (ps: PartialDisposal[]) => ps.map((p) => `${p.proc} ${p.qty}（${p.date}）`).join('、');
+/** 資本的支出の資産の色（資本的支出の登録画面と同じ黄色）。一覧の行は左端に黄色の線を付けて、選択中の行の色と見分ける（確認メモ #580） */
+const CAPEX_BG = '#fffdf3';
+const CAPEX_LINE = 'inset 4px 0 0 #e3c065';
+/** 資本的支出の階層の深さ（元の固定資産が一覧にあるときだけ数える） */
+const capexDepth = (a: Asset, rows: Asset[]) => { let d = 0; let x: Asset | undefined = a; while (x?.capexOf && d < 5) { x = rows.find((r) => r.code === x!.capexOf); if (!x) break; d += 1; } return d; };
 /** 資本的支出の資産は、元の固定資産の直後に並べる（確認メモ #307） */
-function nestCapex(rows: Asset[]): Asset[] {
+function nestCapex<T extends Asset>(rows: T[]): T[] {
   const codes = new Set(rows.map((a) => a.code));
-  const kids = new Map<string, Asset[]>();
+  const kids = new Map<string, T[]>();
   rows.forEach((a) => { if (a.capexOf && codes.has(a.capexOf)) kids.set(a.capexOf, [...(kids.get(a.capexOf) ?? []), a]); });
-  const out: Asset[] = [];
-  const push = (a: Asset, depth: number) => { if (depth > 5) return; out.push(a); (kids.get(a.code) ?? []).forEach((k) => push(k, depth + 1)); };
+  const out: T[] = [];
+  const push = (a: T, depth: number) => { if (depth > 5) return; out.push(a); (kids.get(a.code) ?? []).forEach((k) => push(k, depth + 1)); };
   rows.forEach((a) => { if (!(a.capexOf && codes.has(a.capexOf))) push(a, 0); });
   return out;
 }
@@ -710,7 +721,7 @@ function PartialModal({ qty, calc, dispCalc, value, onClose, onApply, accent, to
                   <td data-partial-dep style={num}>{yen(r.dep)}</td>
                   <td style={{ ...td, width: 150 }}>
                     <input className="field-input" data-partial-decrease aria-label="当期減少額" value={yen(r.dec)} onChange={(e) => upd(i, { decrease: numOf(e.target.value) })} onFocus={(e) => e.target.select()} inputMode="numeric" style={{ ...IN_NUM, background: hand ? '#fffbea' : '#fff' }} />
-                    {hand && <button type="button" data-partial-auto onClick={() => upd(i, { decrease: undefined })} style={{ display: 'block', marginLeft: 'auto', border: 'none', background: 'none', padding: '3px 0 0', color: '#2c5f9e', fontSize: 12, fontFamily: 'inherit', cursor: 'pointer', textDecoration: 'underline' }}>自動計算 {yen(r.auto)} に戻す</button>}
+                    {hand && <button type="button" className="btn-outline" data-partial-auto onClick={() => upd(i, { decrease: undefined })} title={`自動計算した額（${yen(r.auto)}）に戻します`} style={{ display: 'block', margin: '4px 0 0 auto', padding: '2px 10px', border: '1px solid #cfd8e0', borderRadius: 6, background: '#fff', color: '#2c5f9e', fontSize: 12, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>再計算</button>}
                   </td>
                   <td style={{ ...td, width: 130 }}>{sale && <input className="field-input" data-partial-amount aria-label="売却額" value={p.amount ? yen(p.amount) : ''} onChange={(e) => upd(i, { amount: numOf(e.target.value) })} inputMode="numeric" placeholder="0" style={IN_NUM} />}</td>
                   <td style={{ ...num, fontWeight: 700, color: p.amount - r.dec >= 0 ? '#1f7a52' : '#c0392b' }}>{sale ? yen(p.amount - r.dec) : ''}</td>
@@ -721,7 +732,11 @@ function PartialModal({ qty, calc, dispCalc, value, onClose, onApply, accent, to
             </tbody>
           </table>
         </div>
-        <div><button type="button" className="btn-outline" data-partial-add disabled={rest <= 0} onClick={add} style={{ ...BTN(), opacity: rest <= 0 ? 0.5 : 1 }}>＋ 処分を追加</button></div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <button type="button" className="btn-outline" data-partial-add disabled={rest <= 0} onClick={add} style={{ ...BTN(), opacity: rest <= 0 ? 0.5 : 1 }}>＋ 処分を追加</button>
+          {/* 手入力した当期減少額を、すべて自動計算の額に戻す（確認メモ #575） */}
+          <button type="button" className="btn-outline" data-partial-recalc disabled={!ps.some((p, i) => p.decrease != null && p.decrease !== rows[i].auto)} onClick={() => { setPs((l) => l.map((p) => ({ ...p, decrease: undefined }))); toast('当期減少額を自動計算した額に戻しました'); }} title="手入力した当期減少額を、すべて自動計算した額に戻します" style={{ ...BTN(), marginLeft: 'auto', opacity: ps.some((p, i) => p.decrease != null && p.decrease !== rows[i].auto) ? 1 : 0.5 }}>再計算</button>
+        </div>
         <div data-partial-preview style={{ border: '1px solid #e2e8ee', borderRadius: 10, overflow: 'hidden' }}>
           <div style={{ padding: '6px 10px', fontSize: 12, fontWeight: 700, color: '#5b6773', background: '#fafbfc', borderBottom: '1px solid #e2e8ee' }}>処分後の金額</div>
           <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
@@ -825,6 +840,8 @@ export function DepreciationPage({ variant, accent, view, onNavigate }: Props & 
   const [images, setImages] = useKept<Record<string, string>>('images', {});
   const [imgTarget, setImgTarget] = useState<{ key: string; title: string } | null>(null);
   const { sortItems, dispCalc, zeroMemo, logs: envLogs } = useDepEnv();
+  /** 減価償却だけを使うアカウント：減価償却の機能一覧をホームとし、各画面に「← ホームへ戻る」を出す（確認メモ #576） */
+  const depOnly = !useSession().access.core;
   const [exportSpec, setExportSpec] = useState<ExportSpec | null>(null);
   const [vouchers, setVouchers] = useKept<Voucher[]>('vouchers', []);
   /** 備忘価額0円設定の科目（確認メモ #555） */
@@ -856,6 +873,13 @@ export function DepreciationPage({ variant, accent, view, onNavigate }: Props & 
     window.scrollTo(0, 0);
   }, [view]);
   const closeAssetPage = () => setAssetModal({ open: false, asset: null, manual: false });
+  /** 登録画面から別の固定資産を開く（一覧パネル・資本的支出のリンク。確認メモ #578・#582） */
+  const openAsset = async (a: Asset) => {
+    if (a.code === assetModal.asset?.code) return;
+    if (!isMemoReplaying() && !(await askConfirm({ title: '固定資産を開く', message: <>「<b>{a.name}</b>」を開きます。<br />この画面で登録していない入力内容は破棄されます。</>, okLabel: '開く' }))) return;
+    setAssetModal({ open: true, asset: a, manual: !!a.manual });
+    setDetail(a);
+  };
   const toast = useToast();
   const isSheet = variant === 'sheet';
 
@@ -957,12 +981,28 @@ export function DepreciationPage({ variant, accent, view, onNavigate }: Props & 
               <ManualButton onClick={() => setManualOpen(true)} title="減価償却のマニュアルを開きます" style={{ marginLeft: 8 }} />
             </div>
             <button type="button" className="btn-outline" data-asset-back onClick={closeAssetPage} title="登録せずに前の画面へ戻ります" style={{ ...btn(accent), borderColor: accent, padding: '4px 12px' }}>← {displayName(view)}へ戻る</button>
+            {(() => {
+              // 資本的支出の資産は元の固定資産へ、元の固定資産は持っている資本的支出へ移れるようにする（確認メモ #580・#582）
+              const a = assetModal.asset;
+              if (!a) return null;
+              const parent = a.capexOf ? assets.find((x) => x.code === a.capexOf) : undefined;
+              const kids = assets.filter((x) => x.capexOf === a.code);
+              const chip = (x: Asset) => <button key={x.code} type="button" className="btn-outline" data-capex-link={x.code} onClick={() => openAsset(x)} title={`「${x.name}」を開きます`} style={{ padding: '2px 9px', border: '1px solid #e3c065', borderRadius: 7, background: '#fff', color: '#5c4500', fontSize: 12, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis' }}>{x.code} {x.name}</button>;
+              const tag = (s: string) => <span style={{ fontSize: 12, fontWeight: 800, padding: '2px 8px', borderRadius: 7, background: '#b7791f', color: '#fff', whiteSpace: 'nowrap' }}>{s}</span>;
+              if (!a.capexOf && !kids.length) return null;
+              return (
+                <span data-capex-info style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '3px 8px', borderRadius: 9, background: '#fff6d6', border: '1px solid #e3c065', minWidth: 0, flexWrap: 'wrap' }}>
+                  {a.capexOf ? <>{tag('資本的支出')}<span style={{ fontSize: 12, color: '#5c4500' }}>元の固定資産</span>{parent ? chip(parent) : <span style={{ fontSize: 12 }}>{a.capexOf}</span>}</> : null}
+                  {kids.length > 0 && <>{tag(`資本的支出あり ${kids.length} 件`)}{kids.map(chip)}</>}
+                </span>
+              );
+            })()}
             <HelpTip style={{ marginLeft: 'auto' }} text="右の「一覧パネル」で、登録済みの固定資産・備品を確認できます" />
           </div>
-          <AssetForm key={assetFormKey} zeroMemo={zeroMemo} accent={accent} asset={assetModal.asset} manual={assetModal.manual} dispCalc={dispCalc} onAddCapex={addCapex} sortItems={sortItems} nextCode={String(assets.reduce((m, a) => Math.max(m, Number(a.code) < 10000 ? Number(a.code) : 0), 0) + 1).padStart(5, '0')} images={images} onSave={saveAsset} onCancel={closeAssetPage} onReport={openReport} onLog={(code) => openLog('資産', code)} onImage={(code, name) => setImgTarget({ key: 'A:' + code, title: `資産画像：${name || code}` })} toast={toast.show} />
+          <AssetForm key={assetFormKey + ':' + (assetModal.asset?.code ?? '')} capexTint={!!assetModal.asset?.capexOf} zeroMemo={zeroMemo} accent={accent} asset={assetModal.asset} manual={assetModal.manual} dispCalc={dispCalc} onAddCapex={addCapex} sortItems={sortItems} nextCode={String(assets.reduce((m, a) => Math.max(m, Number(a.code) < 10000 ? Number(a.code) : 0), 0) + 1).padStart(5, '0')} images={images} onSave={saveAsset} onCancel={closeAssetPage} onReport={openReport} onLog={(code) => openLog('資産', code)} onImage={(code, name) => setImgTarget({ key: 'A:' + code, title: `資産画像：${name || code}` })} toast={toast.show} />
         </div>
       )}
-      {assetModal.open && <AssetListPanel accent={accent} assets={assets} equips={equips} collapsed={panelCollapsed} onToggle={togglePanel} top={pageTop} currentCode={assetModal.asset?.code} />}
+      {assetModal.open && <AssetListPanel accent={accent} assets={assets} equips={equips} collapsed={panelCollapsed} onToggle={togglePanel} top={pageTop} currentCode={assetModal.asset?.code} onOpenAsset={openAsset} onOpenEquip={setEquipEdit} />}
       <div style={{ width: '100%', maxWidth: isSheet || detailWide ? 'none' : 1320, ...card, display: assetModal.open ? 'none' : 'flex', flexDirection: 'column' }}>
         {/* 見出し＋主要アクション */}
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '18px 22px 12px', flexWrap: 'wrap' }}>
@@ -970,7 +1010,9 @@ export function DepreciationPage({ variant, accent, view, onNavigate }: Props & 
             <div style={{ fontFamily: "'Zen Kaku Gothic New', sans-serif", fontWeight: 700, fontSize: isSheet ? 17 : 21 }}>
               {displayName(view)}
               <ManualButton onClick={() => setManualOpen(true)} title="減価償却のマニュアルを開きます" style={{ marginLeft: 8 }} />
-              {!assetModal.open && <TitleBack accent={accent} />}
+              {!assetModal.open && (depOnly
+                ? view !== '減価償却' && <TitleBack accent={accent} spec={{ from: 'ホーム', onBack: () => onNavigate('減価償却'), hint: 'ホーム（減価償却の機能一覧）へ戻ります' }} />
+                : <TitleBack accent={accent} />)}
             </div>
           </div>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -1024,15 +1066,15 @@ export function DepreciationPage({ variant, accent, view, onNavigate }: Props & 
               <SelectionBar count={sel.size} unit="件" hint={<HelpTip text="行頭のチェックで追加・解除します" />} style={{ padding: '8px 22px', borderTop: '1px solid #f3e3a0' }} onClear={() => setSel(new Set())} actions={<><button type="button" onClick={() => { setTab('disposal'); }} style={uiBtn('#5b6773', false, true)}>除却・売却・移管へ</button><button type="button" onClick={deleteSel} style={uiBtn('#c0392b', true, true)}>削除</button></>} />
               <ListScroll>
                 <table className="dense-table" data-asset-table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                  <thead><tr><th style={{ ...TH, width: 36 }}><input type="checkbox" checked={list.length > 0 && list.every((a) => sel.has(a.code))} onChange={(e) => setSel(e.target.checked ? new Set(list.map((a) => a.code)) : new Set())} /></th>{([['状態', 'status'], ['コード', 'code'], ['固定資産名称', 'name'], ['科目', 'account'], ['取得年月日', 'acquired']] as const).map(([l, k]) => <SortTh key={k} label={l} k={k} sort={assetSort} onSort={setAssetSort} />)}{([['耐用', 'life'], ['取得価額', 'cost'], ['期首帳簿価額', 'opening'], ['当期償却額', 'dep'], ['期末帳簿価額', 'closing']] as const).map(([l, k]) => <SortTh key={k} label={l} k={k} sort={assetSort} onSort={setAssetSort} right />)}</tr></thead>
+                  <thead><tr><th style={{ ...TH, width: 36 }}><input type="checkbox" checked={list.length > 0 && list.every((a) => sel.has(a.code))} onChange={(e) => setSel(e.target.checked ? new Set(list.map((a) => a.code)) : new Set())} /></th>{([['状態', 'status'], ['コード', 'code'], ['固定資産名称', 'name'], ['科目', 'account'], ['取得年月日', 'acquired']] as const).map(([l, k]) => <SortTh key={k} label={l} k={k} sort={assetSort} onSort={setAssetSort} />)}{([['耐用', 'life'], ['取得価額', 'cost'], ['期首帳簿価額', 'opening'], ['当期償却額', 'dep'], ['期末帳簿価額', 'closing']] as const).map(([l, k]) => <SortTh key={k} label={l} k={k} sort={assetSort} onSort={setAssetSort} right />)}<th style={{ ...TH, width: 44, textAlign: 'center' }}>編集</th></tr></thead>
                   <tbody>
-                    {list.length === 0 && <tr><td colSpan={11} style={{ ...TD, textAlign: 'center', color: '#9aa5b1', padding: 40 }}>該当する固定資産がありません。</td></tr>}
+                    {list.length === 0 && <tr><td colSpan={12} style={{ ...TD, textAlign: 'center', color: '#9aa5b1', padding: 40 }}>該当する固定資産がありません。</td></tr>}
                     {list.map((a) => {
                       const dep = annualOf(a);
                       const on = detail?.code === a.code;
                       return (
-                        <tr key={a.code} onClick={() => setDetail(a)} className="menu-sub" style={{ cursor: 'pointer', background: on ? '#eef2f6' : sel.has(a.code) ? '#fff8e6' : 'transparent' }}>
-                          <td style={TD} onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.has(a.code)} onChange={() => toggleSel(a.code)} /></td>
+                        <tr key={a.code} data-asset-row={a.code} data-capex-row={a.capexOf || undefined} onClick={() => setDetail(a)} onDoubleClick={() => { setDetail(a); setAssetModal({ open: true, asset: a, manual: !!a.manual }); }} title="ダブルクリックで編集します" className="menu-sub" style={{ cursor: 'pointer', background: on ? '#eef2f6' : sel.has(a.code) ? '#fff8e6' : a.capexOf ? CAPEX_BG : 'transparent' }}>
+                          <td style={{ ...TD, boxShadow: a.capexOf ? CAPEX_LINE : undefined }} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.has(a.code)} onChange={() => toggleSel(a.code)} /></td>
                           <td style={TD}><span data-asset-status={shownStatus(a)} title={statusTitle(a)} style={statusStyle(shownStatus(a))}>{shownStatus(a)}</span></td>
                           <td style={{ ...TD, fontVariantNumeric: 'tabular-nums', color: '#7a8794' }}>{a.code}</td>
                           <td style={{ ...TD, fontWeight: 600 }}>
@@ -1057,6 +1099,7 @@ export function DepreciationPage({ variant, accent, view, onNavigate }: Props & 
                           <td style={NUM}>{yen(a.opening)}</td>
                           <td style={{ ...NUM, color: dep ? '#b0426a' : '#9aa5b1' }}>{dep ? yen(dep) : '—'}</td>
                           <td style={{ ...NUM, fontWeight: 700 }}>{yen(a.opening - dep - decreaseOf(a))}</td>
+                          <td style={{ ...TD, textAlign: 'center', padding: '4px 6px' }} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}><IconButton icon="edit" label="編集" above size={28} color="#3d4a57" data-asset-edit={a.code} onClick={() => { setDetail(a); setAssetModal({ open: true, asset: a, manual: !!a.manual }); }} /></td>
                         </tr>
                       );
                     })}
@@ -1221,7 +1264,7 @@ function AssetDetail({ accent, asset, imageSrc, onClose, onEdit, onPrint, onDele
 }
 
 /* ================= 固定資産登録 ================= */
-function AssetForm({ zeroMemo = [], accent, asset, manual, dispCalc, capexFor, onAddCapex, onReset, sortItems, nextCode, images, onSave, onCancel, onReport, onLog, onImage, toast }: { /** 備忘価額0円設定の科目（確認メモ #555） */ zeroMemo?: string[]; accent: string; asset: Asset | null; manual: boolean; dispCalc: DispCalc; /** 資本的支出の登録画面として開く */ capexFor?: { kind: CapexKind; parent: Asset }; onAddCapex?: (a: Asset) => void; /** 変更リセット（資本的支出の登録画面） */ onReset?: () => void; sortItems: SortItem[]; nextCode: string; /** 資産画像（資産コードごと）。新規の登録でも、入力中の資産コードの画像を枠に出す（確認メモ #540） */ images?: Record<string, string>; onSave: (a: Asset, note?: string, next?: boolean) => void; onCancel: () => void; onReport: (name: string, single?: Asset) => void; onLog: (code: string) => void; onImage: (code: string, name: string) => void; toast: (m: string) => void }) {
+function AssetForm({ capexTint = false, zeroMemo = [], accent, asset, manual, dispCalc, capexFor, onAddCapex, onReset, sortItems, nextCode, images, onSave, onCancel, onReport, onLog, onImage, toast }: { /** 資本的支出の資産を開いたとき：資本的支出の登録画面と同じ色にする（確認メモ #580） */ capexTint?: boolean; /** 備忘価額0円設定の科目（確認メモ #555） */ zeroMemo?: string[]; accent: string; asset: Asset | null; manual: boolean; dispCalc: DispCalc; /** 資本的支出の登録画面として開く */ capexFor?: { kind: CapexKind; parent: Asset }; onAddCapex?: (a: Asset) => void; /** 変更リセット（資本的支出の登録画面） */ onReset?: () => void; sortItems: SortItem[]; nextCode: string; /** 資産画像（資産コードごと）。新規の登録でも、入力中の資産コードの画像を枠に出す（確認メモ #540） */ images?: Record<string, string>; onSave: (a: Asset, note?: string, next?: boolean) => void; onCancel: () => void; onReport: (name: string, single?: Asset) => void; onLog: (code: string) => void; onImage: (code: string, name: string) => void; toast: (m: string) => void }) {
   const [f, setF] = useState({
     code: asset?.code ?? nextCode,
     sort: sortFor(sortItems, asset?.account ?? capexFor?.parent.account ?? '器具及び備品'),
@@ -1493,7 +1536,7 @@ function AssetForm({ zeroMemo = [], accent, asset, manual, dispCalc, capexFor, o
   const numIn: CSSProperties = { ...input, textAlign: 'right', fontVariantNumeric: 'tabular-nums' };
   const lbl: CSSProperties = { fontSize: 12, fontWeight: 700, color: '#8290a0', marginBottom: 3, display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
   const sec: CSSProperties = { fontSize: 12, fontWeight: 800, color: '#b7791f', background: '#fff7dc', display: 'inline-block', padding: '2px 8px', borderRadius: 6, marginBottom: 6 };
-  const box: CSSProperties = capexFor ? { border: '1px solid #e3c065', background: '#fff6d6', borderRadius: 10, padding: 10 } : { border: '1px solid #f0c8cc', background: '#fff5f6', borderRadius: 10, padding: 10 };
+  const box: CSSProperties = capexFor || capexTint ? { border: '1px solid #e3c065', background: '#fff6d6', borderRadius: 10, padding: 10 } : { border: '1px solid #f0c8cc', background: '#fff5f6', borderRadius: 10, padding: 10 };
   const btn = (color = '#5b6773', solid = false): CSSProperties => ({ padding: '7px 12px', borderRadius: 7, border: '1px solid ' + (solid ? color : '#cfd8e0'), background: solid ? color : '#fff', color: solid ? '#fff' : color, fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' });
   /** 備忘価額・残存価額・残価保証額の欄。自動の額を手入力で書き換えた欄は黄色にする */
   const endInput = (k: EndKey, label: string, on: boolean, span = 1) => {
@@ -1578,7 +1621,7 @@ function AssetForm({ zeroMemo = [], accent, asset, manual, dispCalc, capexFor, o
   return (
     // 1600×768 で、画面全体が縦にも横にもスクロールしない配置にする。縦にスクロールするのは右の経年表示の表だけ（確認メモ #249／#250）
     //   左：入力欄と償却計算表、右：経年表示、下：帳票・計算変更などのボタンと「登録」
-    <div data-asset-form data-capex-form={capexFor ? capexFor.kind : undefined} ref={formRef} onKeyDown={onEnterNext} style={{ background: capexFor ? '#fffdf3' : undefined, flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) min(700px, 46%)', gridTemplateRows: 'minmax(0,1fr) auto' }}>
+    <div data-asset-form data-capex-form={capexFor ? capexFor.kind : undefined} ref={formRef} onKeyDown={onEnterNext} style={{ background: capexFor || capexTint ? CAPEX_BG : undefined, flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) min(700px, 46%)', gridTemplateRows: 'minmax(0,1fr) auto' }}>
       <div ref={inputsRef} style={{ padding: '12px 14px', borderRight: '1px solid #eef2f5', display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0, minHeight: 0, overflow: 'auto' }}>
         {/* 幅に余裕があるときは、取得年月日・償却開始年月日の列を1行に収まる幅にする（確認メモ #429。styles.css の asset-top-grid） */}
         <div className="asset-top-box" style={box}>
@@ -1744,7 +1787,7 @@ function AssetForm({ zeroMemo = [], accent, asset, manual, dispCalc, capexFor, o
       </div>
 
       {/* 下：帳票・計算変更などと「登録」（画面の幅いっぱいに 1 行で並べる） */}
-      <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', padding: '10px 14px', borderTop: '1px solid #eef2f5', background: capexFor ? '#fff6d6' : '#fbfcfd' }}>
+      <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', padding: '10px 14px', borderTop: '1px solid #eef2f5', background: capexFor || capexTint ? '#fff6d6' : '#fbfcfd' }}>
         {!capexFor && <>
         <span style={{ ...sec, marginBottom: 0 }}>帳票</span>
         {['個別固定資産管理台帳', '別紙３(⑧)', '固定資産管理台帳'].map((r) => <button key={r} type="button" className="btn-outline" onClick={() => { if (r !== '固定資産管理台帳' && !cost) return toast('取得価額を入力すると帳票を出力できます'); onReport(r, r === '固定資産管理台帳' ? undefined : current()); }} style={fbtn}>{r}</button>)}
