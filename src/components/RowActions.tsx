@@ -14,6 +14,7 @@ import { needsPartner } from './EntryCommon';
 import { btn, HelpTip } from './ui';
 import { deleteVoucher, getVouchers, moveSeqGroup, type Voucher } from '../store/journalStore';
 import { canEdit, canReorder, editBlockReason, isViewOnly, startKindOf, useSession, type Session } from '../store/session';
+import { confirmDepUnlink } from '../lib/depFromVoucher';
 
 const RED = '#c0392b';
 const yen = (n: number) => n.toLocaleString('ja-JP');
@@ -120,7 +121,7 @@ export function DeleteVoucherModal({ voucher, onClose, onDeleted }: { voucher: V
         </label>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span title={agree ? '' : '上のチェックを入れると削除できます'} style={{ display: 'inline-flex', cursor: agree ? undefined : 'not-allowed' }}>
-            <button type="button" data-action="削除する" aria-disabled={!agree} onClick={() => { if (!agree) return; deleteVoucher(voucher.id); onDeleted?.(voucher); onClose(); }} style={{ ...btn(RED, true), opacity: agree ? 1 : 0.4, pointerEvents: agree ? 'auto' : 'none' }}>削除する</button>
+            <button type="button" data-action="削除する" aria-disabled={!agree} onClick={async () => { if (!agree) return; if (!(await confirmDepUnlink([voucher.id], '削除'))) return; deleteVoucher(voucher.id); onDeleted?.(voucher); onClose(); }} style={{ ...btn(RED, true), opacity: agree ? 1 : 0.4, pointerEvents: agree ? 'auto' : 'none' }}>削除する</button>
           </span>
           <button type="button" autoFocus onClick={onClose} style={{ ...btn(), marginLeft: 'auto', padding: '8px 22px' }}>キャンセル</button>
         </div>

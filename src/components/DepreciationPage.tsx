@@ -35,6 +35,7 @@ import { RESERVE_IN_ITEMS, namesOf, useDepLink } from '../lib/depLink';
 import { divisionLabel, flattenDivisions, useSession, type DivisionNode } from '../store/session';
 import { isMemoReplaying } from '../memo/uiContext';
 import { BTN, DepEnvModal, FA_ACCOUNTS, FOOT, IN, IN_NUM, LBL, MethodDetailModal, USER, depByLife, detailKey, methodUses, noIme, numOf, pad2, sameDetail, sortFor, sortLabel, stamp, useDepEnv, type DispCalc, type MethodDetail, type SortItem } from './DepEnvSettings';
+import { depKept, draftProgress, draftReturnTo, draftView, dropDrafts, finishDrafts, goDraftView, linkDraft, nextDraft, peekDraft, type DepDraft } from '../lib/depFromVoucher';
 
 const yen = (n: number) => n.toLocaleString('ja-JP');
 const waToday = () => { const d = new Date(); return `令和${d.getFullYear() - 2018}年 ${d.getMonth() + 1}月${String(d.getDate()).padStart(2, ' ')}日`; };
@@ -101,6 +102,9 @@ const SUBSIDY_VOUCHERS: SubsidyVoucher[] = [
 ];
 
 /** 会計の伝票の日付（「8/20」など。1〜3月は翌年）を和暦にする */
+/** 伝票の日付（m/d）を、取得年月日の書き方（令和8年 4月 1日）にする（確認メモ #592） */
+const acquiredOf = (d: string) => { const [m, dd] = d.split('/').map(Number); if (!m || !dd) return d; const y = (m <= 3 ? THIS_FY + 1 : THIS_FY) - 2018; return `令和${y}年${String(m).padStart(2, ' ')}月${String(dd).padStart(2, ' ')}日`; };
+const draftInit = (d: DepDraft) => ({ account: d.account, name: d.name, acquired: acquiredOf(d.date), unit: d.amount });
 const journalWareki = (d: string) => { const [m, dd] = d.split('/').map(Number); if (!m || !dd) return d; const y = (m <= 3 ? THIS_FY + 1 : THIS_FY) - 2018; return `令和${y}年${m}月${dd}日`; };
 /** 国庫補助金の伝票から選ぶ。登録する金額は全額か一部を任意に入力する（確認メモ #255） */
 /* ---------- 一覧の並べ替え（確認メモ #296） ---------- */
@@ -323,7 +327,7 @@ type Tab = 'home' | 'assets' | 'equips' | 'disposal' | 'closing' | 'transfer';
 const VIEWS: Record<string, Tab> = { 減価償却: 'home', 固定資産台帳: 'assets', 備品台帳: 'equips', '除却・売却・移管': 'disposal', 決算処理: 'closing', 移管取込: 'transfer' };
 const pageOfView = (t: Tab) => Object.keys(VIEWS).find((k) => VIEWS[k] === t) ?? '減価償却';
 /** 登録した内容は、減価償却のどの画面にも、ほかの画面から戻ったときにも引き継ぐ */
-const kept = new Map<string, unknown>();
+const kept = depKept;
 function useKept<T>(key: string, init: T) {
   const [v, setV] = useState<T>(() => (kept.has(key) ? (kept.get(key) as T) : init));
   useEffect(() => { kept.set(key, v); }, [key, v]);
@@ -882,6 +886,19 @@ export function DepreciationPage({ variant, accent, view, onNavigate }: Props & 
     window.scrollTo(0, 0);
   }, [view]);
   const closeAssetPage = () => setAssetModal({ open: false, asset: null, manual: false });
+  /** 伝票から開いた登録画面（確認メモ #592）。伝票の行ごとに順に開き、登録・キャンセルのどちらでも次へ進む */
+  const [draft, setDraft] = useState<DepDraft | null>(null);
+  const openDraft = (d: DepDraft) => {
+    setDraft(d);
+    if (d.kind === '資産') { setEquipModal(false); setAssetModal({ open: true, asset: null, manual: false }); }
+    else { closeAssetPage(); setEquipEdit(null); setEquipModal(true); }
+  };
+  useEffect(() => { const d = peekDraft(); if (d && draftView(d) === view) openDraft(d); else { if (d) dropDrafts(); setDraft(null); } }, [view]);
+  const advanceDraft = () => {
+    const n = nextDraft();
+    if (!n) { setDraft(null); return; }
+    if (draftView(n) === view) openDraft(n); else goDraftView(n);
+  };
   /** 登録画面から別の固定資産を開く（一覧パネル・資本的支出のリンク。確認メモ #578・#582） */
   const openAsset = async (a: Asset) => {
     if (a.code === assetModal.asset?.code) return;
@@ -989,7 +1006,8 @@ export function DepreciationPage({ variant, accent, view, onNavigate }: Props & 
               {assetModal.manual && <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 8, background: '#fff1b8', color: '#8a6d00', verticalAlign: 'middle' }}>全項目手入力</span>}
               <ManualButton onClick={() => setManualOpen(true)} title="減価償却のマニュアルを開きます" style={{ marginLeft: 8 }} />
             </div>
-            <button type="button" className="btn-outline" data-asset-back onClick={closeAssetPage} title="登録せずに前の画面へ戻ります" style={{ ...btn(accent), borderColor: accent, padding: '4px 12px' }}>← {displayName(view)}へ戻る</button>
+            <button type="button" className="btn-outline" data-asset-back onClick={draft ? finishDrafts : closeAssetPage} title="登録せずに前の画面へ戻ります" style={{ ...btn(accent), borderColor: accent, padding: '4px 12px' }}>← {displayName(draft ? draftReturnTo() : view)}へ戻る</button>
+            {draft && <span data-draft-progress style={{ fontSize: 12, fontWeight: 800, padding: '3px 10px', borderRadius: 8, background: '#eaf5ef', color: '#1f7a52', whiteSpace: 'nowrap' }}>伝票から登録{draftProgress().total > 1 ? ` ${draftProgress().index}／${draftProgress().total}` : ''}</span>}
             {(() => {
               // 資本的支出の資産は元の固定資産へ、元の固定資産は持っている資本的支出へ移れるようにする（確認メモ #580・#582）
               const a = assetModal.asset;
@@ -1008,7 +1026,7 @@ export function DepreciationPage({ variant, accent, view, onNavigate }: Props & 
             })()}
             <HelpTip style={{ marginLeft: 'auto' }} text="右の「一覧パネル」で、登録済みの固定資産・備品を確認できます" />
           </div>
-          <AssetForm key={assetFormKey + ':' + (assetModal.asset?.code ?? '')} capexTint={!!assetModal.asset?.capexOf} zeroMemo={zeroMemo} accent={accent} asset={assetModal.asset} manual={assetModal.manual} dispCalc={dispCalc} onAddCapex={addCapex} sortItems={sortItems} nextCode={String(assets.reduce((m, a) => Math.max(m, Number(a.code) < 10000 ? Number(a.code) : 0), 0) + 1).padStart(5, '0')} images={images} onSave={saveAsset} onCancel={closeAssetPage} onReport={openReport} onLog={(code) => openLog('資産', code)} onImage={(code, name) => setImgTarget({ key: 'A:' + code, title: `資産画像：${name || code}` })} toast={toast.show} />
+          <AssetForm key={assetFormKey + ':' + (assetModal.asset?.code ?? '') + ':' + (draft ? `d${draft.voucherId}-${draftProgress().index}` : '')} draft={draft && draft.kind === '資産' && !assetModal.asset ? draftInit(draft) : undefined} capexTint={!!assetModal.asset?.capexOf} zeroMemo={zeroMemo} accent={accent} asset={assetModal.asset} manual={assetModal.manual} dispCalc={dispCalc} onAddCapex={addCapex} sortItems={sortItems} nextCode={String(assets.reduce((m, a) => Math.max(m, Number(a.code) < 10000 ? Number(a.code) : 0), 0) + 1).padStart(5, '0')} images={images} onSave={(a, note, next) => { if (draft?.kind === '資産' && !assetModal.asset) { setAssets((as) => [...as, a]); addLog('資産', a.code, `${Number(a.code)}:${a.name}`, '登録（伝票から）'); linkDraft(draft, a.code, a.name); toast.show(`固定資産「${a.name}」を登録しました`); advanceDraft(); return; } saveAsset(a, note, next); }} onCancel={draft?.kind === '資産' ? advanceDraft : closeAssetPage} onReport={openReport} onLog={(code) => openLog('資産', code)} onImage={(code, name) => setImgTarget({ key: 'A:' + code, title: `資産画像：${name || code}` })} toast={toast.show} />
         </div>
       )}
       {assetModal.open && <AssetListPanel accent={accent} assets={assets} equips={equips} collapsed={panelCollapsed} onToggle={togglePanel} top={pageTop} currentCode={assetModal.asset?.code} onOpenAsset={openAsset} onOpenEquip={setEquipEdit} />}
@@ -1147,9 +1165,9 @@ export function DepreciationPage({ variant, accent, view, onNavigate }: Props & 
       </div>
 
       <ExplainModal open={manualOpen} onClose={() => setManualOpen(false)} accent={accent} title="減価償却のマニュアル" sections={DEP_MANUAL} source="減価償却システム 操作マニュアル（要約）" width={680} />
-      <Modal open={equipModal || !!equipEdit} onClose={() => { setEquipModal(false); setEquipEdit(null); }} width={1000} title={equipEdit ? '備品の変更' : '備品の登録'}>
+      <Modal open={equipModal || !!equipEdit} onClose={() => { if (draft?.kind === '備品' && !equipEdit) { advanceDraft(); return; } setEquipModal(false); setEquipEdit(null); }} width={1000} title={equipEdit ? '備品の変更' : '備品の登録'}>
         {equipEdit && <EquipForm key={'edit' + equipEdit.code} edit={equipEdit} accent={accent} equips={equips} sortItems={sortItems} imageSrc={images} onSave={(e) => { setEquips((es) => es.map((x) => (x.code === equipEdit.code ? e : x))); addLog('備品', e.code, `${Number(e.code)}:${e.name}`, '変更'); toast.show(`備品「${e.name}」を変更しました`); setEquipEdit(null); }} onCancel={() => setEquipEdit(null)} onReport={openReport} onLog={(code) => openLog('備品', code)} onImage={(code, name) => setImgTarget({ key: 'E:' + code, title: `備品画像：${name || code}` })} toast={toast.show} />}
-        {equipModal && !equipEdit && <EquipForm accent={accent} equips={equips} sortItems={sortItems} imageSrc={images} onSave={(e) => { setEquips((es) => [...es, e]); addLog('備品', e.code, `${Number(e.code)}:${e.name}`, '登録'); toast.show(`備品「${e.name}」を登録しました`); }} onCancel={() => setEquipModal(false)} onReport={openReport} onLog={(code) => openLog('備品', code)} onImage={(code, name) => setImgTarget({ key: 'E:' + code, title: `備品画像：${name || code}` })} toast={toast.show} />}
+        {equipModal && !equipEdit && <EquipForm key={draft?.kind === '備品' ? `d${draft.voucherId}-${draftProgress().index}` : 'new'} draft={draft?.kind === '備品' ? draftInit(draft) : undefined} accent={accent} equips={equips} sortItems={sortItems} imageSrc={images} onSave={(e) => { setEquips((es) => [...es, e]); addLog('備品', e.code, `${Number(e.code)}:${e.name}`, draft?.kind === '備品' ? '登録（伝票から）' : '登録'); toast.show(`備品「${e.name}」を登録しました`); if (draft?.kind === '備品') { linkDraft(draft, e.code, e.name); setEquipModal(false); advanceDraft(); } }} onCancel={() => { if (draft?.kind === '備品') { setEquipModal(false); advanceDraft(); } else setEquipModal(false); }} onReport={openReport} onLog={(code) => openLog('備品', code)} onImage={(code, name) => setImgTarget({ key: 'E:' + code, title: `備品画像：${name || code}` })} toast={toast.show} />}
       </Modal>
 
       <DepEnvModal open={envOpen} onClose={() => setEnvOpen(false)} accent={accent} title="環境設定" />
@@ -1273,19 +1291,19 @@ function AssetDetail({ accent, asset, imageSrc, onClose, onEdit, onPrint, onDele
 }
 
 /* ================= 固定資産登録 ================= */
-function AssetForm({ capexTint = false, zeroMemo = [], accent, asset, manual, dispCalc, capexFor, onAddCapex, onReset, sortItems, nextCode, images, onSave, onCancel, onReport, onLog, onImage, toast }: { /** 資本的支出の資産を開いたとき：資本的支出の登録画面と同じ色にする（確認メモ #580） */ capexTint?: boolean; /** 備忘価額0円設定の科目（確認メモ #555） */ zeroMemo?: string[]; accent: string; asset: Asset | null; manual: boolean; dispCalc: DispCalc; /** 資本的支出の登録画面として開く */ capexFor?: { kind: CapexKind; parent: Asset }; onAddCapex?: (a: Asset) => void; /** 変更リセット（資本的支出の登録画面） */ onReset?: () => void; sortItems: SortItem[]; nextCode: string; /** 資産画像（資産コードごと）。新規の登録でも、入力中の資産コードの画像を枠に出す（確認メモ #540） */ images?: Record<string, string>; onSave: (a: Asset, note?: string, next?: boolean) => void; onCancel: () => void; onReport: (name: string, single?: Asset) => void; onLog: (code: string) => void; onImage: (code: string, name: string) => void; toast: (m: string) => void }) {
+function AssetForm({ draft, capexTint = false, zeroMemo = [], accent, asset, manual, dispCalc, capexFor, onAddCapex, onReset, sortItems, nextCode, images, onSave, onCancel, onReport, onLog, onImage, toast }: { /** 伝票から開いたときの初期値（確認メモ #592） */ draft?: { account: string; name: string; acquired: string; unit: number }; /** 資本的支出の資産を開いたとき：資本的支出の登録画面と同じ色にする（確認メモ #580） */ capexTint?: boolean; /** 備忘価額0円設定の科目（確認メモ #555） */ zeroMemo?: string[]; accent: string; asset: Asset | null; manual: boolean; dispCalc: DispCalc; /** 資本的支出の登録画面として開く */ capexFor?: { kind: CapexKind; parent: Asset }; onAddCapex?: (a: Asset) => void; /** 変更リセット（資本的支出の登録画面） */ onReset?: () => void; sortItems: SortItem[]; nextCode: string; /** 資産画像（資産コードごと）。新規の登録でも、入力中の資産コードの画像を枠に出す（確認メモ #540） */ images?: Record<string, string>; onSave: (a: Asset, note?: string, next?: boolean) => void; onCancel: () => void; onReport: (name: string, single?: Asset) => void; onLog: (code: string) => void; onImage: (code: string, name: string) => void; toast: (m: string) => void }) {
   const [f, setF] = useState({
     code: asset?.code ?? nextCode,
-    sort: sortFor(sortItems, asset?.account ?? capexFor?.parent.account ?? '器具及び備品'),
-    account: asset?.account ?? capexFor?.parent.account ?? '器具及び備品',
-    name: asset?.name ?? (capexFor ? capexFor.parent.name + 'の資本的支出' : ''),
-    acquired: asset?.acquired ?? (capexFor ? waToday() : '令和8年 4月 1日'),
+    sort: sortFor(sortItems, asset?.account ?? capexFor?.parent.account ?? draft?.account ?? '器具及び備品'),
+    account: asset?.account ?? capexFor?.parent.account ?? draft?.account ?? '器具及び備品',
+    name: asset?.name ?? (capexFor ? capexFor.parent.name + 'の資本的支出' : draft?.name ?? ''),
+    acquired: asset?.acquired ?? (capexFor ? waToday() : draft?.acquired ?? '令和8年 4月 1日'),
     life: asset ? String(asset.life) : capexFor ? String(capexFor.parent.life) : '',
     method: asset?.method ?? capexFor?.parent.method ?? '定額法',
     /** 全項目手入力の償却率（自由入力。確認メモ #302） */
     rate: asset?.rate ?? '',
     qty: asset ? String(asset.qty) : '1',
-    unit: asset ? String(Math.floor(asset.cost / Math.max(1, asset.qty))) : '',
+    unit: asset ? String(Math.floor(asset.cost / Math.max(1, asset.qty))) : draft ? String(draft.unit) : '',
     subsidy: asset ? String(asset.subsidy) : '0',
     /** うち償還補助金（補助金総合計の内数） */
     redeem: '0',
@@ -1848,10 +1866,10 @@ function AssetForm({ capexTint = false, zeroMemo = [], accent, asset, manual, di
 }
 
 /* ================= 備品登録 ================= */
-function EquipForm({ edit, accent, equips, sortItems, imageSrc, onSave, onCancel, onReport, onLog, onImage, toast }: { /** 変更する備品（なしは新規登録） */ edit?: Equip; accent: string; equips: Equip[]; sortItems: SortItem[]; imageSrc: Record<string, string>; onSave: (e: Equip) => void; onCancel: () => void; onReport: (name: string) => void; onLog: (code: string) => void; onImage: (code: string, name: string) => void; toast: (m: string) => void }) {
+function EquipForm({ draft, edit, accent, equips, sortItems, imageSrc, onSave, onCancel, onReport, onLog, onImage, toast }: { /** 伝票から開いたときの初期値（確認メモ #592） */ draft?: { account: string; name: string; acquired: string; unit: number }; /** 変更する備品（なしは新規登録） */ edit?: Equip; accent: string; equips: Equip[]; sortItems: SortItem[]; imageSrc: Record<string, string>; onSave: (e: Equip) => void; onCancel: () => void; onReport: (name: string) => void; onLog: (code: string) => void; onImage: (code: string, name: string) => void; toast: (m: string) => void }) {
   const [f, setF] = useState(() => edit
     ? { code: edit.code, sort: edit.sort ?? '', account: edit.account ?? '', name: edit.name, acquired: edit.acquired, qty: String(edit.qty ?? 1), unit: String(Math.round(edit.cost / Math.max(1, edit.qty ?? 1))), subsidy: String(edit.subsidy ?? 0), disposal: edit.disposal ?? '設定なし', disposalAmt: edit.disposalAmt ?? '', disposalDate: edit.disposalDate ?? '' }
-    : { code: String(equips.reduce((m, e) => Math.max(m, Number(e.code)), 0) + 1).padStart(5, '0'), sort: '', account: '', name: '', acquired: '令和8年 4月 1日', qty: '1', unit: '', subsidy: '0', disposal: '設定なし', disposalAmt: '', disposalDate: '' });
+    : { code: String(equips.reduce((m, e) => Math.max(m, Number(e.code)), 0) + 1).padStart(5, '0'), sort: '', account: draft?.account ?? '', name: draft?.name ?? '', acquired: draft?.acquired ?? '令和8年 4月 1日', qty: '1', unit: draft ? String(draft.unit) : '', subsidy: '0', disposal: '設定なし', disposalAmt: '', disposalDate: '' });
   const [subsidies, setSubsidies] = useState<SubsidyRow[]>([]);
   /** 補助金の登録方法（固定資産と同じ。既定は会計伝票の参照、登録した年度だけ変更できる。確認メモ #532） */
   const [subMode, setSubMode] = useState<SubMode>(edit?.subMode ?? '伝票');

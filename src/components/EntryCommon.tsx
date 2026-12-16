@@ -376,8 +376,6 @@ export const WATCHED: { key: string; label: string; test: RegExp }[] = [
   { key: 'kurii', label: '事業区分間及び拠点区分間繰入金明細書', test: /繰入/ },
 ];
 export function watchedStatement(kari: string, kashi: string) { return WATCHED.find((w) => w.test.test(kari) || w.test.test(kashi)) ?? null; }
-/** 減価償却へ連動する科目（固定資産） */
-export const isDepreciationAccount = (name: string) => /器具及び備品|建物|構築物|車輌|車両|機械及び装置/.test(name);
 
 export type IssueLevel = 'error' | 'warn';
 export type IssueField = 'kari' | 'kashi' | 'aite' | 'pair';
@@ -449,7 +447,7 @@ export function judgeEntry(x: JudgeInput, env: EnvSettings): Issue[] {
   }
 
   // 連動（減価償却・決算附属明細書）
-  if (isDepreciationAccount(kari) || isDepreciationAccount(kashi)) out.push({ level: 'warn', code: 'dep', title: '減価償却への連動があります', detail: '登録すると、続けて固定資産の登録画面が開きます。', field: isDepreciationAccount(kari) ? 'kari' : 'kashi' });
+  // 減価償却への連動は、登録のあとに「減価償却に登録しますか？」と聞く（現行と同じ。確認メモ #592）
   const w = watchedStatement(kari, kashi);
   if (w) out.push({ level: 'warn', code: 'stmt', title: `${w.label}への連動があります`, detail: '登録すると、続けて明細書への登録画面が開きます。', field: w.test.test(kari) ? 'kari' : 'kashi' });
   return out;

@@ -24,6 +24,7 @@ import { canEdit, editBlockReason, fusenLabel, useSession, isViewOnly } from '..
 import { canEnterVoucher, entryBlockReason } from '../lib/entryDivision';
 import { matchPeriod, type Period } from '../lib/period';
 import type { MonthFilter } from '../types';
+import { confirmDepUnlink, offerDepRegister } from '../lib/depFromVoucher';
 
 const BLUE = '#2c5f9e';
 const PINK = '#b0426a';
@@ -96,7 +97,7 @@ export function DeleteVoucherModal({ rows, onClose, onDeleted, onCancel, multi, 
         {!ok && <Notice tone="warn">{blockReason}</Notice>}
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
           <button type="button" className="ef-act" data-delete-back autoFocus onClick={onCancel ?? onClose} style={btn()}>削除しないで戻る</button>
-          <button type="button" className="ef-act" disabled={!ok} title={ok ? undefined : blockReason} onClick={() => { rows.forEach((r) => { deleteVoucher(r.id); setPartner(r.id, ''); }); onDeleted?.(); onClose(); }} style={btn('#c0392b', true)}>{multi ? `選択した ${rows.length} 行を削除する` : `この伝票を削除する（${rows.length} 行）`}</button>
+          <button type="button" className="ef-act" disabled={!ok} title={ok ? undefined : blockReason} onClick={async () => { if (!(await confirmDepUnlink(rows.map((r) => r.id), '削除'))) return; rows.forEach((r) => { deleteVoucher(r.id); setPartner(r.id, ''); }); onDeleted?.(); onClose(); }} style={btn('#c0392b', true)}>{multi ? `選択した ${rows.length} 行を削除する` : `この伝票を削除する（${rows.length} 行）`}</button>
         </div>
       </div>
     </Modal>
@@ -370,7 +371,7 @@ export function EditVoucherModal({ voucher, onClose, accent, returnTo, entry }: 
   const taxKindOf = (r: EditRow, side: 'kari' | 'kashi') => (side === 'kari' ? r.kariTax || taxDefaultOf(r.kari) : r.kashiTax || taxDefaultOf(r.kashi));
   const taxBase = (r: EditRow, side: 'kari' | 'kashi') => toNum(side === 'kashi' && isTr ? r.kashiAmount : r.amount);
 
-  const save = (confirmed: boolean) => {
+  const save = async (confirmed: boolean) => {
     if (!st0 || !editable) return;
     // 金額欄の Enter で追加したまま何も入力していない行は、登録の対象にしない（確認メモ #264）
     const kept = st0.rows.filter((r) => r.id != null || !blankRow(r));
@@ -402,6 +403,8 @@ export function EditVoucherModal({ voucher, onClose, accent, returnTo, entry }: 
     if (isTr && total !== kashiTotal) { setMsg({ tone: 'error', text: `借方合計と貸方合計が一致していません（差額 ${Math.abs(total - kashiTotal).toLocaleString('ja-JP')} 円）。` }); return; }
     if (hasError(allIssues)) { setMsg({ tone: 'error', text: '登録できない仕訳があります。赤い表示の内容を確認してください。' }); return; }
     if (hasWarn(allIssues) && !confirmed) { setMsg({ tone: 'info', text: '確認が必要な内容があります。黄色の表示を確認し、「確認して登録」を押してください。' }); focusId('ed-confirm'); return; }
+    // 伝票から減価償却に登録した資産があるときは、削除してよいか聞く。キャンセルなら訂正しない（確認メモ #592）
+    if (!(await confirmDepUnlink(st.ids, '訂正'))) return;
     const date = `${em.month}/${dd}`;
     const keep = st.rows.filter((r) => r.id != null).map((r) => r.id as number);
     st.ids.filter((id) => !keep.includes(id)).forEach((id) => { deleteVoucher(id); setPartner(id, ''); });
@@ -435,6 +438,7 @@ export function EditVoucherModal({ voucher, onClose, accent, returnTo, entry }: 
     });
     applyOrder(ids);
     ids.forEach((id, k) => setPartner(id, partners[k]));
+    void offerDepRegister(getVouchers().filter((v) => ids.includes(v.id)));
     const items = statementItems(date, st.service, st.rows.map((r) => ({ kari: st.shared ? st.kari : r.kari, kashi: st.shared ? st.kashi : r.kashi, tekiyo: r.tekiyo, amount: toNum(r.amount) || (isTr ? toNum(r.kashiAmount) : 0) })));
     if (items.length) { setDirty(false); stmt.start(items); return; }
     onClose();

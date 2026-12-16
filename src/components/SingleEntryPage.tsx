@@ -21,6 +21,7 @@ import { useEntryDivision } from '../lib/entryDivision';
 import { inPeriod, type Period } from '../lib/period';
 import type { FormState, JournalEntry } from '../types';
 import { HelpTip, IconButton } from './ui';
+import { confirmDepUnlink, offerDepRegister } from '../lib/depFromVoucher';
 
 const PINK = '#b0426a';
 const BLUE = '#2c5f9e';
@@ -170,6 +171,7 @@ export function SingleEntryPage({ variant, accent, onNavigate }: Props) {
     setAite('');
     toast.show('伝票を登録しました');
     stmt.start(statementItems(date, division, [{ kari: f.kariKamoku, kashi: f.kashiKamoku, tekiyo: f.tekiyo, amount: toNum(f.amount) }]));
+    void offerDepRegister([stored]);
   };
 
   const tools = useEntryTools({
@@ -219,8 +221,11 @@ export function SingleEntryPage({ variant, accent, onNavigate }: Props) {
   const ro = !tools.editable;
 
   // 訂正：行を入力欄に戻す（一覧の行ごとの「訂正」）
-  const edit = (e: JournalEntry) => {
+  const edit = async (e: JournalEntry) => {
     if (ro) return;
+    // 伝票から減価償却に登録した資産があるときは、削除してよいか聞く（確認メモ #592）
+    const sid = meta[e.id]?.storeId;
+    if (sid != null && !(await confirmDepUnlink([sid], '訂正'))) return;
     const [m, d] = e.date.split('/');
     const mt = meta[e.id];
     const k = entryDateOfKey(monthFieldOf(m ?? '', e.term));
@@ -236,11 +241,12 @@ export function SingleEntryPage({ variant, accent, onNavigate }: Props) {
     toast.show('伝票を入力欄に戻しました。修正して登録してください');
   };
   // 削除（一覧の行ごとの「削除」。確認のあとに削除）
-  const doDelete = () => {
+  const doDelete = async () => {
     const e = delTarget;
     setDelTarget(null);
     if (!e) return;
     const mt = meta[e.id];
+    if (mt?.storeId != null && !(await confirmDepUnlink([mt.storeId], '削除'))) return;
     if (mt?.storeId != null) deleteVoucher(mt.storeId);
     v.removeEntry(e.id);
     toast.show('伝票を削除しました');

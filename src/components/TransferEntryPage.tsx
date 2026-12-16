@@ -18,11 +18,12 @@ import { BudgetGraphModal, BudgetHintLive, EntryConfirmModal, EntryDivisionField
 import { judgeTorihiki } from '../lib/accounts';
 import { ComboField, ENTRY_MONTH_HELP, EntryMonthNote, EntryStyles, parseEntryDate, useEntryYear, ENTRY_DATE_RANGE, ENTRY_YEAR_HELP, isIme, FundAccountLine, PAPER, PaperBox, PaperDate, PaperStyles, PaperTitle, fieldMessage, fieldState, fmtNum, focusId, hasError, hasWarn, isInternalAccount, watchedStatement, judgeEntry, needsPartner, onEnter, scopeStyle, setPartner, toNum, type FundMode, type FusenColor, type Issue, FusenTab, VoucherMarks } from './EntryCommon';
 import { useWidePanel } from './WidePanel';
-import { addVoucher, updateVoucher } from '../store/journalStore';
+import { addVoucher, updateVoucher, type Voucher } from '../store/journalStore';
 import { setSession, useSession } from '../store/session';
 import { useEntryDivision } from '../lib/entryDivision';
 import { TAX_OPTS, taxAmountOf, taxDefaultOf } from '../lib/transferTax';
 import { HelpTip, IconButton } from './ui';
+import { offerDepRegister } from '../lib/depFromVoucher';
 
 const PINK = '#b0426a';
 const BLUE = '#2c5f9e';
@@ -205,6 +206,7 @@ export function TransferEntryPage({ variant, accent, single, onNavigate }: Props
     const date = `${em.month}/${dn}`;
     let no: string | undefined;
     let seq: number | undefined;
+    const storedList: Voucher[] = [];
     used.forEach((r) => {
       const ka = toNum(r.kariAmt);
       const sa = single ? ka : toNum(r.kashiAmt);
@@ -226,6 +228,7 @@ export function TransferEntryPage({ variant, accent, single, onNavigate }: Props
       });
       no = stored.no;
       seq = stored.seq;
+      storedList.push(stored);
       if (flags.check || flags.fusen) updateVoucher(stored.id, { check: flags.check, fusen: flags.fusen });
       if (rowPartner) setPartner(stored.id, single ? r.aite ?? '' : aite);
     });
@@ -233,6 +236,7 @@ export function TransferEntryPage({ variant, accent, single, onNavigate }: Props
     toast.show(`${title}を登録しました（${used.length}行）`);
     // 振替伝票形式は、明細書へ連動する側の金額（借方科目なら借方金額）で登録する
     stmt.start(statementItems(date, service, used.map((r) => { const ka = toNum(r.kariAmt), sa = single ? ka : toNum(r.kashiAmt); return { kari: r.kari, kashi: r.kashi, tekiyo: r.tekiyo, amount: single ? ka : watchedStatement(r.kari, '') ? ka : sa }; })));
+    void offerDepRegister(storedList);
     focusId(fid(0, 'ka'));
   };
 

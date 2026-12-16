@@ -44,7 +44,7 @@ export function ConfirmHost() {
             <span aria-hidden="true" style={{ flex: 'none', width: 48, height: 48, borderRadius: 24, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: req.danger ? '#fdecea' : '#eaf5ef', color }}>
               <Icon name={req.danger ? 'alert' : 'approve'} size={24} />
             </span>
-            <div style={{ fontSize: 16, lineHeight: 1.85, color: '#22303c', paddingTop: 8 }}>{req.message}</div>
+            <div style={{ fontSize: 16, lineHeight: 1.85, color: '#22303c', paddingTop: 8, whiteSpace: 'pre-line' }}>{req.message}</div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
             <button type="button" autoFocus onClick={() => done(false)} style={{ ...btn(), padding: '10px 22px', fontSize: 15 }}>{req.cancelLabel ?? 'キャンセル'}</button>

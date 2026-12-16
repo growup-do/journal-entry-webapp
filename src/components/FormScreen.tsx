@@ -11,7 +11,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { DivisionPicker } from './DivisionPicker';
 import { FiscalYearBanner } from './FiscalYearPage';
 import { BudgetGraphModal, BudgetHintLive, EntryConfirmModal, EntryDivisionField, SpecialAmountModal, TorihikiBadge, statementItems, useEntryTools, useStatementFlow } from './EntryExtras';
-import { ComboField, ENTRY_MONTH_HELP, EntryMonthNote, EntryStyles, isIme, FieldLabel, FundAccountLine, PAPER, PaperBox, PaperDate, PaperStyles, PaperTitle, parseEntryDate, useEntryYear, ENTRY_DATE_RANGE, ENTRY_YEAR_HELP, INTERNAL_SIDES, autoInternalSide, isSpecialParent, specialChildrenOf, type InternalSide, fieldMessage, fieldState, fmtNum, focusId, hasError, isDepreciationAccount, judgeEntry, needsPartner, onEnter, scopeStyle, setPartner, toNum, type FundMode, type FusenColor, FusenTab, VoucherMarks } from './EntryCommon';
+import { ComboField, ENTRY_MONTH_HELP, EntryMonthNote, EntryStyles, isIme, FieldLabel, FundAccountLine, PAPER, PaperBox, PaperDate, PaperStyles, PaperTitle, parseEntryDate, useEntryYear, ENTRY_DATE_RANGE, ENTRY_YEAR_HELP, INTERNAL_SIDES, autoInternalSide, isSpecialParent, specialChildrenOf, type InternalSide, fieldMessage, fieldState, fmtNum, focusId, hasError, judgeEntry, needsPartner, onEnter, scopeStyle, setPartner, toNum, type FundMode, type FusenColor, FusenTab, VoucherMarks } from './EntryCommon';
 import { WIDE_TAB_SPACE, WIDE_WIDTH, WidePanel, usePanelPush, useWidePanel } from './WidePanel';
 import { ToastView, useToast } from './Toast';
 import { judgeTorihiki, metaOf } from '../lib/accounts';
@@ -29,6 +29,7 @@ import { Footer } from './Footer';
 import { HelpTip, IconButton } from './ui';
 import { BackButton, BackNavContext } from './BackNav';
 import { BackToTop } from './ListScroll';
+import { offerDepRegister, setDepNav } from '../lib/depFromVoucher';
 
 const GREEN = '#1f7a52';
 const GREEN_RGB = '31,122,82';
@@ -103,6 +104,8 @@ export function FormScreen({ page, onNavigate, onLogout }: Props) {
   }, [page]);
   const pageNav = useCallback((label: string) => { pendingFrom.current = page; backing.current = false; onNavigate(label); }, [page, onNavigate]);
   const menuNav = (label: string) => { pendingFrom.current = null; backing.current = false; onNavigate(label); };
+  // 伝票から減価償却の登録画面へ移る・戻るときに使う（確認メモ #592）
+  useEffect(() => { setDepNav(menuNav, page); });
   const backFrom = backStack.length ? backStack[backStack.length - 1] : null;
   const goBack = useCallback(() => { if (!backFrom) return; pendingFrom.current = null; backing.current = true; onNavigate(backFrom); }, [backFrom, onNavigate]);
   const claim = useCallback((on: boolean) => setClaimed((n) => n + (on ? 1 : -1)), []);
@@ -360,10 +363,10 @@ function VoucherEntry({ onNavigate, topOffset }: { onNavigate: (label: string) =
     });
     setHi(ids);
     const sum = list.reduce((s, r) => s + toNum(r.amount), 0);
-    const dep = isDepreciationAccount(kari) || isDepreciationAccount(kashi);
     stmt.start(statementItems(date, division, list.map((r) => ({ kari, kashi, tekiyo: r.tekiyo.trim(), amount: toNum(r.amount) }))));
     reset(sess.input.keepLast);
-    toast.show(`伝票No ${no}（${list.length} 行・合計 ${sum.toLocaleString('ja-JP')} 円）を登録しました${dep ? '。固定資産の登録は「減価償却」メニューで行ってください' : ''}`);
+    toast.show(`伝票No ${no}（${list.length} 行・合計 ${sum.toLocaleString('ja-JP')} 円）を登録しました`);
+    void offerDepRegister(getVouchers().filter((v) => ids.includes(v.id)));
     // 科目を残す設定のときは、次の伝票の1行目（摘要）から続けて入力できるようにする
     focusId(sess.input.keepLast ? 'fe-tek-0' : 'fe-month');
   };
