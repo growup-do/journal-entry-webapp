@@ -14,14 +14,24 @@ import { PrintOutDialog } from './PrintOutDialog';
 import { ToastView, useToast } from './Toast';
 import { Notice, PrintIcon, SettingsShell, TabStrip, btn, card, lbl, tabBtn } from './ui';
 import { WAMNET_ITEMS, WamnetDialog, type WamnetItem } from './WamnetDialog';
-import { CATS, condOk, localizeReports, subsOf, type ReportDef } from './printCatalog';
+import { CATS, REPORTS as ALL_REPORTS, condOk, localizeReports, subsOf, type ReportDef } from './printCatalog';
 import { displayName } from '../data';
-import { useSession } from '../store/session';
+import { setSession, useSession } from '../store/session';
 
 const tag = (label: string, bg: string, fg: string, title?: string): ReactNode => <span title={title} style={{ fontSize: 12, fontWeight: 800, padding: '2px 8px', borderRadius: 8, background: bg, color: fg, whiteSpace: 'nowrap' }}>{label}</span>;
 
 /** 最後に開いていた中区分と帳票（ほかの画面へ移ってから「← 帳票の印刷へ戻る」で戻ったときに、同じ帳票を開く） */
 const lastView: { cat: string | null; curOf: Record<string, string> } = { cat: null, curOf: {} };
+const OPEN_EVENT = 'print-open-report';
+/** お気に入り帳票から、帳票の印刷のその帳票を開く（確認メモ #591）。画面を開く前に呼ぶと、開いたときにその帳票を選ぶ */
+export function openReport(id: string) {
+  const r = ALL_REPORTS.find((x) => x.id === id);
+  if (!r) return;
+  lastView.cat = r.cat;
+  lastView.curOf = { ...lastView.curOf, [r.cat]: id };
+  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: id }));
+}
+const STAR_CSS = '[data-report-row]:hover [data-report-star],[data-report-star]:focus-visible{opacity:1!important}[data-report-star]:not([data-on]):hover{color:#9aa5b1!important}';
 
 export function PrintCenterPage({ variant, accent, onNavigate, initialCat }: { variant: 'form' | 'sheet'; accent: string; onNavigate?: (label: string) => void; /** 最初に開く中区分（旧「別紙」の画面キーから来たとき） */ initialCat?: string }) {
   const s = useSession();
@@ -30,6 +40,14 @@ export function PrintCenterPage({ variant, accent, onNavigate, initialCat }: { v
   /** 中区分ごとに最後に選んだ帳票 */
   const [curOf, setCurOf] = useState<Record<string, string>>(() => ({ ...lastView.curOf }));
   useEffect(() => { lastView.cat = cat; lastView.curOf = curOf; }, [cat, curOf]);
+  // この画面を開いたままお気に入り帳票を選んだとき
+  useEffect(() => {
+    const h = () => { if (lastView.cat) setCat(lastView.cat); setCurOf({ ...lastView.curOf }); };
+    window.addEventListener(OPEN_EVENT, h);
+    return () => window.removeEventListener(OPEN_EVENT, h);
+  }, []);
+  const favs = s.favReports ?? [];
+  const toggleFav = (id: string) => setSession({ favReports: favs.includes(id) ? favs.filter((x) => x !== id) : [...favs, id] });
   const [showAll, setShowAll] = useState(false);
   const [preview, setPreview] = useState<{ title: string; opts: { from: string; to: string; output: string; hideZero?: boolean } } | null>(null);
   const [wamnet, setWamnet] = useState<WamnetItem | null>(null);
@@ -58,6 +76,7 @@ export function PrintCenterPage({ variant, accent, onNavigate, initialCat }: { v
       <button type="button" className="btn-outline" data-print-batch onClick={() => setPickOpen(true)} title="分類をまたいで帳票を選び、一度に出力します（旧「一括印刷」）" style={{ ...btn(accent), display: 'inline-flex', alignItems: 'center', gap: 6 }}><PrintIcon />まとめて印刷</button>
     </>}>
       <ToastView msg={toast.msg} />
+      <style>{STAR_CSS}</style>
       {/* 中区分 */}
       {/* 中区分はタブ（減価償却ページのタブと同じ形）。スクロールバーは出さず、幅が足りないときは折り返す（確認メモ #502） */}
       <TabStrip aria-label="帳票の分類" data-print-cats accent={accent} style={{ flexWrap: 'wrap' }}>
@@ -85,11 +104,16 @@ export function PrintCenterPage({ variant, accent, onNavigate, initialCat }: { v
                     const on = r.id === cur?.id;
                     const fine = ok(r);
                     const st = !fine ? { label: '条件外', bg: '#f1f4f6', fg: '#9aa5b1' } : r.wamnet ? { label: r.note ?? '設定', bg: '#eef2f6', fg: '#3d4a56' } : null;
+                    const fav = favs.includes(r.id);
                     return (
-                      <button key={r.id} type="button" data-report={r.id} onClick={() => setCurOf((m) => ({ ...m, [cat]: r.id }))} aria-current={on ? 'true' : undefined} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, width: '100%', textAlign: 'left', padding: '7px 8px', border: 'none', borderRadius: 8, background: on ? accent : 'transparent', color: on ? '#fff' : fine ? '#22303c' : '#9aa5b1', fontFamily: 'inherit', cursor: 'pointer', marginBottom: 1 }}>
+                      // 帳票名の横の ★ でお気に入り帳票に登録する（未登録の ★ はマウスを載せると出る。確認メモ #591）
+                      <div key={r.id} data-report-row style={{ display: 'flex', alignItems: 'flex-start', gap: 2 }}>
+                      <button type="button" data-report={r.id} onClick={() => setCurOf((m) => ({ ...m, [cat]: r.id }))} aria-current={on ? 'true' : undefined} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, width: '100%', textAlign: 'left', padding: '7px 8px', border: 'none', borderRadius: 8, background: on ? accent : 'transparent', color: on ? '#fff' : fine ? '#22303c' : '#9aa5b1', fontFamily: 'inherit', cursor: 'pointer', marginBottom: 1 }}>
                         <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: on ? 700 : 500, lineHeight: 1.45 }}>{r.name}{r.note && !r.wamnet && <span style={{ display: 'block', fontSize: 12, fontWeight: 500, opacity: 0.8 }}>{r.note}</span>}</span>
                         {st && <span style={{ flex: 'none', fontSize: 12, fontWeight: 800, padding: '1px 6px', borderRadius: 6, background: on ? 'rgba(255,255,255,.22)' : st.bg, color: on ? '#fff' : st.fg, marginTop: 2 }}>{st.label}</span>}
                       </button>
+                      <button type="button" data-report-star={r.id} data-on={fav || undefined} onClick={() => { toggleFav(r.id); toast.show(fav ? 'お気に入り帳票から外しました' : 'お気に入り帳票に追加しました'); }} aria-pressed={fav} aria-label={(fav ? 'お気に入り帳票から外す：' : 'お気に入り帳票に追加：') + r.name} title={fav ? 'お気に入り帳票から外します' : 'お気に入り帳票に追加します'} style={{ flex: 'none', width: 24, height: 24, marginTop: 6, padding: 0, border: 'none', borderRadius: 6, background: 'transparent', color: fav ? '#d9a520' : '#c5cbd1', fontSize: 16, lineHeight: 1, cursor: 'pointer', fontFamily: 'inherit', opacity: fav ? 1 : 0, transition: 'opacity .12s, color .12s' }}>★</button>
+                      </div>
                     );
                   })}
                 </div>

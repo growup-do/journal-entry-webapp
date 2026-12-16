@@ -345,6 +345,8 @@ export interface Session {
   treeRev?: number;
   merges: { name: string; members: string[] }[];
   favorites: string[];
+  /** お気に入り帳票（帳票の印刷の帳票 id。確認メモ #591） */
+  favReports: string[];
   env: EnvSettings;
   input: InputSettings;
   print: PrintCommon;
@@ -402,16 +404,17 @@ export const HOME_SECTIONS = [
   // 預金残高は「推移・分析」へ（確認メモ #149）、お知らせはヘッダーのベルへ（#151）移したので、ここでは選ばない
   // 調査・チェック（仕訳数／日次調査／決算調査）は、機能一覧と左のメニューの「調査・チェック」から開く（確認メモ #242・#566）
   // お気に入りメニューの枠は、機能一覧の星で登録済みが分かるようになったのでなくした（左のメニュー列の「お気に入りメニュー」は残す）
-  { key: 'faq', label: 'よくある質問（FAQ）', note: '操作で迷ったときの質問と回答' },
+  // よくある質問はヘッダーのアイコンから開く（確認メモ #585）ので、ここでは選ばない
   { key: 'banners', label: 'バナー', note: 'ご案内の画像' },
 ] as const;
 export type HomeSectionKey = (typeof HOME_SECTIONS)[number]['key'];
-const DEFAULT_HOME_SECTIONS: Record<HomeSectionKey, boolean> = { faq: true, banners: true };
+const DEFAULT_HOME_SECTIONS: Record<HomeSectionKey, boolean> = { banners: true };
 
 const DEFAULT: Session = {
   division: '002 保育事業', divisionPath: ['社会福祉法人 チャイルド保育園', '社会福祉事業', 'チャイルド保育園', '保育事業'],
   fiscalYear: '令和8年度', currentYear: '令和8年度', tree: DEFAULT_TREE, treeRev: TREE_REV, merges: [{ name: '合算_001（保育園＋子育て支援）', members: ['002 保育事業', '003 子育て支援'] }],
   favorites: ['単一入力', '伝票入力', '仕訳一覧', '勘定元帳', '月次試算', '日次調査'],
+  favReports: [],
   env: DEFAULT_ENV, input: DEFAULT_INPUT, print: DEFAULT_PRINT, templates: DEFAULT_TEMPLATES, allocations: DEFAULT_ALLOCATIONS, specialRates: DEFAULT_SPECIAL_RATES,
   ledgerTarget: null, journalTarget: null, auditEnabled: {}, auditCorpEnabled: { 21: false, 22: false }, corpStartDate: '20240401', corpTax: '非課税',
   role: '入力可', startScreen: '伝票入力', startEntry: '伝票入力', homeSections: DEFAULT_HOME_SECTIONS, taxEntry: false,

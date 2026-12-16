@@ -12,6 +12,8 @@ import { FavoritesEditModal } from './FavoritesEditModal';
 import { VersionBadge } from './VersionBadge';
 import { Chevron, Toggle } from './ui';
 import { useSession } from '../store/session';
+import { localizeReports } from './printCatalog';
+import { openReport } from './PrintCenterPage';
 import { canOpen, firstAllowed } from '../store/access';
 
 export const SIDENAV_COMPACT = 60;
@@ -158,10 +160,18 @@ function Favorites({ accent, active, onNavigate, compact }: { accent: string; ac
   useEffect(() => { setOpen(false); }, [compact]);
   // ほかの分類のアイコンと同じ線画・同じ色（#3d4a56）の星
   const star = <svg aria-hidden width={compact ? 20 : 17} height={compact ? 20 : 17} viewBox="0 0 24 24" fill="none" stroke="#3d4a56" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" style={{ flex: 'none' }}><path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.15 1 5.85L12 16.95l-5.25 2.75 1-5.85L3.5 9.7l5.9-.9z" /></svg>;
+  const reportList = localizeReports(s);
+  const favReports = (s.favReports ?? []).map((id) => reportList.find((r) => r.id === id)).filter((r): r is NonNullable<typeof r> => !!r);
   const items = (
     <>
       {s.favorites.filter((l) => canOpen(l, s.access)).map((l) => <SubItem key={l} label={l} active={active === l} accent={accent} indent={!compact} onClick={() => { setOpen(false); onNavigate(l); }} />)}
       {!s.favorites.some((l) => canOpen(l, s.access)) && <div style={{ padding: compact ? '8px 12px' : '6px 10px 6px 34px', fontSize: 13, color: '#9aa5b1', whiteSpace: 'nowrap' }}>まだ登録がありません。</div>}
+      {/* お気に入り帳票（帳票の印刷の ★ で登録。押すと帳票の印刷でその帳票を開く。確認メモ #591） */}
+      {s.access.core && <>
+        <div data-fav-report-head style={{ margin: '6px 8px 2px', padding: compact ? '6px 6px 2px' : '6px 2px 2px 26px', borderTop: '1px solid #eef2f5', fontSize: 12, fontWeight: 800, color: '#7a8794', whiteSpace: 'nowrap' }}>お気に入り帳票</div>
+        {favReports.map((r) => <button key={r.id} type="button" className="menu-sub" data-fav-report={r.id} onClick={() => { setOpen(false); openReport(r.id); onNavigate('印刷センター'); }} title={r.name} style={{ display: 'block', width: '100%', textAlign: 'left', padding: compact ? '7px 14px' : '6px 10px 6px 34px', border: 'none', borderLeft: compact ? 'none' : '3px solid transparent', background: 'transparent', borderRadius: 7, fontSize: 14, fontFamily: 'inherit', color: '#3d4a56', cursor: 'pointer', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: compact ? 320 : undefined }}>{r.name}</button>)}
+        {favReports.length === 0 && <div style={{ padding: compact ? '6px 14px' : '4px 10px 4px 34px', fontSize: 13, color: '#9aa5b1', whiteSpace: 'nowrap' }}>まだ登録がありません。</div>}
+      </>}
       <button type="button" data-menu="お気に入りメニューを編集" onClick={() => { setOpen(false); setEdit(true); }} style={{ display: 'flex', alignItems: 'center', width: '100%', textAlign: 'left', padding: compact ? '8px 14px' : '6px 10px 6px 34px', border: 'none', background: 'transparent', borderRadius: 7, fontSize: 13, fontWeight: 700, color: accent, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' }}>お気に入りメニューを編集…</button>
     </>
   );

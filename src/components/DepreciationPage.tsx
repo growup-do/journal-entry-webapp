@@ -31,6 +31,7 @@ import { DivisionOrgChart, OrgChartLegend } from './DivisionOrgChart';
 import { FunctionDirectory, type FunctionGroup } from './FunctionFinder';
 import { EditVoucherModal, groupVouchers } from './VoucherEdit';
 import { addVoucher, deleteVouchers, useVouchers, type Voucher as JVoucher } from '../store/journalStore';
+import { RESERVE_IN_ITEMS, namesOf, useDepLink } from '../lib/depLink';
 import { divisionLabel, flattenDivisions, useSession, type DivisionNode } from '../store/session';
 import { isMemoReplaying } from '../memo/uiContext';
 import { BTN, DepEnvModal, FA_ACCOUNTS, FOOT, IN, IN_NUM, LBL, MethodDetailModal, USER, depByLife, detailKey, methodUses, noIme, numOf, pad2, sameDetail, sortFor, sortLabel, stamp, useDepEnv, type DispCalc, type MethodDetail, type SortItem } from './DepEnvSettings';
@@ -99,6 +100,8 @@ const SUBSIDY_VOUCHERS: SubsidyVoucher[] = [
   { no: '8-21', date: '令和8年8月18日', account: '施設整備等補助金収益', tekiyo: '施設整備費補助金（調理室改修）', amount: 1650000, redeem: false },
 ];
 
+/** 会計の伝票の日付（「8/20」など。1〜3月は翌年）を和暦にする */
+const journalWareki = (d: string) => { const [m, dd] = d.split('/').map(Number); if (!m || !dd) return d; const y = (m <= 3 ? THIS_FY + 1 : THIS_FY) - 2018; return `令和${y}年${m}月${dd}日`; };
 /** 国庫補助金の伝票から選ぶ。登録する金額は全額か一部を任意に入力する（確認メモ #255） */
 /* ---------- 一覧の並べ替え（確認メモ #296） ---------- */
 type SortDir = 1 | -1;
@@ -134,7 +137,7 @@ function SortTh({ label, k, sort, onSort, right, style }: { label: string; k: st
 const PANEL_KEY = 'dep-asset-panel';
 const readLS = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const writeLS = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } };
-/** 一覧パネル（確認メモ #299）。行のダブルクリックか鉛筆で、その固定資産・備品を開いて編集する（確認メモ #578）。
+/** 一覧パネル（確認メモ #299）。行のダブルクリックか鉛筆（ホバーで「編集」の札。確認メモ #583）で、その固定資産・備品を開いて編集する（確認メモ #578）。
  *  資本的支出は元の固定資産の下に字下げして並べ、行に色を付ける（確認メモ #580・#581） */
 function AssetListPanel({ accent, assets, equips, collapsed, onToggle, top, currentCode, onOpenAsset, onOpenEquip }: { accent: string; assets: Asset[]; equips: Equip[]; collapsed: boolean; onToggle: () => void; top: number; currentCode?: string; onOpenAsset: (a: Asset) => void; onOpenEquip: (e: Equip) => void }) {
   const [view, setView] = useState<'固定資産' | '備品'>(() => (readLS(PANEL_KEY + ':view') === '備品' ? '備品' : '固定資産'));
@@ -145,7 +148,7 @@ function AssetListPanel({ accent, assets, equips, collapsed, onToggle, top, curr
   const aRows = nestCapex(sortRows(assets.filter((a) => hit(a.name, a.code, a.account)), sort, (a, k) => (k === 'acquired' ? warekiKey(a.acquired) : k === 'cost' ? a.cost : k === 'name' ? a.name : a.code)));
   const eRows = sortRows(equips.filter((e) => hit(e.name, e.code, e.account)), sort, (e, k) => (k === 'acquired' ? warekiKey(e.acquired) : k === 'cost' ? e.cost : k === 'name' ? e.name : e.code));
   const td: CSSProperties = { ...TD, padding: '6px 8px', fontSize: 13 };
-  const editCell = (on: boolean, label: string, open: () => void) => <td style={{ ...td, width: 36, padding: '4px 6px', textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>{on ? <span style={{ fontSize: 11, fontWeight: 700, color: accent, whiteSpace: 'nowrap' }}>編集中</span> : <IconButton icon="edit" label={label} size={26} color="#3d4a57" onClick={open} data-dep-panel-open />}</td>;
+  const editCell = (on: boolean, label: string, open: () => void) => <td style={{ ...td, width: 36, padding: '4px 6px', textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>{on ? <span style={{ fontSize: 11, fontWeight: 700, color: accent, whiteSpace: 'nowrap' }}>編集中</span> : <IconButton icon="edit" label={label} above size={26} color="#3d4a57" onClick={open} data-dep-panel-open />}</td>;
   return (
     <>
       <button type="button" data-dep-panel-toggle aria-expanded={!collapsed} onClick={onToggle} title={collapsed ? '一覧パネル（登録済みの固定資産・備品）を開く' : '一覧パネルを折りたたむ'} style={{ position: 'fixed', top: top + 12, right: collapsed ? 0 : `min(${WIDE_WIDTH}px, 94vw)`, zIndex: 95, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, width: 32, boxSizing: 'border-box', padding: '12px 0', background: '#fff', border: '1px solid #dde4ea', borderRight: 'none', borderRadius: '10px 0 0 10px', boxShadow: '-3px 3px 12px rgba(30,50,70,.14)', cursor: 'pointer', color: '#48565f', fontFamily: 'inherit', fontSize: 14, fontWeight: 700, transition: 'right .28s ease' }}>
@@ -184,7 +187,7 @@ function AssetListPanel({ accent, assets, equips, collapsed, onToggle, top, curr
                   <td style={{ ...td, fontWeight: 600 }}><div style={{ paddingLeft: capexDepth(a, aRows) * 14 }}>{capexDepth(a, aRows) > 0 && <span aria-hidden style={{ color: '#b4bfca', fontWeight: 400, marginRight: 3 }}>└</span>}{a.name}<div style={{ fontSize: 11, fontWeight: 400, color: '#8290a0' }}>{a.capexOf ? <span style={{ color: '#8a6d00', fontWeight: 700 }}>{a.capexOf} の資本的支出　</span> : `${a.account}　`}<span style={{ color: a.status === '償却中' ? '#1f7a52' : '#8290a0' }}>{a.status}</span>{a.manual ? '　全項目手入力' : ''}</div></div></td>
                   <td style={{ ...td, whiteSpace: 'nowrap', fontSize: 12 }}>{a.acquired}</td>
                   <td style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{yen(a.cost)}</td>
-                  {editCell(a.code === currentCode, '開いて編集', () => onOpenAsset(a))}
+                  {editCell(a.code === currentCode, '編集', () => onOpenAsset(a))}
                 </tr>
               ))}
               {view === '備品' && eRows.map((e) => (
@@ -193,7 +196,7 @@ function AssetListPanel({ accent, assets, equips, collapsed, onToggle, top, curr
                   <td style={{ ...td, fontWeight: 600 }}>{e.name}<div style={{ fontSize: 11, fontWeight: 400, color: '#8290a0' }}>{e.account ?? ''}</div></td>
                   <td style={{ ...td, whiteSpace: 'nowrap', fontSize: 12 }}>{e.acquired}</td>
                   <td style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{yen(e.cost)}</td>
-                  {editCell(false, '開いて編集', () => onOpenEquip(e))}
+                  {editCell(false, '編集', () => onOpenEquip(e))}
                 </tr>
               ))}
               {(view === '固定資産' ? aRows : eRows).length === 0 && <tr><td colSpan={5} style={{ ...td, textAlign: 'center', color: '#9aa5b1', padding: 30 }}>該当する{view}がありません。</td></tr>}
@@ -217,6 +220,12 @@ const DEP_MANUAL = [
 
 function SubsidyVoucherPicker({ used, onClose, onAdd, accent, toast }: { used: string[]; onClose: () => void; onAdd: (rows: SubsidyRow[]) => void; accent: string; toast: (m: string) => void }) {
   const [sel, setSel] = useState<Record<string, number>>({});
+  // 会計の伝票のうち、減価償却連動で「国庫補助金等特別積立金積立額」に選んだ科目を借方にした仕訳も選択肢に出す（確認メモ #594）
+  const link = useDepLink();
+  const journal = useVouchers();
+  const reserveNames = namesOf(RESERVE_IN_ITEMS, link.reserveIn);
+  const fromJournal: SubsidyVoucher[] = journal.filter((v) => reserveNames.includes(v.kari)).map((v) => ({ no: v.no, date: journalWareki(v.date), account: v.kari, tekiyo: v.tekiyo, amount: v.kariAmount ?? v.amount, redeem: false }));
+  const list = [...SUBSIDY_VOUCHERS, ...fromJournal.filter((v) => !SUBSIDY_VOUCHERS.some((x) => x.no === v.no))];
   const on = (v: SubsidyVoucher) => v.no in sel;
   const toggle = (v: SubsidyVoucher) => setSel((m) => { const n = { ...m }; if (v.no in n) delete n[v.no]; else n[v.no] = v.amount; return n; });
   return (
@@ -225,7 +234,7 @@ function SubsidyVoucherPicker({ used, onClose, onAdd, accent, toast }: { used: s
         <div style={{ border: '1px solid #e2e8ee', borderRadius: 10, overflow: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr><th style={{ ...TH, width: 36 }} /><th style={TH}>伝票No</th><th style={TH}>日付</th><th style={TH}>科目</th><th style={TH}>摘要</th><th style={{ ...TH, textAlign: 'right' }}>伝票の金額</th><th style={{ ...TH, textAlign: 'right' }}>登録する金額 <HelpTip size={14} text={['全額でも一部の金額でも登録できます', '伝票の金額を超えては入力できません', '償還補助金の伝票は、うち償還補助金額にも同じ金額が入ります']} /></th></tr></thead>
-            <tbody>{SUBSIDY_VOUCHERS.map((v) => {
+            <tbody>{list.map((v) => {
               const done = used.includes(v.no);
               return (
                 <tr key={v.no} data-subsidy-voucher={v.no} style={{ background: on(v) ? '#f4f8f6' : undefined, color: done ? '#9aa5b1' : undefined }}>
@@ -244,7 +253,7 @@ function SubsidyVoucherPicker({ used, onClose, onAdd, accent, toast }: { used: s
         <div style={FOOT}>
           <button type="button" onClick={onClose} style={BTN()}>キャンセル</button>
           <button type="button" className="submit-btn" onClick={() => {
-            const picked = SUBSIDY_VOUCHERS.filter((v) => v.no in sel);
+            const picked = list.filter((v) => v.no in sel);
             if (!picked.length) return toast('伝票を選んでください');
             if (picked.some((v) => !sel[v.no])) return toast('登録する金額を入力してください');
             onAdd(picked.map((v) => ({ name: v.tekiyo, amount: sel[v.no], redeem: v.redeem ? sel[v.no] : 0, date: v.date, src: v.no, max: v.amount })));

@@ -25,6 +25,7 @@ import { FiscalYearPage } from './FiscalYearPage';
 import { EnvSettingsPage } from './EnvSettingsPage';
 import { IntegrityCheckPage } from './IntegrityCheckPage';
 import { AttachedStatementsPage } from './AttachedStatementsPage';
+import { ColorPicker } from './ColorPicker';
 
 const yen = (n: number) => n.toLocaleString('ja-JP');
 
@@ -287,7 +288,7 @@ function MasterPage({ variant, accent, label, tabs, title }: { variant: 'form' |
                 <span style={lbl}>{f.label}</span>
                 {f.readOnly ? <div style={{ ...input, background: '#f4f6f8', color: '#5b6773', minHeight: 36 }}>{edit[f.key] || '（まだ対応づけがありません）'}</div>
                   : f.type === 'select' ? <select value={edit[f.key] ?? ''} onChange={(e) => setEdit({ ...edit, [f.key]: e.target.value })} style={input}><option value="">{f.key === 'sum' ? '（対応づけない）' : '選択'}</option>{f.options!.map((o) => <option key={o}>{o}</option>)}</select>
-                  : f.type === 'color' ? <input type="color" value={edit[f.key] || '#2c5f9e'} onChange={(e) => setEdit({ ...edit, [f.key]: e.target.value })} style={{ width: 60, height: 36, border: '1px solid #cfd8e0', borderRadius: 8, padding: 2, background: '#fff' }} />
+                  : f.type === 'color' ? <ColorPicker label={f.label} value={edit[f.key] || '#2c5f9e'} showCode onChange={(c) => setEdit({ ...edit, [f.key]: c })} />
                   : <input className="field-input ring" value={edit[f.key] ?? ''} onChange={(e) => setEdit({ ...edit, [f.key]: f.type === 'number' ? e.target.value.replace(/[^0-9.]/g, '') : e.target.value })} inputMode={f.type === 'number' ? 'decimal' : undefined} style={{ ...input, textAlign: f.align }} />}
                 {f.hint && <div style={{ fontSize: 12, color: '#7a8794', lineHeight: 1.6, marginTop: 5 }}>{f.hint}</div>}
               </div>

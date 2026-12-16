@@ -16,15 +16,16 @@ import { ToastView, useToast } from './Toast';
 import { Field, ManualButton, Notice, SelectionBar, SettingsShell, Tabs, Toggle, btn, card, cardHead, input, lbl, HelpTip, SubAction } from './ui';
 import { AccountMasterTable, KindBadge as Badge, type Item } from './AccountMasterTable';
 import { AccountEditPanel } from './AccountEditPanel';
-import { GROUPS, HIMOKU_BS, HIMOKU_FUND, INTERNAL_OPTS, MEISAI_OPTS, SITES, EMPTY_BULK, COLOR_PRESETS, STD, autoCodes, autoOf, codeOf, draftOfGroup, draftOfRow, fundList, fundOf, gLabel, groupDef, initRows, insertDraft, isUnder, lastCode, makeRow, moveBlock, newDraft, nextPrefix, parentOptions, parentVal, reparent, rowMatches, siblingsOf, sortRows, stdMeta, type AcctRow, type After, type Cls, type Codes, type Draft, type GroupDef, type Kind } from '../lib/accountMaster';
+import { GROUPS, HIMOKU_BS, HIMOKU_FUND, INTERNAL_OPTS, MEISAI_OPTS, SITES, EMPTY_BULK, COLOR_PRESETS, autoOf, codeOf, draftOfGroup, draftOfRow, fundList, fundOf, gLabel, groupDef, initRows, insertDraft, isUnder, makeRow, moveBlock, newDraft, nextPrefix, parentOptions, parentVal, reparent, rowMatches, siblingsOf, sortRows, type AcctRow, type After, type Cls, type Draft, type GroupDef, type Kind } from '../lib/accountMaster';
 import { SERVICES, SUMMARIES, displayName } from '../data';
 import { setSession, useSession } from '../store/session';
+import { useUnsaved } from '../store/unsaved';
+import { ColorPicker } from './ColorPicker';
 
 /* ---- 小さな表示部品 ---- */
 const Chip = ({ on, onClick, accent, children }: { on: boolean; onClick: () => void; accent: string; children: ReactNode }) => (
   <button type="button" aria-pressed={on} onClick={onClick} style={{ padding: '4px 11px', borderRadius: 999, border: '1px solid ' + (on ? accent : '#cfd8e0'), background: on ? accent : '#fff', color: on ? '#fff' : '#48565f', fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' }}>{children}</button>
 );
-const AutoTag = ({ manual }: { manual?: boolean }) => <span style={{ fontSize: 12, fontWeight: 800, padding: '1px 6px', borderRadius: 5, background: manual ? '#fff1b8' : '#e8f0fb', color: manual ? '#8a6d00' : '#2c5f9e', marginLeft: 6 }}>{manual ? '手動' : '自動設定'}</span>;
 const Swatch = ({ c }: { c: { fg: string; bg: string } }) => <span title="科目色" style={{ display: 'inline-block', width: 22, height: 15, borderRadius: 4, border: '1px solid #cfd8e0', background: c.bg, color: c.fg, fontSize: 12, fontWeight: 800, lineHeight: '15px', textAlign: 'center' }}>A</span>;
 const Section = ({ title, note, right, children }: { title: string; note?: string; right?: ReactNode; children: ReactNode }) => (
   <section style={{ ...card, marginTop: 12 }}>
@@ -73,12 +74,6 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
   const [himokuNames, setHimokuNames] = useState<Record<number, string>>({});
   const [cautionOpen, setCautionOpen] = useState(false);
   const [rel, setRel] = useState<RelKind | null>(null);
-  /** 科目を追加：標準科目のチェック・コードの手動変更 */
-  const [addOpen, setAddOpen] = useState(false);
-  const [addChecked, setAddChecked] = useState<string[]>([]);
-  const [addManual, setAddManual] = useState(false);
-  const [addOver, setAddOver] = useState<Record<string, Partial<Codes>>>({});
-  const [blankGroup, setBlankGroup] = useState('事務費');
   /** 使用科目設定の表示：科目（全科目／内部取引科目）と区分（全区分／起動区分のみ）は別のグループ（確認メモ #52） */
   const [acctView, setAcctView] = useState<'全科目' | '内部取引科目'>('全科目');
   const [divView, setDivView] = useState<'全区分' | '起動区分のみ'>('全区分');
@@ -187,6 +182,8 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
   const dirty = !!draft && JSON.stringify(draft) !== draftBase.current;
   const openDraft = (d: Draft) => { draftBase.current = JSON.stringify(d); setDraft(d); setFolded(false); };
   /** 編集中の内容があるときは、捨ててよいかを確かめてから次の編集を始める */
+  // 新規登録・行の追加・変更のあいだに、メニューなどでほかの画面へ移ろうとしたら、キャンセルと同じく確認を出す（確認メモ #596）
+  useUnsaved('account-master', '科目マスター', !!draft && (draft.mode !== 'edit' || dirty));
   const leaveDraft = () => !draft || (!dirty && draft.mode === 'edit') || confirm('編集中の内容は、まだ保存していません。破棄してよろしいですか？');
   const startEdit = (it: Item) => {
     if (it.t === 'top') return;
@@ -255,7 +252,7 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
       else if (pg) moveBlock(g, pg, 'after');
       setRows((rs) => sortRows(rs));
       if (d.mode === 'new') { setQ(''); setClsF(null); setUseF(null); }
-      setBlankGroup(name); pickGroup(name); toast.show(`項目「${disp}」を「${pg ? gLabel(pg) : ref.top}」の下に登録しました`);
+      pickGroup(name); toast.show(`項目「${disp}」を「${pg ? gLabel(pg) : ref.top}」の下に登録しました`);
     }
     setGv((v) => v + 1); setDraft(null);
   };
@@ -336,30 +333,6 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
     }
   };
 
-  /* ---- 科目を追加（標準科目からチェック） ---- */
-  const registered = new Set(rows.map((r) => r.name));
-  const addAuto = autoCodes(addChecked, rows);
-  const addCode = (n: string): Codes => ({ ...addAuto[n], ...(addManual ? addOver[n] : {}) });
-  const toggleAdd = (n: string) => setAddChecked((c) => (c.includes(n) ? c.filter((x) => x !== n) : [...c, n]));
-  const openAdd = () => { setAddChecked([]); setAddManual(false); setAddOver({}); setAddOpen(true); };
-  const showAdded = (news: AcctRow[], msg: string) => {
-    setRows((rs) => sortRows([...rs, ...news]));
-    setUse((u) => ({ ...u, ...Object.fromEntries(news.flatMap((n) => SERVICES.map((s) => [n.name + '|' + s, true]))) }));
-    setCollapsed((c) => c.filter((x) => !news.some((n) => n.group === x)));
-    setQ(''); setClsF(null); setUseF(null); if (fundTab && news[0].fund === '—') setTab('勘定科目');
-    pick(news[0].key); setAddOpen(false); toast.show(msg);
-  };
-  const doAdd = () => {
-    if (!addChecked.length) return;
-    let key = Math.max(...rows.map((r) => r.key));
-    const news = addChecked.map((n) => { const s = STD.find((x) => x.name === n)!; const c = addCode(n); key += 1; return { ...makeRow(stdMeta(s, c.code), s.group, key, s.desc), himoku: c.himoku, kubun: c.kubun, manualCode: addManual && !!addOver[n] }; });
-    showAdded(news, `${news.length} 科目を追加しました（コードは${addManual && Object.keys(addOver).length ? '一部手動で' : '親項目から自動で'}設定）`);
-  };
-  const addBlank = () => {
-    const g = groupDef(blankGroup); const key = Math.max(...rows.map((r) => r.key)) + 1; const code = String(lastCode(g, rows) + 10); const name = `新しい科目（${code}）`;
-    showAdded([makeRow({ name, code, kana: '', kind: g.cls === '費用' || g.cls === '収益' ? 'PL' : 'BS', cls: g.cls, fund: fundOf(name, g.cls, !g.fundHimoku && (g.cls === '費用' || g.cls === '収益')) }, g.name, key, '')], `項目「${g.name}」に空の科目を作成しました。鉛筆のアイコンで名称を入力してください`);
-  };
-
   const runRecalc = () => { setRecalc(0); const t0 = Date.now(); const id = window.setInterval(() => { const p = Math.min(100, Math.round((Date.now() - t0) / 30)); setRecalc(p); if (p >= 100) { window.clearInterval(id); setTimeout(() => { setRecalc(null); toast.show('仕訳の更新が完了しました（全伝票の勘定科目と資金科目の連動を整理）'); }, 400); } }, 100); };
   const toggleUse = (name: string, svc: string) => {
     const k = name + '|' + svc; const v = !use[k];
@@ -433,7 +406,6 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
       {listTab && draft && (
         <AccountEditPanel draft={draft} accent={accent} funds={funds} parents={draftParents} title={draftTitle} folded={folded} onFold={setFolded} onChange={patchDraft} onKind={changeKind} onParent={changeParent} onSave={saveDraft} onCancel={cancelDraft}
           extra={<>
-            {draft.mode === 'new' && !draft.fund && draft.kind === '科目' && <button type="button" data-reg-std onClick={() => { if (!dirty || leaveDraft()) { setDraft(null); openAdd(); } }} style={btn('#5b6773', false, true)}>標準科目から選ぶ</button>}
             {draft.mode === 'edit' && draft.kind === '科目' && sel && <button type="button" data-acct-more onClick={() => setMoreOpen(true)} style={btn('#5b6773', false, true)}>その他の設定</button>}
             {draft.mode === 'edit' && draft.kind === '項目' && (() => { const g = GROUPS.find((x) => x.name === draft.group); return g?.custom && rows.every((r) => r.group !== g.name) && !GROUPS.some((x) => x.parent === g.name) ? <button type="button" data-acct-del onClick={() => { if (deleteGroup(g)) setDraft(null); }} style={btn('#c0392b', false, true)}>この項目を削除</button> : null; })()}
           </>} />
@@ -576,76 +548,6 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
 
       <ExportDialog spec={exp} onClose={() => setExp(null)} accent={accent} />
 
-      {/* ---- 科目を追加：標準科目からチェックして追加 ---- */}
-      <Modal open={addOpen} onClose={() => setAddOpen(false)} width={980} title="科目を追加（標準科目から選ぶ）">
-        <div style={{ padding: '12px 22px 18px', display: 'grid', gap: 12 }}>
-          <Notice>表示コード・費目コード・区分コードは、親の項目から自動で設定されます。</Notice>
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.15fr)', gap: 14 }}>
-            <div style={{ border: '1px solid #e2e8ee', borderRadius: 10, maxHeight: '52vh', overflow: 'auto' }}>
-              {GROUPS.filter((g) => STD.some((s) => s.group === g.name)).map((g) => {
-                const its = STD.filter((s) => s.group === g.name); const free = its.filter((s) => !registered.has(s.name)); const all = free.length > 0 && free.every((s) => addChecked.includes(s.name));
-                return (
-                  <div key={g.name}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '7px 12px', background: '#f3f6f9', borderBottom: '1px solid #e6ebf0', fontSize: 14, fontWeight: 800, position: 'sticky', top: 0 }}>
-                      <Badge kind="項目" />{g.name}<span style={{ fontSize: 12, fontWeight: 500, color: '#8290a0' }}>{g.top}</span>
-                      {free.length > 0 && <button type="button" onClick={() => setAddChecked((c) => (all ? c.filter((n) => !free.some((s) => s.name === n)) : [...c, ...free.map((s) => s.name).filter((n) => !c.includes(n))]))} style={{ ...btn('#5b6773', false, true), marginLeft: 'auto' }}>{all ? 'チェックを外す' : 'すべてチェック'}</button>}
-                    </div>
-                    {its.map((s) => { const done = registered.has(s.name); const ck = addChecked.includes(s.name); return (
-                      <label key={s.name} style={{ display: 'flex', alignItems: 'flex-start', gap: 9, padding: '8px 12px 8px 30px', borderBottom: '1px solid #f1f4f6', cursor: done ? 'default' : 'pointer', background: ck ? '#eaf1f8' : '#fff', opacity: done ? 0.55 : 1 }}>
-                        <input type="checkbox" checked={done || ck} disabled={done} onChange={() => toggleAdd(s.name)} style={{ marginTop: 3, width: 16, height: 16 }} />
-                        <span style={{ flex: 1, minWidth: 0 }}>
-                          <span style={{ fontSize: 14, fontWeight: 600 }}>{s.name}</span>{done && <span style={{ fontSize: 12, fontWeight: 700, color: '#1f7a52', marginLeft: 8 }}>登録済み</span>}
-                          <span style={{ display: 'block', fontSize: 12, color: '#7a8794', lineHeight: 1.6 }}>{s.desc}</span>
-                        </span>
-                      </label>
-                    ); })}
-                  </div>
-                );
-              })}
-            </div>
-            <div style={{ display: 'grid', gap: 10, alignContent: 'start' }}>
-              <div style={{ ...card }}>
-                <div style={cardHead}>追加する科目 <span style={{ fontSize: 12, fontWeight: 500, color: '#8290a0' }}>{addChecked.length} 件</span><span style={{ marginLeft: 'auto' }}><AutoTag manual={addManual} /></span></div>
-                <div style={{ maxHeight: '36vh', overflow: 'auto' }}>
-                  {addChecked.length === 0 ? <div style={{ padding: 22, fontSize: 14, color: '#9aa5b1', textAlign: 'center' }}>チェックした科目はまだありません。</div> : (
-                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                      <thead><tr><th style={TH}>科目（親の項目）</th><th style={{ ...TH, width: 78 }}>表示コード</th><th style={{ ...TH, width: 56 }}>費目</th><th style={{ ...TH, width: 138 }}>区分コード</th></tr></thead>
-                      <tbody>{addChecked.map((n) => { const s = STD.find((x) => x.name === n)!; const c = addCode(n); const set = (p: Partial<Codes>) => setAddOver((o) => ({ ...o, [n]: { ...o[n], ...p } })); const ci: CSSProperties = { ...small, padding: '3px 6px', fontVariantNumeric: 'tabular-nums' }; return (
-                        <tr key={n}>
-                          <td style={TD}><div style={{ fontWeight: 600, fontSize: 14 }}>{n}</div><div style={{ fontSize: 12, color: '#8290a0' }}>{s.group}</div></td>
-                          {addManual ? <>
-                            <td style={{ ...TD, padding: 3 }}><input className="field-input" aria-label={`${n}の表示コード`} value={c.code} onChange={(e) => set({ code: e.target.value.replace(/[^0-9]/g, '').slice(0, 9) })} style={ci} /></td>
-                            <td style={{ ...TD, padding: 3 }}><input className="field-input" aria-label={`${n}の費目コード`} value={c.himoku} onChange={(e) => set({ himoku: e.target.value.replace(/[^0-9]/g, '').slice(0, 2) })} style={ci} /></td>
-                            <td style={{ ...TD, padding: 3 }}><input className="field-input" aria-label={`${n}の区分コード`} value={c.kubun} onChange={(e) => set({ kubun: e.target.value.replace(/[^0-9-]/g, '').slice(0, 15) })} style={ci} /></td>
-                          </> : <>
-                            <td style={{ ...TD, fontVariantNumeric: 'tabular-nums', background: '#f5f7f9' }}>{c.code}</td>
-                            <td style={{ ...TD, fontVariantNumeric: 'tabular-nums', background: '#f5f7f9' }}>{c.himoku}</td>
-                            <td style={{ ...TD, fontVariantNumeric: 'tabular-nums', background: '#f5f7f9', fontSize: 14 }}>{c.kubun}</td>
-                          </>}
-                        </tr>
-                      ); })}</tbody>
-                    </table>
-                  )}
-                </div>
-                <div style={{ padding: '10px 12px', borderTop: '1px solid #eef2f5' }}>
-                  <Toggle on={addManual} onChange={setAddManual} accent={accent} label={<span style={{ fontSize: 14 }}>コードを手動で変更</span>} />
-                  <div style={{ fontSize: 12, color: '#8290a0', marginTop: 4 }}>通常は自動設定のままで問題ありません。独自のコード体系を使う場合のみオンにしてください。</div>
-                </div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, color: '#6b7783', flexWrap: 'wrap' }}>
-                標準科目にない科目：
-                <select value={blankGroup} onChange={(e) => setBlankGroup(e.target.value)} aria-label="空の科目を作成する項目" style={{ ...small, width: 190 }}>{GROUPS.map((g) => <option key={g.name}>{g.name}</option>)}</select>
-                <button type="button" onClick={addBlank} style={btn('#5b6773', false, true)}>この項目に空の科目を作成</button>
-              </div>
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-            <button type="button" onClick={() => setAddOpen(false)} style={btn()}>キャンセル</button>
-            <span data-tip={addChecked.length ? undefined : '追加する科目にチェックを入れると押せます'} style={{ display: 'inline-flex' }}><button type="button" className="submit-btn" onClick={doAdd} disabled={!addChecked.length} style={{ ...btn(accent, true), opacity: addChecked.length ? 1 : 0.5 }}>チェックした科目を追加{addChecked.length ? `（${addChecked.length} 件）` : ''}</button></span>
-          </div>
-        </div>
-      </Modal>
-
       {/* ---- その他の設定：科目の説明・施設ごとの表示名・関連する設定 ---- */}
       <Modal open={moreOpen && !!sel} onClose={() => setMoreOpen(false)} width={640} title={`その他の設定：${sel?.dispName ?? ''}`}>
         {sel && (
@@ -681,8 +583,8 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
               <Toggle on={!!sel.color} accent={accent} label="この科目に色を付ける" onChange={(v) => upd({ color: v ? { fg: '#c0392b', bg: '#ffffff' } : null })} />
               {sel.color && <>
                 <div style={{ display: 'flex', gap: 18, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <label style={{ fontSize: 14, display: 'flex', gap: 8, alignItems: 'center' }}>文字色<input type="color" value={sel.color.fg} onChange={(e) => upd({ color: { ...sel.color!, fg: e.target.value } })} /></label>
-                  <label style={{ fontSize: 14, display: 'flex', gap: 8, alignItems: 'center' }}>背景色<input type="color" value={sel.color.bg} onChange={(e) => upd({ color: { ...sel.color!, bg: e.target.value } })} /></label>
+                  <label style={{ fontSize: 14, display: 'flex', gap: 8, alignItems: 'center' }}>文字色<ColorPicker label="文字色" value={sel.color.fg} fallback="#22303c" onChange={(c) => upd({ color: { ...sel.color!, fg: c } })} /></label>
+                  <label style={{ fontSize: 14, display: 'flex', gap: 8, alignItems: 'center' }}>背景色<ColorPicker label="背景色" value={sel.color.bg} onChange={(c) => upd({ color: { ...sel.color!, bg: c } })} /></label>
                   <span style={{ display: 'inline-flex', gap: 5 }}>{COLOR_PRESETS.map((p) => <button key={p.label} type="button" onClick={() => upd({ color: { fg: p.fg, bg: p.bg } })} style={{ ...btn('#5b6773', false, true), color: p.fg, background: p.bg }}>{p.label}</button>)}</span>
                 </div>
                 <div><span style={lbl}>表示の見本</span><div style={{ border: '1px solid #e2e8ee', borderRadius: 8, padding: '8px 12px', display: 'flex', gap: 14, fontSize: 14, color: sel.color.fg, background: sel.color.bg }}><span style={{ fontVariantNumeric: 'tabular-nums' }}>{sel.code}</span><span style={{ flex: 1 }}>{sel.printName}</span><span style={{ fontVariantNumeric: 'tabular-nums' }}>1,234,567</span></div></div>

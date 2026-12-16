@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Modal } from './Modal';
 import { Tabs } from './ui';
+import { ColorPicker } from './ColorPicker';
 
 export type CashbookPrefKind = 'petty' | 'bank';
 
@@ -313,7 +314,7 @@ export function CashbookSettingsDialog({ open, kind, tab, prefs, taxEntry, accen
                   {d.colors.map((c, i) => (
                     <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 6px', border: '1px solid #e2e8ee', borderRadius: 8 }}>
                       <span style={{ fontSize: 12, color: '#7a8794', width: 16, textAlign: 'right' }}>{i + 1}</span>
-                      <input type="color" aria-label={`${i + 1}番目の色`} value={c} onChange={(e) => set({ colors: d.colors.map((x, k) => (k === i ? e.target.value : x)) })} style={{ width: 34, height: 26, padding: 0, border: '1px solid #cfd8e0', borderRadius: 4, background: '#fff', cursor: 'pointer' }} />
+                      <ColorPicker label={`${i + 1}番目の色`} size="sm" value={c} onChange={(v) => set({ colors: d.colors.map((x, k) => (k === i ? v : x)) })} />
                       <button type="button" title="この色を外す" aria-label={`${i + 1}番目の色を外す`} disabled={d.colors.length <= 1} onClick={() => set({ colors: d.colors.filter((_, k) => k !== i) })} style={{ marginLeft: 'auto', border: 'none', background: 'transparent', color: d.colors.length <= 1 ? '#c3ccd4' : '#8290a0', fontSize: 14, cursor: d.colors.length <= 1 ? 'default' : 'pointer', padding: 0 }}>×</button>
                     </div>
                   ))}

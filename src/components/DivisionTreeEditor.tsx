@@ -12,6 +12,7 @@ import { Field, Notice, btn, card, cardHead, input, lbl, HelpTip, IconButton } f
 import { DivisionOrgChart, OrgChartLegend, kindOf } from './DivisionOrgChart';
 import { WIDE_NARROW, WIDE_WIDTH } from './WidePanel';
 import { divisionLabel, flattenDivisions, setSession, useSession, type DivisionNode } from '../store/session';
+import { ColorPicker } from './ColorPicker';
 
 const CHILD_KIND: Partial<Record<DivisionNode['kind'], DivisionNode['kind']>> = { 法人: '事業区分', 事業区分: '拠点区分', 拠点区分: 'サービス区分', サービス区分: '小サービス区分' };
 export const CATEGORIES = ['法人本部', '保育事業', '子育て支援', '一時預かり', '地域支援', 'その他'];
@@ -29,7 +30,7 @@ const lightness = (hex: string) => {
 export const isDarkColor = (hex?: string) => !!hex && lightness(hex) < 0.6;
 /** 区分色を背景にしたときの文字色。濃い色は白、それ以外は指定なし（既定の文字色） */
 export const textOnColor = (hex?: string) => (isDarkColor(hex) ? '#ffffff' : undefined);
-/** 区分のカラー：カラーピッカーで自由に選ぶ（確認メモ #73。決まったパレットからは選ばない）。色コード（#RRGGBB）の直接入力もできる */
+/** 区分のカラー：用意した色の一覧から選ぶか、その他の色で自由に選ぶ（確認メモ #73・#597）。色コード（#RRGGBB）の直接入力もできる */
 export function DivisionColorPicker({ value, onChange, compact }: { value?: string; onChange: (c: string) => void; /** 区分色の設定の一覧など、1行に収めるとき */ compact?: boolean }) {
   const cur = value && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : '#f1f4f6';
   const [text, setText] = useState(cur);
@@ -41,7 +42,7 @@ export function DivisionColorPicker({ value, onChange, compact }: { value?: stri
   const dark = isDarkColor(cur);
   return (
     <span data-division-color style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-      <input type="color" value={cur} onChange={(e) => onChange(e.target.value.toLowerCase())} aria-label="カラーを選ぶ" title="クリックすると色を自由に選べます" style={{ width: compact ? 34 : 44, height: compact ? 26 : 34, padding: 2, border: '1px solid #cfd8e0', borderRadius: 7, background: '#fff', cursor: 'pointer' }} />
+      <ColorPicker label="カラー" size={compact ? 'sm' : 'md'} value={cur} onChange={(c) => onChange(c.toLowerCase())} />
       <input className="field-input" value={text} onChange={(e) => setText(e.target.value)} onBlur={(e) => commit(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) commit(e.currentTarget.value); }} aria-label="色コード" title="色コード（#RRGGBB）でも指定できます" spellCheck={false} style={{ ...input, width: 96, padding: compact ? '3px 8px' : '6px 8px', fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 14 }} />
       {!compact && <span data-color-preview style={{ padding: '5px 12px', borderRadius: 7, background: cur, border: '1px solid #e2e8ee', fontSize: 14, color: dark ? '#ffffff' : '#22303c', whiteSpace: 'nowrap' }}>一覧での見え方</span>}
       {dark && !compact && <span style={{ fontSize: 12, color: '#5b6773' }}>濃い色のため、一覧の文字は白で表示します</span>}

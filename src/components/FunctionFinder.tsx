@@ -206,7 +206,8 @@ export function FinderPanel({ accent, onNavigate, onSearch }: { accent: string; 
   const inputRef = useRef<HTMLInputElement>(null);
   const s = useSession();
   const go = (label: string) => { if (label === HOME_OPT) setHomeOpt(true); else onNavigate(label); };
-  const groups = useMemo(() => filterGroups(q, s.access), [q, s.access]);
+  // 年度更新はホームに出さない（ヘッダーの案内と各種設定から開く。確認メモ #584）
+  const groups = useMemo(() => filterGroups(q, s.access).filter((g) => g.key !== 's-update'), [q, s.access]);
   const total = groups.reduce((a, g) => a + g.items.length, 0);
   const searching = !!q.trim();
   useEffect(() => { onSearch?.(searching); }, [searching, onSearch]);
@@ -253,7 +254,7 @@ export function FinderPanel({ accent, onNavigate, onSearch }: { accent: string; 
       {/* 1 段目：伝票入力・日記帳・元帳・印刷（大きく）／2・3 段目：ほかの分類（2 段×4 列。項目の少ない分類は上下に重ねる） */}
       <div style={{ display: 'grid', gap: 14 }}>
         {top.length > 0 && <FunctionDirectory groups={top} onNavigate={go} accent={accent} cols={3} big links fav cards colored extras={{ ledger: <BulkDeleteLauncher /> }} />}
-        {(rest.length > 0 || top.length === 0) && <FunctionDirectory groups={rest} onNavigate={go} accent={accent} cols={4} links fav cards colored pairs={{ 's-register': 's-update' }} trio={['compare', 'audit', 'cash']} />}
+        {(rest.length > 0 || top.length === 0) && <FunctionDirectory groups={rest} onNavigate={go} accent={accent} cols={4} links fav cards colored trio={['compare', 'audit', 'cash']} />}
       </div>
       </section>
       <HomeOptionsModal open={homeOpt} onClose={() => setHomeOpt(false)} accent={accent} />

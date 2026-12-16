@@ -21,6 +21,7 @@ import { setSession, specialRatesOf, useSession } from '../store/session';
 import { canEnterVoucher, useEntryDivision } from '../lib/entryDivision';
 import { UserMenu } from './UserMenu';
 import { NoticeBell } from './NoticeBell';
+import { FaqButton, YearUpdateNotice } from './HeaderExtras';
 import { SettingsMenu } from './SettingsMenu';
 import { AppBrand, MenuDrawer, SideNav, useSideNav } from './SideNav';
 import { renderPage } from './pages';
@@ -147,7 +148,11 @@ export function FormScreen({ page, onNavigate, onLogout }: Props) {
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 14, color: '#68757f', flex: 'none', marginLeft: 'auto' }}>
               {/* 各種設定から開いた画面には「← 前の画面へ戻る」を出す（画面内のリンクと同じ扱い） */}
+              {/* 年度更新の時期の案内（確認メモ #588） */}
+              <YearUpdateNotice onNavigate={pageNav} />
               <SettingsMenu accent={GREEN} active={page} onNavigate={pageNav} />
+              {/* よくある質問（確認メモ #585） */}
+              <FaqButton accent={GREEN} />
               <NoticeBell accent={GREEN} />
               <UserMenu accent={GREEN} soft="#eef4f0" onNavigate={pageNav} />
             </div>

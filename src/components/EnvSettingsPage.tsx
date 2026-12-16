@@ -16,6 +16,7 @@ import { displayName } from '../data';
 import { ScopeBlock } from './PrintCenter';
 import { LoadDivisionSettings } from './DivisionSettingsLoad';
 import { FUSEN_COLORS } from '../store/journalStore';
+import { ColorPicker } from './ColorPicker';
 
 const DIV_TABS = ['金額書式', '伝票入力', '画面'];
 const grid: CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 14, alignItems: 'start' };
@@ -123,7 +124,7 @@ export function EnvSettingsPage({ variant, accent, onNavigate }: { variant: 'for
               <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
                 {([['lineColor', '罫線の色'], ['shadeColor', '網掛け色']] as const).map(([k, l]) => (
                   <label key={k} data-report-color-item={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 14, cursor: 'pointer' }}>
-                    <input type="color" value={v[k]} onChange={(e) => set(k === 'lineColor' ? { lineColor: e.target.value } : { shadeColor: e.target.value })} style={{ width: 34, height: 26, padding: 0, border: '1px solid #cfd8e0', borderRadius: 4, background: '#fff', cursor: 'pointer' }} />{l}
+                    <ColorPicker label={l} value={v[k]} onChange={(c) => set(k === 'lineColor' ? { lineColor: c } : { shadeColor: c })} />{l}
                   </label>
                 ))}
               </div>
@@ -171,8 +172,8 @@ export function EnvSettingsPage({ variant, accent, onNavigate }: { variant: 'for
               <div style={card}><div style={cardHead}>画面背景</div><div style={{ padding: 14, display: 'grid', gap: 10 }}>
                 {/* 背景は色だけ。画像の設定は削除した（確認メモ #474） */}
                 <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <label style={colorLbl}>背景色<input type="color" value={v.bgColor} onChange={(e) => set({ bgColor: e.target.value })} /></label>
-                  <label style={colorLbl}>右側（参照パネル）<input type="color" value={v.bgColorRight} onChange={(e) => set({ bgColorRight: e.target.value })} /></label>
+                  <label style={colorLbl}>背景色<ColorPicker label="背景色" value={v.bgColor} onChange={(c) => set({ bgColor: c })} /></label>
+                  <label style={colorLbl}>右側（参照パネル）<ColorPicker label="右側（参照パネル）の背景色" value={v.bgColorRight} onChange={(c) => set({ bgColorRight: c })} /></label>
                   <span style={{ display: 'inline-flex', width: 120, height: 34, borderRadius: 8, overflow: 'hidden', border: '1px solid #cfd8e0' }}><span style={{ flex: 2, background: v.bgColor }} /><span style={{ flex: 1, background: v.bgColorRight }} /></span>
                 </div>
               </div></div>

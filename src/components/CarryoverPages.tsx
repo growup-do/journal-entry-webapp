@@ -12,6 +12,7 @@ import { Modal } from './Modal';
 import { ToastView, useToast } from './Toast';
 import { Field, Notice, SettingsShell, Tabs, Toggle, btn, card, cardHead, input, yen, HelpTip } from './ui';
 import { ACCOUNT_META } from '../lib/accounts';
+import { CASH_ITEMS, DEFAULTS, EQUIP_ITEMS, FIXED_ITEMS, RESERVE_ACCT_ITEMS, RESERVE_IN_HIMOKU, RESERVE_IN_ITEMS, SUBSIDY_INCOME_ITEMS, getDepLink, saveDepLink } from '../lib/depLink';
 import { ScopeBar, type MaintenancePageProps } from './MaintenancePages';
 import { CHANGED_BG, CHANGED_BORDER, UNSAVED_FG, useUnsaved } from '../store/unsaved';
 
@@ -302,35 +303,21 @@ export function CarryoverJudgmentPage({ variant, accent, onNavigate }: Maintenan
  * 減価償却との連動設定
  * ================================================================== */
 const TABS_D = ['固定資産科目の連動', '借入元金償還補助の連動', '国庫補助金等特別積立金の自動積立'];
-const FIXED_ITEMS = [...meta((m) => m.cls === '資産' && !/定期預金|有価証券/.test(m.name)), ...extra([['1535', '構築物'], ['1540', '機械及び装置'], ['1550', '車輌運搬具'], ['1560', '建物附属設備'], ['1570', '建設仮勘定'], ['1580', '有形リース資産'], ['1591', '建物減価償却累計額'], ['1592', '構築物減価償却累計額'], ['1593', '器具及び備品減価償却累計額']])];
-const EQUIP_ITEMS = meta((m) => m.cls === '費用');
-const CASH_ITEMS = meta((m) => m.cls === '現預金');
-const SUBSIDY_INCOME_ITEMS = [...extra([['4810', '施設整備等補助金収益'], ['4815', '設備資金借入金元金償還補助金収益'], ['4830', '施設整備等寄附金収益'], ['4840', '設備資金借入金元金償還寄附金収益']]), ...meta((m) => m.cls === '収益' && /補助金/.test(m.name))];
-const RESERVE_IN_ITEMS = extra([['6810', '国庫補助金等特別積立金積立額'], ['6510', '国庫補助金等特別積立金取崩額（除却等）'], ['6710', '建物売却損・処分損'], ['6720', '器具及び備品売却損・処分損'], ['6730', 'ソフトウェア売却損・処分損']]);
-const RESERVE_ACCT_ITEMS = extra([['3210', '国庫補助金等特別積立金']]);
-const DEFAULTS = {
-  fixed: codes(FIXED_ITEMS, /土地|建物|構築物|機械|車輌|器具|ソフトウェア|リース|累計額|仮勘定/),
-  equip: codes(EQUIP_ITEMS, /消耗器具|器具|備品|修繕/),
-  reserveIn: codes(RESERVE_IN_ITEMS, /積立額$/),
-  cash: CASH_ITEMS.map((i) => i.code),
-  subsidy: codes(SUBSIDY_INCOME_ITEMS, /元金償還補助金/),
-  autoIn: codes(RESERVE_IN_ITEMS, /積立額$/),
-  autoAcct: RESERVE_ACCT_ITEMS.map((i) => i.code),
-};
-
 export function DepreciationLinkPage({ variant, accent, onNavigate }: MaintenancePageProps) {
   const toast = useToast();
   const [tab, setTab] = useState(TABS_D[0]);
-  const [fixed, setFixed] = useState(DEFAULTS.fixed);
-  const [equip, setEquip] = useState(DEFAULTS.equip);
-  const [reserveIn, setReserveIn] = useState(DEFAULTS.reserveIn);
-  const [cash, setCash] = useState(DEFAULTS.cash);
-  const [subsidy, setSubsidy] = useState(DEFAULTS.subsidy);
-  const [watch, setWatch] = useState(true);
-  const [autoIn, setAutoIn] = useState(DEFAULTS.autoIn);
-  const [autoAcct, setAutoAcct] = useState(DEFAULTS.autoAcct);
-  const [autoOn, setAutoOn] = useState(false);
-  const [tekiyo, setTekiyo] = useState('国庫補助金等特別積立金 積立（自動）');
+  // 保存した内容から始める（伝票入力・固定資産の登録でも使うため、共通の置き場に保存する。確認メモ #592・#594）
+  const init = getDepLink();
+  const [fixed, setFixed] = useState(init.fixed);
+  const [equip, setEquip] = useState(init.equip);
+  const [reserveIn, setReserveIn] = useState(init.reserveIn);
+  const [cash, setCash] = useState(init.cash);
+  const [subsidy, setSubsidy] = useState(init.subsidy);
+  const [watch, setWatch] = useState(init.watch);
+  const [autoIn, setAutoIn] = useState(init.autoIn);
+  const [autoAcct, setAutoAcct] = useState(init.autoAcct);
+  const [autoOn, setAutoOn] = useState(init.autoOn);
+  const [tekiyo, setTekiyo] = useState(init.tekiyo);
   // 保存済みの値との比較（確認メモ #227。繰越判断の基準 #225 と同じ見せ方）。配列は並び順を問わず中身で比べる
   const cur = { fixed, equip, reserveIn, cash, subsidy, watch, autoIn, autoAcct, autoOn, tekiyo };
   type Snap = typeof cur;
@@ -342,7 +329,7 @@ export function DepreciationLinkPage({ variant, accent, onNavigate }: Maintenanc
   const dirty = dirtyTabs.length > 0;
   const otherDirty = dirtyTabs.filter((t) => t !== tab);
   useUnsaved('減価償却連動', '減価償却との連動設定', dirty);
-  const save = () => { setSaved(cur); toast.show('減価償却との連動設定を保存しました'); };
+  const save = () => { setSaved(cur); saveDepLink(cur); toast.show('減価償却との連動設定を保存しました'); };
   const revert = () => {
     setFixed(saved.fixed); setEquip(saved.equip); setReserveIn(saved.reserveIn); setCash(saved.cash); setSubsidy(saved.subsidy); setWatch(saved.watch);
     setAutoIn(saved.autoIn); setAutoAcct(saved.autoAcct); setAutoOn(saved.autoOn); setTekiyo(saved.tekiyo);
@@ -373,9 +360,9 @@ export function DepreciationLinkPage({ variant, accent, onNavigate }: Maintenanc
       {tab === '固定資産科目の連動' && (
         <div style={cols3}>
           <PickList title="固定資産科目" items={FIXED_ITEMS} value={fixed} onChange={setFixed} saved={saved.fixed} height={300} note="これらの科目を借方にした仕訳は、減価償却の「移管・取込み」に資産候補として表示されます。" />
-          <PickList title="備品科目" items={EQUIP_ITEMS} value={equip} onChange={setEquip} saved={saved.equip} height={300} note="10 万円未満の備品の購入を減価償却の「備品台帳」へ連動させる科目です。" />
+          <PickList title="備品科目（資金科目）" items={EQUIP_ITEMS} value={equip} onChange={setEquip} saved={saved.equip} height={300} note="10 万円未満の備品の購入を減価償却の「備品台帳」へ連動させる科目です。" />
           <div style={{ display: 'grid', gap: 12 }}>
-            <PickList title="国庫補助金等特別積立金積立額" items={RESERVE_IN_ITEMS.filter((i) => /積立額$/.test(i.name))} value={reserveIn} onChange={setReserveIn} saved={saved.reserveIn} height={120} />
+            <PickList title="国庫補助金等特別積立金積立額" items={RESERVE_IN_ITEMS.filter((i) => RESERVE_IN_HIMOKU[i.code] === '71')} value={reserveIn} onChange={setReserveIn} saved={saved.reserveIn} height={120} />
             <Notice>連動の対象となる仕訳は、伝票入力の「取引種別」に「償却」の印が付きます。連動を解除しても登録済みの資産は消えません。</Notice>
           </div>
         </div>

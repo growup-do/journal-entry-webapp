@@ -8,6 +8,7 @@ import { Modal } from './Modal';
 import { ToastView, useToast } from './Toast';
 import { HelpTip, Notice } from './ui';
 import { askConfirm } from './ConfirmDialog';
+import { ColorPicker } from './ColorPicker';
 
 /* ================= 減価償却の画面と共通の部品 ================= */
 export const USER = '鈴木';
@@ -330,8 +331,6 @@ function EnvSettings({ accent, onClose, toast }: { accent: string; onClose: () =
   const [detailFor, setDetailFor] = useState<string | null>(null);
   const [sortOpen, setSortOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
-  const shadeRef = useRef<HTMLInputElement>(null);
-  const lineRef = useRef<HTMLInputElement>(null);
   const btn = (color = '#5b6773', solid = false): CSSProperties => ({ padding: '7px 12px', borderRadius: 7, border: '1px solid ' + (solid ? color : '#cfd8e0'), background: solid ? color : '#eef0fa', color: solid ? '#fff' : '#22303c', fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' });
   const box: CSSProperties = { border: '1px solid #e2e8ee', borderRadius: 10, padding: 12 };
   const radio = (name: string, opts: string[], val: string, set: (v: string) => void, disabled = false) => opts.map((o) => <label key={o} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 14, padding: '2px 0', color: disabled ? '#9aa5b1' : undefined }}><input type="radio" name={name} checked={val === o} disabled={disabled} onChange={() => set(o)} />{o}</label>);
@@ -378,10 +377,8 @@ function EnvSettings({ accent, onClose, toast }: { accent: string; onClose: () =
           <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>印刷関係</div>
           <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 14 }}><input type="checkbox" checked={s.gengo} onChange={() => setS({ ...s, gengo: !s.gengo })} />和暦の１年を元年と表記する</label>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
-            <input ref={shadeRef} type="color" value={s.shade} onChange={(e) => setS({ ...s, shade: e.target.value })} style={{ width: 0, height: 0, opacity: 0, position: 'absolute' }} />
-            <input ref={lineRef} type="color" value={s.line} onChange={(e) => setS({ ...s, line: e.target.value })} style={{ width: 0, height: 0, opacity: 0, position: 'absolute' }} />
-            <span onClick={() => shadeRef.current?.click()} title={s.shade} style={{ width: 36, height: 20, background: s.shade, border: '1px solid #cfd8e0', cursor: 'pointer' }} /><button type="button" className="btn-outline" onClick={() => shadeRef.current?.click()} style={btn()}>帳票の網掛色</button>
-            <span onClick={() => lineRef.current?.click()} title={s.line} style={{ width: 36, height: 20, background: s.line, border: '1px solid #cfd8e0', cursor: 'pointer' }} /><button type="button" className="btn-outline" onClick={() => lineRef.current?.click()} style={btn()}>帳票の罫線色</button>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14 }}>帳票の網掛け<ColorPicker label="帳票の網掛け" size="sm" value={s.shade} onChange={(c) => setS({ ...s, shade: c })} /></span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14 }}>帳票の罫線色<ColorPicker label="帳票の罫線色" size="sm" value={s.line} onChange={(c) => setS({ ...s, line: c })} /></span>
             <button type="button" className="btn-outline" onClick={() => setS({ ...s, shade: '#eef9fb', line: '#ff7a00' })} style={{ ...btn(), padding: '4px 8px', fontSize: 12 }}>標準に戻す</button>
           </div>
           <div style={{ marginTop: 8, border: `1px solid ${s.line}`, borderRadius: 6, overflow: 'hidden', fontSize: 12 }}>

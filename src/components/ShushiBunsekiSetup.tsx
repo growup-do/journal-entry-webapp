@@ -10,6 +10,7 @@ import type { CSSProperties } from 'react';
 import { HelpTip, btn, input } from './ui';
 import { ImportExportButton } from './ImportExportDialog';
 import { Modal } from './Modal';
+import { ColorPicker } from './ColorPicker';
 
 export type SideMethod = '資金科目指定' | '元帳表示による伝票選択' | '金額手入力' | '空白設定' | string;
 export const LEFT_METHODS = ['資金科目指定', '元帳表示による伝票選択', '金額手入力', '空白設定', '特質Ａ', '特質Ｄ', '特質Ｇ', '特質Ｊ'];
@@ -137,9 +138,9 @@ export function ShushiBunsekiSetup({ accent, toast }: { accent: string; toast: (
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', fontSize: 14 }}>
           {s?.method === '金額手入力' && <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>金額<input className="field-input" data-analysis-amount={key} inputMode="numeric" value={s.amount} onChange={(e) => putSide(key, { amount: e.target.value.replace(/[^0-9,-]/g, '') })} style={{ ...field, width: 140, textAlign: 'right' }} />円</label>}
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>背景色<input type="color" aria-label={`${key === 'left' ? '収入側' : '支出側'}の背景色`} disabled={off} value={s?.bg || '#ffffff'} onChange={(e) => putSide(key, { bg: e.target.value })} style={{ width: 36, height: 26, padding: 0, border: '1px solid #cfd8e0', borderRadius: 4 }} />
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>背景色<ColorPicker label={`${key === 'left' ? '収入側' : '支出側'}の背景色`} size="sm" disabled={off} value={s?.bg || '#ffffff'} onChange={(c) => putSide(key, { bg: c })} />
             {s?.bg && <button type="button" onClick={() => putSide(key, { bg: '' })} style={btn('#5b6773', false, true)}>無色</button>}</label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>文字色<input type="color" aria-label={`${key === 'left' ? '収入側' : '支出側'}の文字色`} disabled={off} value={s?.fg || '#000000'} onChange={(e) => putSide(key, { fg: e.target.value })} style={{ width: 36, height: 26, padding: 0, border: '1px solid #cfd8e0', borderRadius: 4 }} /></label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>文字色<ColorPicker label={`${key === 'left' ? '収入側' : '支出側'}の文字色`} size="sm" disabled={off} value={s?.fg || '#000000'} fallback="#000000" onChange={(c) => putSide(key, { fg: c })} /></label>
         </div>
         <div data-analysis-funds={key} style={{ border: '1px solid #e2e8ee', borderRadius: 8, maxHeight: 180, overflowY: 'auto', background: fundOn ? '#fff' : '#f5f7f9' }}>
           {funds.map((f, i) => {

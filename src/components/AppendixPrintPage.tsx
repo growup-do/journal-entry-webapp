@@ -392,17 +392,6 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
   const pick = (id: string) => { setCur(id); setMode('出力先'); setInvSel(null); setPeek(false); };
   const goSettings = () => { if (onNavigate) onNavigate('決算附属明細書'); else toast.show(`科目の設定は「各種設定 ＞ ${displayName('決算附属明細書')}」で行います`); };
 
-  /** 左の一覧に出す状態 */
-  const statusOf = (x: Sheet): { label: string; bg: string; fg: string } => {
-    if (!sheetOk(x, s)) return { label: '条件外', bg: '#f1f4f6', fg: '#9aa5b1' };
-    if (sheetDirty(x)) return { label: '未保存', bg: '#fff1d6', fg: '#a05a00' };
-    if (x.editor === 'auto') return { label: '自動作成', bg: '#e8f0fb', fg: '#2c5f9e' };
-    if (x.editor === 'detail' || x.editor === 'kashi') { const d = DETAILS[x.id]; const filled = (x.id === 'd9' ? hikiRowsOf(rows.d9 ?? []) : rows[x.id] ?? []).some((r) => d.num.some((i) => toInt(r[i] ?? '') !== 0)); return filled ? { label: '入力あり', bg: '#eaf5ef', fg: '#1f7a52' } : { label: '金額なし', bg: '#fff7e6', fg: '#8a5a00' }; }
-    if (x.editor === 'inventory') return Object.values(inv).some((r) => r.length) ? { label: '行設定済み', bg: '#eaf5ef', fg: '#1f7a52' } : { label: '未設定', bg: '#fff7e6', fg: '#8a5a00' };
-    if (x.editor === 'tsumi') return tsumiList.length ? { label: `${tsumiList.length} 科目`, bg: '#eaf5ef', fg: '#1f7a52' } : { label: '科目なし', bg: '#fff7e6', fg: '#8a5a00' };
-    return { label: '編集可', bg: '#eef2f6', fg: '#3d4a56' };
-  };
-
   /** 印刷に使う表データ */
   const tableOf = (x: Sheet): TableData | undefined => {
     if (x.id === 'd1') return kariireTable(rows.d1 ?? [], s.kariireAccts ?? []);
@@ -474,12 +463,13 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
               <div key={g} style={{ marginBottom: 10 }}>
                 <div data-print-subhead style={{ fontSize: 12, fontWeight: 800, color: '#55636f', background: '#eef3f6', borderRadius: 6, padding: '5px 8px', margin: '2px 0 4px', display: 'flex', alignItems: 'center', gap: 6 }}>{g}{g === '附属明細書' && <span style={{ fontWeight: 500 }}>（別紙3 ①〜⑲）</span>}</div>
                 {items.map((x) => {
-                  const on = x.id === cur; const st = statusOf(x);
+                  const on = x.id === cur;
                   return (
                     <button key={x.id} type="button" data-sheet={x.id} onClick={() => pick(x.id)} aria-current={on ? 'true' : undefined} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, width: '100%', textAlign: 'left', padding: '7px 8px', border: 'none', borderRadius: 8, background: on ? accent : 'transparent', color: on ? '#fff' : sheetOk(x, s) ? '#22303c' : '#9aa5b1', fontFamily: 'inherit', cursor: 'pointer', marginBottom: 1 }}>
                       <span style={{ width: x.no.length > 1 && x.group === '附属明細書' ? 30 : 20, flex: 'none', fontSize: 14, fontWeight: 700, textAlign: 'center', opacity: 0.85, whiteSpace: 'nowrap' }}>{x.no}</span>
                       <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: on ? 700 : 500, lineHeight: 1.45 }}>{x.name}</span>
-                      <span style={{ flex: 'none', fontSize: 12, fontWeight: 800, padding: '1px 6px', borderRadius: 6, background: on ? 'rgba(255,255,255,.22)' : st.bg, color: on ? '#fff' : st.fg, marginTop: 2 }}>{st.label}</span>
+                      {/* 帳票名の右の状態（入力あり・自動作成など）は出さない。保存していない変更だけ知らせる（確認メモ #589） */}
+                      {sheetDirty(x) && <span style={{ flex: 'none', fontSize: 12, fontWeight: 800, padding: '1px 6px', borderRadius: 6, background: on ? 'rgba(255,255,255,.22)' : '#fff1d6', color: on ? '#fff' : '#a05a00', marginTop: 2 }}>未保存</span>}
                     </button>
                   );
                 })}

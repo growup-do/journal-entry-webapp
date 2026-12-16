@@ -146,6 +146,8 @@ export default function App() {
   // モーダル（決算調査／仕訳数／日次調査／法人印刷）を開いている間は、確認メモをそのモーダルの画面として扱う
   // 表示する画面：使える機能にない画面が残っていたら（保存済みの画面・初期画面など）、許可された最初の画面に読み替える
   const shown = canOpen(page, access) ? page : firstAllowed(access);
+  // 画面を移ったら、前の画面のスクロール位置を引き継がずに一番上から表示する（確認メモ #593）
+  useLayoutEffect(() => { window.scrollTo(0, 0); document.querySelectorAll<HTMLElement>('[data-page-bg] main').forEach((m) => { m.scrollTop = 0; }); }, [shown]);
   const screenKey = auditOpen ? `${mode}:決算調査` : countOpen ? `${mode}:仕訳数` : dailyOpen ? `${mode}:日次調査` : corpPrintOpen ? `${mode}:法人印刷` : depEnvOpen ? `${mode}:減価償却の環境設定` : `${mode}:${shown}`;
 
   // メニュー選択：決算調査はページ遷移ではなくモーダルで開く（既存システムと同じ）
