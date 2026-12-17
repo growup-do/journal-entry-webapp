@@ -7,7 +7,8 @@
 
 import { useState, useEffect } from 'react';
 import type { ReactNode } from 'react';
-import { AppendixPrintPage } from './AppendixPrintPage';
+import { APPENDIX_FAV_PREFIX, AppendixPrintPage, openAppendixSheet } from './AppendixPrintPage';
+import { FavStar, STAR_CSS } from './FavStar';
 import { Modal } from './Modal';
 import { OUTPUTS, PreviewModal, PrintFlow, sampleReportData } from './PrintCenter';
 import { PrintOutDialog } from './PrintOutDialog';
@@ -25,13 +26,19 @@ const lastView: { cat: string | null; curOf: Record<string, string> } = { cat: n
 const OPEN_EVENT = 'print-open-report';
 /** お気に入り帳票から、帳票の印刷のその帳票を開く（確認メモ #591）。画面を開く前に呼ぶと、開いたときにその帳票を選ぶ */
 export function openReport(id: string) {
+  // 別紙（確認メモ #598）：中区分「別紙」を開き、別紙の画面でその帳票を選ぶ
+  if (id.startsWith(APPENDIX_FAV_PREFIX)) {
+    lastView.cat = '別紙';
+    openAppendixSheet(id.slice(APPENDIX_FAV_PREFIX.length));
+    window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: id }));
+    return;
+  }
   const r = ALL_REPORTS.find((x) => x.id === id);
   if (!r) return;
   lastView.cat = r.cat;
   lastView.curOf = { ...lastView.curOf, [r.cat]: id };
   window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: id }));
 }
-const STAR_CSS = '[data-report-row]:hover [data-report-star],[data-report-star]:focus-visible{opacity:1!important}[data-report-star]:not([data-on]):hover{color:#9aa5b1!important}';
 
 export function PrintCenterPage({ variant, accent, onNavigate, initialCat }: { variant: 'form' | 'sheet'; accent: string; onNavigate?: (label: string) => void; /** 最初に開く中区分（旧「別紙」の画面キーから来たとき） */ initialCat?: string }) {
   const s = useSession();
@@ -112,7 +119,7 @@ export function PrintCenterPage({ variant, accent, onNavigate, initialCat }: { v
                         <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: on ? 700 : 500, lineHeight: 1.45 }}>{r.name}{r.note && !r.wamnet && <span style={{ display: 'block', fontSize: 12, fontWeight: 500, opacity: 0.8 }}>{r.note}</span>}</span>
                         {st && <span style={{ flex: 'none', fontSize: 12, fontWeight: 800, padding: '1px 6px', borderRadius: 6, background: on ? 'rgba(255,255,255,.22)' : st.bg, color: on ? '#fff' : st.fg, marginTop: 2 }}>{st.label}</span>}
                       </button>
-                      <button type="button" data-report-star={r.id} data-on={fav || undefined} onClick={() => { toggleFav(r.id); toast.show(fav ? 'お気に入り帳票から外しました' : 'お気に入り帳票に追加しました'); }} aria-pressed={fav} aria-label={(fav ? 'お気に入り帳票から外す：' : 'お気に入り帳票に追加：') + r.name} title={fav ? 'お気に入り帳票から外します' : 'お気に入り帳票に追加します'} style={{ flex: 'none', width: 24, height: 24, marginTop: 6, padding: 0, border: 'none', borderRadius: 6, background: 'transparent', color: fav ? '#d9a520' : '#c5cbd1', fontSize: 16, lineHeight: 1, cursor: 'pointer', fontFamily: 'inherit', opacity: fav ? 1 : 0, transition: 'opacity .12s, color .12s' }}>★</button>
+                      <FavStar id={r.id} name={r.name} on={fav} onToggle={() => { toggleFav(r.id); toast.show(fav ? 'お気に入り帳票から外しました' : 'お気に入り帳票に追加しました'); }} />
                       </div>
                     );
                   })}

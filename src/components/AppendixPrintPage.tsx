@@ -17,7 +17,7 @@ import { getHojoConf } from '../store/hojoConfStore';
 import { HOJO_COLS, HOJO_NUM, HOJO_SAMPLE, HojoDetail, hojoConfRows, hojoTable } from './HojoDetail';
 import { stmtAccounts } from './AttachedStatementsPage';
 import { DEP_ASSETS } from './DepreciationPage';
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { DepPrintPanel } from './DepPrintModal';
 import { ExportDialog, runExport, type ExportSpec } from './ExportDialog';
@@ -29,9 +29,10 @@ import { KARIIRE_COLS, KARIIRE_NUM, KARIIRE_ROWS, KariireDetail, kariireTable } 
 import { NOTE_TABLE_DEFS, NoteTablePickDialog, NoteTablesDialog, noteMarker, type NoteTables } from './NoteTables';
 import { NUM, TD, TH } from './ReportShell';
 import { ToastView, useToast } from './Toast';
+import { FavStar, STAR_CSS } from './FavStar';
 import { HelpTip, Notice, SettingsShell, btn, card, cardHead, input, numInput, toInt, yen } from './ui';
 import { ACCOUNTS, displayName } from '../data';
-import { divisionLabel, flattenDivisions, useSession, type Session } from '../store/session';
+import { divisionLabel, flattenDivisions, setSession, useSession, type Session } from '../store/session';
 
 type Editor = 'note' | 'detail' | 'auto' | 'inventory' | 'tsumi' | 'kashi';
 type Group = '計算書類に対する注記' | '附属明細書' | '財産目録';
@@ -82,6 +83,16 @@ const SHEETS: Sheet[] = [
   { id: 'inventory', group: '財産目録', no: '財', name: '財産目録', unit: '法人全体', editor: 'inventory' },
 ];
 const GROUPS: Group[] = ['計算書類に対する注記', '附属明細書', '財産目録'];
+/** お気に入り帳票（session の favReports）に入れる別紙の id の頭。帳票の印刷の帳票の id と分ける（確認メモ #598） */
+export const APPENDIX_FAV_PREFIX = 'appx:';
+/** お気に入り帳票の一覧に出す別紙の名前（附属明細書は ①〜⑲ の番号つき） */
+export const APPENDIX_FAVS = SHEETS.map((x) => ({ id: APPENDIX_FAV_PREFIX + x.id, name: x.group === '附属明細書' ? `${x.no} ${x.name}` : x.name }));
+const APPENDIX_OPEN_EVENT = 'appendix-open-sheet';
+/** お気に入り帳票から別紙を開く。画面を開く前に呼ぶと、開いたときにその別紙を選ぶ */
+export function openAppendixSheet(sheetId: string) {
+  try { sessionStorage.setItem('proto-appendix:cur', sheetId); sessionStorage.setItem('proto-appendix:mode', '出力先'); } catch { /* ignore */ }
+  window.dispatchEvent(new CustomEvent(APPENDIX_OPEN_EVENT, { detail: sheetId }));
+}
 /** 表示条件を満たすか（帳票選択で省略にした様式・対象事業のない明細書は満たさない） */
 const sheetOk = (x: Sheet, s: Session) => !x.na && (!x.form || formEnabled(s.print.forms, x.form, s.tree));
 /** 表示条件の説明 */
@@ -390,6 +401,16 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
   const setInvRows = (list: InvRow[]) => setInv((v) => ({ ...v, [invTab]: list }));
   const setInvRow = (id: string, p: Partial<InvRow>) => setInvRows(invRows.map((r) => (r.id === id ? { ...r, ...p } : r)));
   const pick = (id: string) => { setCur(id); setMode('出力先'); setInvSel(null); setPeek(false); };
+  // この画面を開いたままお気に入り帳票の別紙を選んだとき
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+  useEffect(() => {
+    const h = (e: Event) => { const id = (e as CustomEvent<string>).detail; if (SHEETS.some((x) => x.id === id)) pickRef.current(id); };
+    window.addEventListener(APPENDIX_OPEN_EVENT, h);
+    return () => window.removeEventListener(APPENDIX_OPEN_EVENT, h);
+  }, []);
+  const favs = s.favReports ?? [];
+  const toggleFav = (fid: string) => setSession({ favReports: favs.includes(fid) ? favs.filter((x) => x !== fid) : [...favs, fid] });
   const goSettings = () => { if (onNavigate) onNavigate('決算附属明細書'); else toast.show(`科目の設定は「各種設定 ＞ ${displayName('決算附属明細書')}」で行います`); };
 
   /** 印刷に使う表データ */
@@ -457,6 +478,7 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
       <div style={{ display: 'grid', gridTemplateColumns: '300px minmax(0,1fr)', minHeight: 520, alignItems: 'start' }}>
         {/* 左：別紙の一覧 */}
         <nav aria-label="別紙の一覧" style={{ borderRight: '1px solid #eef2f5', padding: 10, maxHeight: 'calc(100vh - 220px)', overflow: 'auto', alignSelf: 'stretch' }}>
+          <style>{STAR_CSS}</style>
           {GROUPS.map((g) => {
             const items = SHEETS.filter((x) => x.group === g && shown(x));
             return (
@@ -464,13 +486,20 @@ export function AppendixPrintPage({ variant, accent, onNavigate, embedded }: { v
                 <div data-print-subhead style={{ fontSize: 12, fontWeight: 800, color: '#55636f', background: '#eef3f6', borderRadius: 6, padding: '5px 8px', margin: '2px 0 4px', display: 'flex', alignItems: 'center', gap: 6 }}>{g}{g === '附属明細書' && <span style={{ fontWeight: 500 }}>（別紙3 ①〜⑲）</span>}</div>
                 {items.map((x) => {
                   const on = x.id === cur;
+                  const fid = APPENDIX_FAV_PREFIX + x.id;
+                  const fav = favs.includes(fid);
+                  const favName = APPENDIX_FAVS.find((f) => f.id === fid)?.name ?? x.name;
                   return (
-                    <button key={x.id} type="button" data-sheet={x.id} onClick={() => pick(x.id)} aria-current={on ? 'true' : undefined} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, width: '100%', textAlign: 'left', padding: '7px 8px', border: 'none', borderRadius: 8, background: on ? accent : 'transparent', color: on ? '#fff' : sheetOk(x, s) ? '#22303c' : '#9aa5b1', fontFamily: 'inherit', cursor: 'pointer', marginBottom: 1 }}>
+                    // 別紙もほかの帳票と同じく ★ でお気に入り帳票に登録する（確認メモ #598）
+                    <div key={x.id} data-report-row style={{ display: 'flex', alignItems: 'flex-start', gap: 2 }}>
+                    <button type="button" data-sheet={x.id} onClick={() => pick(x.id)} aria-current={on ? 'true' : undefined} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, width: '100%', textAlign: 'left', padding: '7px 8px', border: 'none', borderRadius: 8, background: on ? accent : 'transparent', color: on ? '#fff' : sheetOk(x, s) ? '#22303c' : '#9aa5b1', fontFamily: 'inherit', cursor: 'pointer', marginBottom: 1 }}>
                       <span style={{ width: x.no.length > 1 && x.group === '附属明細書' ? 30 : 20, flex: 'none', fontSize: 14, fontWeight: 700, textAlign: 'center', opacity: 0.85, whiteSpace: 'nowrap' }}>{x.no}</span>
                       <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: on ? 700 : 500, lineHeight: 1.45 }}>{x.name}</span>
                       {/* 帳票名の右の状態（入力あり・自動作成など）は出さない。保存していない変更だけ知らせる（確認メモ #589） */}
                       {sheetDirty(x) && <span style={{ flex: 'none', fontSize: 12, fontWeight: 800, padding: '1px 6px', borderRadius: 6, background: on ? 'rgba(255,255,255,.22)' : '#fff1d6', color: on ? '#fff' : '#a05a00', marginTop: 2 }}>未保存</span>}
                     </button>
+                    <FavStar id={fid} name={favName} on={fav} onToggle={() => { toggleFav(fid); toast.show(fav ? 'お気に入り帳票から外しました' : 'お気に入り帳票に追加しました'); }} />
+                    </div>
                   );
                 })}
                 {g === '附属明細書' && <label style={{ display: 'flex', gap: 5, alignItems: 'center', fontSize: 12, color: '#8290a0', padding: '4px 8px', cursor: 'pointer' }}><input type="checkbox" checked={!hideNa} onChange={(e) => setHideNa(!e.target.checked)} />表示条件を満たさない別紙も表示（就労支援・授産 ⑮〜⑲ など）</label>}
