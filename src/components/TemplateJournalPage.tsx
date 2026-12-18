@@ -32,7 +32,7 @@ export function TemplateJournalPage({ view: tab, variant, accent }: { view: stri
   // 連続定型ウィザード
   const [wiz, setWiz] = useState<{ step: number; t: JournalTemplate; page?: number; formLocked?: boolean } | null>(null);
   // 自動按分ウィザード
-  const [awiz, setAwiz] = useState<{ step: number; t: AllocationTemplate } | null>(null);
+  const [awiz, setAwiz] = useState<{ step: number; t: AllocationTemplate; formLocked?: boolean } | null>(null);
   const [testAmount, setTestAmount] = useState('12000');
   // 自動按分出力の条件（出力種類・列・端数の加算区分・按分率・合計行）
   const [aoKind, setAoKind] = useState(ALLOC_OUT_KINDS[0]);
@@ -136,7 +136,7 @@ export function TemplateJournalPage({ view: tab, variant, accent }: { view: stri
                     <td style={{ ...TD, fontWeight: 700 }}>{a.name}</td><td style={TD}>{a.form}</td>
                     <td style={{ ...TD, fontSize: 14, color: '#5b6773' }}>{allocationPages(a).map((p, k) => <span key={k} style={{ display: 'inline-block', marginRight: 12 }}><b style={{ color: '#22303c' }}>{k + 1}枚目</b> {p.division}：{p.entries.map((e) => `${shareText(e.share)}${e.kashiShare ? `／貸方 ${shareText(e.kashiShare)}` : ''}（${e.kari || e.kashi}）`).join('、')}</span>)}</td>
                     <td style={TD}>{a.rounding}</td>
-                    <td style={{ ...TD, textAlign: 'center' }}><div style={{ display: 'inline-flex', gap: 6 }}><IconButton icon="edit" label="訂正" above size={30} onClick={() => setAwiz({ step: 3, t: JSON.parse(JSON.stringify(a)) })} color="#3d4a57" /><IconButton icon="trash" label="削除" above size={30} onClick={() => { if (confirm(`「${a.name}」を削除しますか？`)) setSession({ allocations: s.allocations.filter((x) => x.id !== a.id) }); }} color="#c0392b" /></div></td>
+                    <td style={{ ...TD, textAlign: 'center' }}><div style={{ display: 'inline-flex', gap: 6 }}><IconButton icon="edit" label="訂正" above size={30} onClick={() => setAwiz({ step: 3, t: JSON.parse(JSON.stringify(a)), formLocked: true })} color="#3d4a57" /><IconButton icon="trash" label="削除" above size={30} onClick={() => { if (confirm(`「${a.name}」を削除しますか？`)) setSession({ allocations: s.allocations.filter((x) => x.id !== a.id) }); }} color="#c0392b" /></div></td>
                   </tr>
                 ))}
               </tbody>

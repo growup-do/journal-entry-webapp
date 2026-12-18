@@ -198,9 +198,8 @@ export function FunctionDirectory({ groups, onNavigate, first, minCol = 270, col
  *  どの分類も、アイコンと分類名を左に縦に置き、右に機能を枠なしのテキストリンクで 1 列に並べる（項目の間に点線）。
  *  どの段も同じ大きさの枠を 4 列で並べる（確認メモ #599）。星は行の右端にそろえる。
  *  1 段目は 伝票入力・日記帳・元帳・試算表・決算書・印刷、2 段目は 小口・預金・減価償却・調査・チェック・推移・分析、3 段目は各種設定の 4 つ。
+ * 並びは左メニューと同じ MENU_GROUPS の順（data.ts）で、各種設定はそのあと。
  * 左メニューの「機能から探す」画面はホームと同じため廃止。 */
-/** ホームの 1・2 段目の並び（確認メモ #599）。各種設定はこのあとに並べる */
-const HOME_ORDER = ['input', 'ledger', 'compare', 'print', 'cash', 'dep', 'audit', 'trend'];
 export function FinderPanel({ accent, onNavigate, onSearch }: { accent: string; onNavigate: (label: string) => void; /** 検索で絞り込んでいるか（ホームは絞り込み中に FAQ・バナーを隠す） */ onSearch?: (searching: boolean) => void }) {
   const [q, setQ] = useState('');
   const [homeOpt, setHomeOpt] = useState(false);
@@ -212,7 +211,6 @@ export function FinderPanel({ accent, onNavigate, onSearch }: { accent: string; 
   const total = groups.reduce((a, g) => a + g.items.length, 0);
   const searching = !!q.trim();
   useEffect(() => { onSearch?.(searching); }, [searching, onSearch]);
-  const ordered = [...HOME_ORDER.map((k) => groups.find((g) => g.key === k)).filter((g): g is Group => !!g), ...groups.filter((g) => !HOME_ORDER.includes(g.key))];
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     // 日本語の変換確定の Enter は無視する。Esc で入力を消す
     if (e.nativeEvent.isComposing || (e.nativeEvent as unknown as { keyCode: number }).keyCode === 229) return;
@@ -252,7 +250,7 @@ export function FinderPanel({ accent, onNavigate, onSearch }: { accent: string; 
       </div>
       <section data-finder-search data-finder-panel style={{ ['--finder-accent' as string]: accent } as CSSProperties}>
       {/* どの段も同じ大きさの枠を 4 列で並べる（確認メモ #599） */}
-      <FunctionDirectory groups={ordered} onNavigate={go} accent={accent} cols={4} links fav cards colored extras={{ ledger: <BulkDeleteLauncher /> }} />
+      <FunctionDirectory groups={groups} onNavigate={go} accent={accent} cols={4} links fav cards colored extras={{ ledger: <BulkDeleteLauncher /> }} />
       </section>
       <HomeOptionsModal open={homeOpt} onClose={() => setHomeOpt(false)} accent={accent} />
     </div>

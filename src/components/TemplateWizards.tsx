@@ -19,7 +19,8 @@ const FORMS = ['単一式', '伝票式', '振替伝票式', '振替単一式'] a
 /** formLocked は伝票の形式を変えられないとき（仕訳伝票（テンプレート）に一度進んだあと・登録済みの訂正。形式ごとの決まりを守れないため。確認メモ #605） */
 export type TemplateWiz = { step: number; t: JournalTemplate; page?: number; formLocked?: boolean } | null;
 /** page は伝票・按分率設定の手順で開いている伝票（0 始まり） */
-export type AllocationWiz = { step: number; t: AllocationTemplate; page?: number } | null;
+/** formLocked は伝票・按分率設定に一度進んだあと・登録済みの訂正で、伝票の形式を変えられないとき（定型仕訳の #605 にそろえた） */
+export type AllocationWiz = { step: number; t: AllocationTemplate; page?: number; formLocked?: boolean } | null;
 
 export const blankTemplate = (line?: Partial<TemplateLine>, form: JournalTemplate['form'] = '単一式'): JournalTemplate => withPages({ id: 't' + Date.now(), name: '', form, lines: [] }, [{ lines: [{ kari: '', kashi: '', tekiyo: '', amount: '', ...line }] }]);
 const blankEntry = (p?: Partial<AllocationEntry>): AllocationEntry => ({ kari: '', kashi: '', tekiyo: '', share: { mode: '％', rate: 0 }, ...p });
@@ -271,7 +272,7 @@ export function AllocationWizardModal({ awiz, setAwiz, accent, onSaved }: { awiz
         <Steps steps={['名称設定', '伝票の形式設定', '経理区分選択', '伝票・按分率設定']} current={awiz.step} accent={accent} />
         <div style={{ padding: '18px 22px' }}>
           {awiz.step === 0 && <Field label="自動按分仕訳の名称（全角20文字まで）"><input className="field-input ring" value={awiz.t.name} onChange={(e) => setAwiz({ ...awiz, t: { ...awiz.t, name: e.target.value.slice(0, 20) } })} style={input} autoFocus /></Field>}
-          {awiz.step === 1 && <Field label="伝票の形式"><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>{FORMS.map((f) => <label key={f} data-alloc-form={f} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '10px 12px', border: '1px solid ' + (awiz.t.form === f ? accent : '#e2e8ee'), borderRadius: 10, fontSize: 14, cursor: 'pointer' }}><input type="radio" checked={awiz.t.form === f} onChange={() => setAwiz({ ...awiz, t: { ...awiz.t, form: f } })} style={{ marginTop: 3 }} /><span><b>{f}</b><span style={{ display: 'block', fontSize: 12, color: '#7a8794', marginTop: 2 }}>{FORM_NOTE[f]}</span></span></label>)}</div></Field>}
+          {awiz.step === 1 && <Field label="伝票の形式"><div data-alloc-forms data-locked={awiz.formLocked || undefined} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>{FORMS.map((f) => { const off = !!awiz.formLocked && awiz.t.form !== f; return <label key={f} data-alloc-form={f} data-tip={off ? '伝票・按分率設定に進んだあとは、伝票の形式を変えられません' : undefined} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '10px 12px', border: '1px solid ' + (awiz.t.form === f ? accent : '#e2e8ee'), borderRadius: 10, fontSize: 14, cursor: off ? 'not-allowed' : 'pointer', color: off ? '#a8b2bc' : undefined, background: off ? '#f6f8f9' : undefined }}><input type="radio" checked={awiz.t.form === f} disabled={off} onChange={() => setAwiz({ ...awiz, t: { ...awiz.t, form: f } })} style={{ marginTop: 3 }} /><span><b>{f}</b><span style={{ display: 'block', fontSize: 12, color: off ? '#b8c1ca' : '#7a8794', marginTop: 2 }}>{FORM_NOTE[f]}</span></span></label>; })}</div></Field>}
           {awiz.step === 2 && <><Field label="伝票を作成する伝票入力区分（伝票ごとに選択）"><div style={{ fontSize: 14, color: '#5b6773' }}>次のステップで、伝票ごとに区分を選びます。伝票入力区分間でも按分できます。</div></Field><div style={{ marginTop: 8 }}>{SERVICES.map((sv) => <span key={sv} style={{ display: 'inline-block', padding: '4px 10px', margin: 3, background: '#eef2f6', borderRadius: 8, fontSize: 14 }}>{sv}</span>)}</div></>}
           {awiz.step === 3 && (
             <>
@@ -361,7 +362,7 @@ export function AllocationWizardModal({ awiz, setAwiz, accent, onSaved }: { awiz
           )}
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
             <button type="button" onClick={() => (awiz.step === 0 ? setAwiz(null) : setAwiz({ ...awiz, step: awiz.step - 1 }))} style={btn()}>{awiz.step === 0 ? '中止' : '戻る'}</button>
-            {awiz.step < 3 ? <button type="button" className="submit-btn" onClick={() => setAwiz({ ...awiz, step: awiz.step + 1 })} style={btn(accent, true)}>次へ</button> : <span data-tip={blocked || undefined} style={{ display: 'inline-flex' }}><button type="button" className="submit-btn" data-alloc-save disabled={!!blocked} onClick={saveA} style={{ ...btn(accent, true), ...(blocked ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }}>自動按分仕訳を登録</button></span>}
+            {awiz.step < 3 ? <button type="button" className="submit-btn" onClick={() => setAwiz({ ...awiz, step: awiz.step + 1, formLocked: awiz.formLocked || awiz.step === 2 })} style={btn(accent, true)}>次へ</button> : <span data-tip={blocked || undefined} style={{ display: 'inline-flex' }}><button type="button" className="submit-btn" data-alloc-save disabled={!!blocked} onClick={saveA} style={{ ...btn(accent, true), ...(blocked ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }}>自動按分仕訳を登録</button></span>}
           </div>
         </div>
       </>
