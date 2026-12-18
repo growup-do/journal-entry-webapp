@@ -16,7 +16,8 @@ const ACCTS = ACCOUNTS.flatMap((g) => g.items).concat(['水道光熱費（事務
 const FORMS = ['単一式', '伝票式', '振替伝票式', '振替単一式'] as const;
 
 /** page は明細の手順で開いているページ（0 始まり） */
-export type TemplateWiz = { step: number; t: JournalTemplate; page?: number } | null;
+/** formLocked は伝票の形式を変えられないとき（仕訳伝票（テンプレート）に一度進んだあと・登録済みの訂正。形式ごとの決まりを守れないため。確認メモ #605） */
+export type TemplateWiz = { step: number; t: JournalTemplate; page?: number; formLocked?: boolean } | null;
 /** page は伝票・按分率設定の手順で開いている伝票（0 始まり） */
 export type AllocationWiz = { step: number; t: AllocationTemplate; page?: number } | null;
 
@@ -91,7 +92,7 @@ export function TemplateWizardModal({ wiz, setWiz, accent, onSaved }: { wiz: Tem
         <Steps steps={['名称設定', '伝票の形式選択', '仕訳伝票（テンプレート）']} current={wiz.step} accent={accent} />
         <div style={{ padding: '18px 22px' }}>
           {wiz.step === 0 && <Field label="伝票（テンプレート）の名称（全角20文字まで）"><input className="field-input ring" value={wiz.t.name} onChange={(e) => setWiz({ ...wiz, t: { ...wiz.t, name: e.target.value.slice(0, 20) } })} style={input} autoFocus /></Field>}
-          {wiz.step === 1 && <Field label="伝票の形式"><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>{FORMS.map((f) => <label key={f} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '10px 12px', border: '1px solid ' + (wiz.t.form === f ? accent : '#e2e8ee'), borderRadius: 10, fontSize: 14, cursor: 'pointer' }}><input type="radio" checked={wiz.t.form === f} onChange={() => setWiz({ ...wiz, t: { ...wiz.t, form: f } })} />{f}</label>)}</div></Field>}
+          {wiz.step === 1 && <Field label="伝票の形式"><div data-tpl-forms data-locked={wiz.formLocked || undefined} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>{FORMS.map((f) => { const off = !!wiz.formLocked && wiz.t.form !== f; return <label key={f} data-tip={off ? '仕訳伝票（テンプレート）に進んだあとは、伝票の形式を変えられません' : undefined} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '10px 12px', border: '1px solid ' + (wiz.t.form === f ? accent : '#e2e8ee'), borderRadius: 10, fontSize: 14, cursor: off ? 'not-allowed' : 'pointer', color: off ? '#a8b2bc' : undefined, background: off ? '#f6f8f9' : undefined }}><input type="radio" checked={wiz.t.form === f} disabled={off} onChange={() => setWiz({ ...wiz, t: { ...wiz.t, form: f } })} />{f}</label>; })}</div></Field>}
           {wiz.step === 2 && (() => {
             const split = wiz.t.form === '振替伝票式';
             /** 仕訳伝票形式は、借方・貸方の科目を伝票（ページ）に 1 組だけ持つ */
@@ -192,7 +193,7 @@ export function TemplateWizardModal({ wiz, setWiz, accent, onSaved }: { wiz: Tem
           })()}
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
             <button type="button" onClick={() => (wiz.step === 0 ? setWiz(null) : setWiz({ ...wiz, step: wiz.step - 1 }))} style={btn()}>{wiz.step === 0 ? '中止' : '戻る'}</button>
-            {wiz.step < 2 ? <button type="button" className="submit-btn" onClick={() => setWiz({ ...wiz, step: wiz.step + 1 })} style={btn(accent, true)}>次へ</button> : <span data-tip={blocked || undefined} style={{ display: 'inline-flex' }}><button type="button" className="submit-btn" data-template-save disabled={!!blocked} onClick={saveT} style={{ ...btn(accent, true), ...(blocked ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }}>定型仕訳を登録</button></span>}
+            {wiz.step < 2 ? <button type="button" className="submit-btn" onClick={() => setWiz({ ...wiz, step: wiz.step + 1, formLocked: wiz.formLocked || wiz.step === 1 })} style={btn(accent, true)}>次へ</button> : <span data-tip={blocked || undefined} style={{ display: 'inline-flex' }}><button type="button" className="submit-btn" data-template-save disabled={!!blocked} onClick={saveT} style={{ ...btn(accent, true), ...(blocked ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }}>定型仕訳を登録</button></span>}
           </div>
         </div>
       </>

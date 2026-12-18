@@ -27,6 +27,8 @@ const ALWAYS = ['ユーザー設定'];
 
 /** その画面（メニュー名）を、このアカウントで開けるか */
 export function canOpen(page: string, a: Access): boolean {
+  // 減価償却の機能一覧は会計本体のホームの一部。会計本体を使わないアカウントには出さない（確認メモ #603）
+  if (page === '減価償却' && !a.core) return false;
   const k = PAGE_KEY[page];
   if (k) return a[k];
   if (ALWAYS.includes(page)) return true;
@@ -36,7 +38,9 @@ export function canOpen(page: string, a: Access): boolean {
 /** このアカウントで最初に開く画面（会計本体が使えればホーム、使えなければ許可された最初の機能） */
 export function firstAllowed(a: Access): string {
   if (a.core) return 'ホーム';
-  return ACCESS_ITEMS.find((i) => i.page && a[i.key])?.page ?? 'ユーザー設定';
+  // 減価償却は固定資産台帳から開く（機能一覧は会計本体を使うアカウントだけ。確認メモ #603）
+  const k = ACCESS_ITEMS.find((i) => i.page && a[i.key]);
+  return k ? (k.key === 'dep' ? '固定資産台帳' : k.page!) : 'ユーザー設定';
 }
 
 /** 使える機能の名称（例「小口現金・預金出納」。すべて使えるときは「すべての機能」） */

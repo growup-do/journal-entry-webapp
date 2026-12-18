@@ -853,8 +853,6 @@ export function DepreciationPage({ variant, accent, view, onNavigate }: Props & 
   const [images, setImages] = useKept<Record<string, string>>('images', {});
   const [imgTarget, setImgTarget] = useState<{ key: string; title: string } | null>(null);
   const { sortItems, dispCalc, zeroMemo, logs: envLogs } = useDepEnv();
-  /** 減価償却だけを使うアカウント：減価償却の機能一覧をホームとし、各画面に「← ホームへ戻る」を出す（確認メモ #576） */
-  const depOnly = !useSession().access.core;
   const [exportSpec, setExportSpec] = useState<ExportSpec | null>(null);
   const [vouchers, setVouchers] = useKept<Voucher[]>('vouchers', []);
   /** 備忘価額0円設定の科目（確認メモ #555） */
@@ -1037,9 +1035,7 @@ export function DepreciationPage({ variant, accent, view, onNavigate }: Props & 
             <div style={{ fontFamily: "'Zen Kaku Gothic New', sans-serif", fontWeight: 700, fontSize: isSheet ? 17 : 21 }}>
               {displayName(view)}
               <ManualButton onClick={() => setManualOpen(true)} title="減価償却のマニュアルを開きます" style={{ marginLeft: 8 }} />
-              {!assetModal.open && (depOnly
-                ? view !== '減価償却' && <TitleBack accent={accent} spec={{ from: 'ホーム', onBack: () => onNavigate('減価償却'), hint: 'ホーム（減価償却の機能一覧）へ戻ります' }} />
-                : <TitleBack accent={accent} />)}
+              {!assetModal.open && <TitleBack accent={accent} />}
             </div>
           </div>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap' }}>

@@ -30,7 +30,7 @@ export function TemplateJournalPage({ view: tab, variant, accent }: { view: stri
   const s = useSession();
   const toast = useToast();
   // 連続定型ウィザード
-  const [wiz, setWiz] = useState<{ step: number; t: JournalTemplate } | null>(null);
+  const [wiz, setWiz] = useState<{ step: number; t: JournalTemplate; page?: number; formLocked?: boolean } | null>(null);
   // 自動按分ウィザード
   const [awiz, setAwiz] = useState<{ step: number; t: AllocationTemplate } | null>(null);
   const [testAmount, setTestAmount] = useState('12000');
@@ -114,7 +114,7 @@ export function TemplateJournalPage({ view: tab, variant, accent }: { view: stri
                     <td style={{ ...TD, fontWeight: 700 }}>{t.name}</td><td style={TD}>{t.form}</td>
                     <td style={{ ...TD, fontSize: 14, color: '#5b6773' }}>{templatePages(t).map((p, k) => <div key={k} style={{ opacity: p.enabled === false ? 0.55 : 1 }}><span style={{ display: 'inline-block', minWidth: 30, fontSize: 12, color: '#8290a0' }}>{k + 1}.</span>{p.lines.map((l) => `${l.tekiyo || l.kari}${l.amount ? ` ${yen(Number(l.amount))}` : ''}`).join('、') || '（行なし）'}{p.enabled === false && <span style={{ marginLeft: 6, fontSize: 12, color: '#8290a0' }}>無効</span>}</div>)}</td>
                     <td style={NUM}>{templatePages(t).length}</td>
-                    <td style={{ ...TD, textAlign: 'center' }}><div style={{ display: 'inline-flex', gap: 6 }}><IconButton icon="edit" label="訂正" above size={30} onClick={() => setWiz({ step: 2, t: JSON.parse(JSON.stringify(t)) })} color="#3d4a57" /><IconButton icon="trash" label="削除" above size={30} onClick={() => { if (confirm(`「${t.name}」を削除しますか？`)) setSession({ templates: s.templates.filter((x) => x.id !== t.id) }); }} color="#c0392b" /></div></td>
+                    <td style={{ ...TD, textAlign: 'center' }}><div style={{ display: 'inline-flex', gap: 6 }}><IconButton icon="edit" label="訂正" above size={30} onClick={() => setWiz({ step: 2, t: JSON.parse(JSON.stringify(t)), formLocked: true })} color="#3d4a57" /><IconButton icon="trash" label="削除" above size={30} onClick={() => { if (confirm(`「${t.name}」を削除しますか？`)) setSession({ templates: s.templates.filter((x) => x.id !== t.id) }); }} color="#c0392b" /></div></td>
                   </tr>
                 ))}
                 {s.templates.length === 0 && <tr><td colSpan={5} style={{ ...TD, textAlign: 'center', color: '#9aa5b1', padding: 30 }}>定型仕訳がありません。</td></tr>}

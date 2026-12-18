@@ -130,7 +130,7 @@ export function FunctionDirectory({ groups, onNavigate, first, minCol = 270, col
           // ホームの 1 段目：機能の列を分類の枠の高さいっぱいに伸ばし、各行の高さを均等にそろえる
           const fill = !!big && !stacked && !tile && !wideCols;
           return (
-            <div key={g.key} data-function-group={g.key} style={{ /* 年度更新の赤い枠は、となりの枠に合わせて縦に伸ばさない */ alignSelf: cards && g.danger ? 'start' : undefined, display: 'grid', gridTemplateColumns: top ? 'minmax(0, 1fr)' : big ? '120px minmax(0, 1fr)' : '104px minmax(0, 1fr)', gridColumn: wideCols ? '1 / -1' : undefined, columnGap: 12, rowGap: 12, alignItems: fill ? 'stretch' : 'start', alignContent: fill ? 'stretch' : 'start', padding: top ? '16px 16px 18px' : cards ? '18px 16px 18px 8px' : '18px 14px 18px 6px', ...(cards ? { border: '1px solid #dde4ea', borderRadius: 14, boxShadow: '0 4px 16px rgba(30,50,70,.05)', background: g.danger ? '#fdf7f5' : '#fff' } : { borderTop: LINE, borderLeft: LINE, background: g.danger ? '#fdf7f5' : undefined }) }}>
+            <div key={g.key} data-function-group={g.key} style={{ /* 年度更新の赤い枠は、となりの枠に合わせて縦に伸ばさない */ alignSelf: cards && g.danger ? 'start' : undefined, display: 'grid', gridTemplateColumns: top ? 'minmax(0, 1fr)' : big ? '128px minmax(0, 1fr)' : '112px minmax(0, 1fr)', gridColumn: wideCols ? '1 / -1' : undefined, columnGap: cards ? 8 : 12, rowGap: 12, alignItems: fill ? 'stretch' : 'start', alignContent: fill ? 'stretch' : 'start', padding: top ? '16px 16px 18px' : cards ? '18px 12px 18px 6px' : '18px 14px 18px 6px', ...(cards ? { border: '1px solid #dde4ea', borderRadius: 14, boxShadow: '0 4px 16px rgba(30,50,70,.05)', background: g.danger ? '#fdf7f5' : '#fff' } : { borderTop: LINE, borderLeft: LINE, background: g.danger ? '#fdf7f5' : undefined }) }}>
               <div title={g.note || undefined} style={{ display: 'flex', flexDirection: top ? 'row' : 'column', alignItems: 'center', gap: top ? 10 : 8, textAlign: top ? 'left' : 'center' }}>
                 {color ? (
                   // 既存システムの色の角丸の枠でアイコンを囲む
@@ -138,8 +138,9 @@ export function FunctionDirectory({ groups, onNavigate, first, minCol = 270, col
                     <svg width={top ? (big ? 28 : 24) : big ? 44 : 36} height={top ? (big ? 28 : 24) : big ? 44 : 36} viewBox="0 0 24 24" fill="none" stroke={color.ink} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{GROUP_ICONS[g.key] ?? DEFAULT_ICON}</svg>
                   </span>
                 ) : <svg width={top ? (big ? 40 : 34) : big ? 64 : 52} height={top ? (big ? 40 : 34) : big ? 64 : 52} viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{GROUP_ICONS[g.key] ?? DEFAULT_ICON}</svg>}
-                <div data-group-title style={{ fontSize: top ? (big ? 17 : 15) : big ? 16 : 13, fontWeight: 800, color: ink, lineHeight: 1.35, whiteSpace: 'nowrap' }}>
-                  {l2 ? <><span style={{ display: 'block', fontSize: 11, fontWeight: 700, color: ink, opacity: 0.7 }}>{l1}</span>{l2}</> : l1}
+                {/* 分類名は大きめの文字にする（確認メモ #604） */}
+                <div data-group-title style={{ fontSize: top ? (big ? 18 : 16) : big ? 18 : 16, fontWeight: 800, color: ink, lineHeight: 1.35, whiteSpace: 'nowrap' }}>
+                  {l2 ? <><span style={{ display: 'block', fontSize: 12, fontWeight: 700, color: ink, opacity: 0.7 }}>{l1}</span>{l2}</> : l1}
                 </div>
                 {extras?.[g.key] && <div data-group-extra style={{ marginTop: 'auto', alignSelf: 'flex-start', paddingTop: 8 }}>{extras[g.key]}</div>}
               </div>
@@ -195,11 +196,11 @@ export function FunctionDirectory({ groups, onNavigate, first, minCol = 270, col
 /* ---------------- ホームの機能一覧（検索ボックス＋全機能の一覧） ----------------
  *  見出し（ホーム・年度・区分）と小さめの検索ボックスを一覧のカードのすぐ上に、帯や枠を付けずに置く。検索は一覧の絞り込みだけで、「開く」はなくした。
  *  どの分類も、アイコンと分類名を左に縦に置き、右に機能を枠なしのテキストリンクで 1 列に並べる（項目の間に点線）。
- *  1 段目はアイコンと文字を大きくし、行を枠の高さいっぱいに均等に伸ばす。星は行の右端にそろえる。
- *  1 段目に「伝票入力」「日記帳・元帳」「印刷」をアイコンと文字を大きくして並べ、ほかの分類を 2 段×4 列で並べる。
- *  項目の少ない 調査・チェックと小口・預金、登録機能と年度更新 は、1 つのマスに上下に重ねる。年度更新はヘッダーのボタンをなくしたので一覧に出す（確認メモ #566）。
+ *  どの段も同じ大きさの枠を 4 列で並べる（確認メモ #599）。星は行の右端にそろえる。
+ *  1 段目は 伝票入力・日記帳・元帳・試算表・決算書・印刷、2 段目は 小口・預金・減価償却・調査・チェック・推移・分析、3 段目は各種設定の 4 つ。
  * 左メニューの「機能から探す」画面はホームと同じため廃止。 */
-const HOME_TOP = ['input', 'ledger', 'print'];
+/** ホームの 1・2 段目の並び（確認メモ #599）。各種設定はこのあとに並べる */
+const HOME_ORDER = ['input', 'ledger', 'compare', 'print', 'cash', 'dep', 'audit', 'trend'];
 export function FinderPanel({ accent, onNavigate, onSearch }: { accent: string; onNavigate: (label: string) => void; /** 検索で絞り込んでいるか（ホームは絞り込み中に FAQ・バナーを隠す） */ onSearch?: (searching: boolean) => void }) {
   const [q, setQ] = useState('');
   const [homeOpt, setHomeOpt] = useState(false);
@@ -211,8 +212,7 @@ export function FinderPanel({ accent, onNavigate, onSearch }: { accent: string; 
   const total = groups.reduce((a, g) => a + g.items.length, 0);
   const searching = !!q.trim();
   useEffect(() => { onSearch?.(searching); }, [searching, onSearch]);
-  const top = groups.filter((g) => HOME_TOP.includes(g.key));
-  const rest = groups.filter((g) => !HOME_TOP.includes(g.key));
+  const ordered = [...HOME_ORDER.map((k) => groups.find((g) => g.key === k)).filter((g): g is Group => !!g), ...groups.filter((g) => !HOME_ORDER.includes(g.key))];
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     // 日本語の変換確定の Enter は無視する。Esc で入力を消す
     if (e.nativeEvent.isComposing || (e.nativeEvent as unknown as { keyCode: number }).keyCode === 229) return;
@@ -251,11 +251,8 @@ export function FinderPanel({ accent, onNavigate, onSearch }: { accent: string; 
         </div>
       </div>
       <section data-finder-search data-finder-panel style={{ ['--finder-accent' as string]: accent } as CSSProperties}>
-      {/* 1 段目：伝票入力・日記帳・元帳・印刷（大きく）／2・3 段目：ほかの分類（2 段×4 列。項目の少ない分類は上下に重ねる） */}
-      <div style={{ display: 'grid', gap: 14 }}>
-        {top.length > 0 && <FunctionDirectory groups={top} onNavigate={go} accent={accent} cols={3} big links fav cards colored extras={{ ledger: <BulkDeleteLauncher /> }} />}
-        {(rest.length > 0 || top.length === 0) && <FunctionDirectory groups={rest} onNavigate={go} accent={accent} cols={4} links fav cards colored trio={['compare', 'audit', 'cash']} />}
-      </div>
+      {/* どの段も同じ大きさの枠を 4 列で並べる（確認メモ #599） */}
+      <FunctionDirectory groups={ordered} onNavigate={go} accent={accent} cols={4} links fav cards colored extras={{ ledger: <BulkDeleteLauncher /> }} />
       </section>
       <HomeOptionsModal open={homeOpt} onClose={() => setHomeOpt(false)} accent={accent} />
     </div>

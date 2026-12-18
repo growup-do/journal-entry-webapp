@@ -4,7 +4,7 @@
 //   行と行の間にマウスを載せると青い線と ⊕ を出し、押すとその位置に追加する。
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { IconButton } from './ui';
 import { codeOf, depthOf, draftOfGroup, draftOfRow, fundList, isFund, type AcctRow, type After, type Draft, type GroupDef } from '../lib/accountMaster';
 
@@ -44,6 +44,11 @@ const COLS: Col[] = [
 ];
 const FUND_COLS: Col[] = [COLS[0], COLS[2], COLS[3], { ...COLS[4], w: 300 }, { key: 'acct', w: 220, head: '対応する勘定科目' }, COLS[10], COLS[13], COLS[14]];
 const TOOL_W = 138;
+/** 列の幅（見出しの罫線のドラッグで変える。確認メモ #600）。ブラウザに覚え、罫線のダブルクリックで元の幅に戻す */
+const WIDTH_KEY = 'proto-acct-colw:';
+const readWidths = (fund: boolean): Record<string, number> => { try { return JSON.parse(localStorage.getItem(WIDTH_KEY + (fund ? 'fund' : 'acct')) ?? '{}'); } catch { return {}; } };
+const writeWidths = (fund: boolean, v: Record<string, number>) => { try { localStorage.setItem(WIDTH_KEY + (fund ? 'fund' : 'acct'), JSON.stringify(v)); } catch { /* ignore */ } };
+const MIN_W = 44;
 
 interface Props {
   items: Item[];
@@ -88,14 +93,34 @@ const CSS = `
 .am-gap button { position: sticky; right: 6px; width: 24px; height: 24px; margin: -6px 0; padding: 0; border: 2px solid #2f7fd6; border-radius: 50%; background: #fff; color: #2f7fd6; font-size: 18px; font-weight: 800; line-height: 18px; font-family: inherit; cursor: pointer; }
 .am-row[data-drop='before'] { box-shadow: inset 0 3px 0 #2f7fd6; }
 .am-row[data-drop='after'] { box-shadow: inset 0 -3px 0 #2f7fd6; }
+.am-resize { position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; z-index: 2; cursor: col-resize; touch-action: none; }
+.am-resize::after { content: ''; position: absolute; top: 6px; bottom: 6px; left: 3px; width: 2px; border-radius: 1px; background: transparent; }
+.am-resize:hover::after, .am-resize[data-on]::after { background: #2f7fd6; }
 .am-body { scrollbar-width: none; }
 .am-body::-webkit-scrollbar { display: none; }
 `;
 
 export function AccountMasterTable(p: Props) {
-  const cols = p.fund ? FUND_COLS : COLS;
+  const [widths, setWidths] = useState<Record<string, number>>(() => readWidths(p.fund));
+  useEffect(() => { setWidths(readWidths(p.fund)); }, [p.fund]);
+  const [resizing, setResizing] = useState<string | null>(null);
+  const cols = (p.fund ? FUND_COLS : COLS).map((c) => (widths[c.key] ? { ...c, w: widths[c.key] } : c));
   const width = cols.reduce((n, c) => n + c.w, TOOL_W);
-  const grid = [...cols.map((c) => (c.key === 'name' ? `minmax(${c.w}px, 1fr)` : `${c.w}px`)), `${TOOL_W}px`].join(' ');
+  // 科目名の列は残りの幅いっぱいに広げる（幅を変えたあとは、その幅にする）
+  const grid = [...cols.map((c) => (c.key === 'name' && !widths.name ? `minmax(${c.w}px, 1fr)` : `${c.w}px`)), `${TOOL_W}px`].join(' ');
+  const startResize = (e: ReactPointerEvent<HTMLDivElement>, key: string) => {
+    e.preventDefault(); e.stopPropagation();
+    const cell = e.currentTarget.parentElement;
+    const x0 = e.clientX; const w0 = cell ? cell.getBoundingClientRect().width / (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-zoom')) || 1) : 100;
+    const zoom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-zoom')) || 1;
+    setResizing(key);
+    let last = widths;
+    const move = (ev: PointerEvent) => { const w = Math.max(MIN_W, Math.round(w0 + (ev.clientX - x0) / zoom)); last = { ...last, [key]: w }; setWidths(last); };
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); setResizing(null); writeWidths(p.fund, last); };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  const resetWidth = (key: string) => { const n = { ...widths }; delete n[key]; setWidths(n); writeWidths(p.fund, n); };
   const head = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -170,7 +195,7 @@ export function AccountMasterTable(p: Props) {
     }
   };
 
-  const line = (opt: { id: string; d: Draft; it: Item | null; depth: number; bg: string; first: ReactNode; sel?: boolean; dim?: boolean; extra?: { acct?: string; color?: AcctRow['color'] } }) => {
+  const line = (opt: { id: string; d: Draft; it: Item | null; depth: number; /** 科目名の字下げの段（大項目 0・項目 1〜・科目はその下） */ level: number; bg: string; first: ReactNode; sel?: boolean; dim?: boolean; extra?: { acct?: string; color?: AcctRow['color'] } }) => {
     const editing = opt.id === editId;
     const it = opt.it;
     const move = it && it.t !== 'top' && !p.locked && !p.draft;
@@ -186,7 +211,8 @@ export function AccountMasterTable(p: Props) {
         style={{ gridTemplateColumns: grid, minWidth: width, minHeight: opt.d.kind === '項目' ? 42 : 46, ['--am-bg' as string]: opt.bg, cursor: it && it.t !== 'top' ? 'pointer' : 'default', opacity: drag === opt.id ? 0.5 : 1 }}>
         {cols.map((c) => c.key === 'kind'
           ? <div key={c.key} className="am-cell" role="cell" style={{ gap: 6, paddingLeft: 8 + opt.depth * 12 }}>{opt.first}</div>
-          : <div key={c.key} className="am-cell" role="cell" style={{ justifyContent: c.align === 'center' ? 'center' : undefined, color: opt.dim ? '#9aa5b1' : undefined }}>{cell(c.key, opt.d, opt.extra ?? {})}</div>)}
+          // 科目名は項目の階層に合わせて字下げする（大項目＞項目＞科目。確認メモ #601）
+          : <div key={c.key} className="am-cell" role="cell" style={{ justifyContent: c.align === 'center' ? 'center' : undefined, color: opt.dim ? '#9aa5b1' : undefined, paddingLeft: c.key === 'name' ? 10 + opt.level * 18 : undefined }}>{cell(c.key, opt.d, opt.extra ?? {})}</div>)}
         <div className="am-cell am-fix" role="cell" style={{ justifyContent: 'center', overflow: 'visible' }} onDoubleClick={(e) => e.stopPropagation()}>
           {status ? <b data-am-status style={{ color: '#c0392b', fontSize: 14 }}>{status}</b> : it && it.t !== 'top' && (
             <span className="am-tools" onClick={(e) => e.stopPropagation()}>
@@ -207,16 +233,16 @@ export function AccountMasterTable(p: Props) {
   const insertLine = () => {
     const d = p.draft!;
     const depth = d.kind === '項目' ? 0 : 1;
-    return line({ id: 'insert', d, it: null, depth, bg: '#fbdce2', first: <><span style={{ width: 22 }} /><KindBadge kind={d.kind} /></> });
+    return line({ id: 'insert', d, it: null, depth, level: depth + 1, bg: '#fbdce2', first: <><span style={{ width: 22 }} /><KindBadge kind={d.kind} /></> });
   };
   p.items.forEach((it) => {
     const id = idOf(it);
     if (it.t === 'top') {
-      out.push(line({ id, it, depth: 0, bg: '#dfe6ec', d: { ...EMPTY, print: it.name, disp: `${it.count} 科目` }, first: <KindBadge kind="項目" /> }));
+      out.push(line({ id, it, depth: 0, level: 0, bg: '#dfe6ec', d: { ...EMPTY, print: it.name, disp: `${it.count} 科目` }, first: <KindBadge kind="項目" /> }));
     } else if (it.t === 'group') {
       const open = p.isOpen(it.g);
       out.push(line({
-        id, it, depth: depthOf(it.g), bg: '#eef3f8', sel: p.selGroup === it.g.name, d: shown(id, draftOfGroup(it.g, p.fund)),
+        id, it, depth: depthOf(it.g), level: 1 + depthOf(it.g), bg: '#eef3f8', sel: p.selGroup === it.g.name, d: shown(id, draftOfGroup(it.g, p.fund)),
         first: <>
           <button type="button" aria-expanded={open} aria-label={open ? '科目をたたむ' : '科目を開く'} title={open ? '科目をたたむ' : '科目を開く'} data-am-toggle={it.g.name} onClick={(e) => { e.stopPropagation(); p.onToggle(it.g); }} onDoubleClick={(e) => e.stopPropagation()} style={{ flex: 'none', width: 22, height: 24, border: 'none', background: 'transparent', color: '#48565f', fontSize: 12, cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}>{open ? '▼' : '▶'}</button>
           <KindBadge kind="項目" />
@@ -225,7 +251,7 @@ export function AccountMasterTable(p: Props) {
     } else {
       const r = it.r;
       out.push(line({
-        id, it, depth: 1 + depthOf(p.rows.length ? groupOf(p, r) : EMPTY_G), bg: '#fff', sel: p.selKey === r.key, dim: p.dim(r), d: shown(id, draftOfRow(r, p.fund)), extra: { acct: r.fundOnly ? '' : r.dispName, color: p.fund ? null : r.color },
+        id, it, depth: 1 + depthOf(p.rows.length ? groupOf(p, r) : EMPTY_G), level: 2 + depthOf(p.rows.length ? groupOf(p, r) : EMPTY_G), bg: '#fff', sel: p.selKey === r.key, dim: p.dim(r), d: shown(id, draftOfRow(r, p.fund)), extra: { acct: r.fundOnly ? '' : r.dispName, color: p.fund ? null : r.color },
         first: <>
           <input type="checkbox" checked={p.bulk.includes(r.key)} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onChange={() => p.onBulk(r.key)} aria-label={`${r.dispName}を選択（まとめて設定）`} title="チェックして「まとめて設定」" style={{ margin: 0 }} data-bulk-check />
           <KindBadge kind="科目" />
@@ -241,7 +267,11 @@ export function AccountMasterTable(p: Props) {
       <style>{CSS}</style>
       <div ref={head} onScroll={() => sync(head.current)} style={{ position: 'sticky', top: 'var(--app-top-h, 52px)', zIndex: 5, overflow: 'hidden', background: '#f1f4f7', borderTop: '1px solid #d5dde4', borderBottom: '1px solid #cfd8e0' }}>
         <div role="row" style={{ display: 'grid', gridTemplateColumns: grid, minWidth: width, minHeight: 42, fontSize: 12, fontWeight: 700, color: '#5b6773', ['--am-bg' as string]: '#f1f4f7' }}>
-          {cols.map((c, i) => <div key={c.key} role="columnheader" data-am-col={c.key} style={{ display: 'flex', alignItems: 'center', justifyContent: c.align === 'center' ? 'center' : undefined, textAlign: c.align, padding: '4px 10px', borderLeft: i ? '1px solid #dde4ea' : undefined, whiteSpace: 'nowrap' }}>{c.key === 'name' && p.fund ? <span style={{ lineHeight: 1.25 }}>資金科目名<br /><span style={{ fontWeight: 500 }}>表示用科目名</span></span> : c.head}</div>)}
+          {cols.map((c, i) => <div key={c.key} role="columnheader" data-am-col={c.key} style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: c.align === 'center' ? 'center' : undefined, textAlign: c.align, padding: '4px 10px', borderLeft: i ? '1px solid #dde4ea' : undefined, whiteSpace: 'nowrap', minWidth: 0, overflow: 'visible' }}>
+            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.key === 'name' && p.fund ? <span style={{ lineHeight: 1.25 }}>資金科目名<br /><span style={{ fontWeight: 500 }}>表示用科目名</span></span> : c.head}</span>
+            {/* 右の罫線をつまんで幅を変える（確認メモ #600） */}
+            <div className="am-resize" data-am-resize={c.key} data-on={resizing === c.key || undefined} role="separator" aria-orientation="vertical" aria-label="列の幅を変える" title="ドラッグで列の幅を変えます（ダブルクリックで元の幅）" onPointerDown={(e) => startResize(e, c.key)} onDoubleClick={() => resetWidth(c.key)} />
+          </div>)}
           <div role="columnheader" data-am-col="tools" className="am-fix" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', whiteSpace: 'nowrap' }}>編集・入替</div>
         </div>
       </div>

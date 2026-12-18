@@ -88,8 +88,8 @@ function FullMenu({ accent, active, onSelect, afterHome }: Omit<Props, 'compact'
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-      {/* 減価償却だけを使うアカウントは、減価償却の機能一覧をホームにする（確認メモ #576） */}
-      {(core || session.access.dep) && <HomeButton active={active === (core ? 'ホーム' : '減価償却')} accent={accent} onClick={() => onSelect(core ? 'ホーム' : '減価償却')} />}
+      {/* ホームは会計本体を使うアカウントだけ（確認メモ #603） */}
+      {core && <HomeButton active={active === 'ホーム'} accent={accent} onClick={() => onSelect('ホーム')} />}
       {afterHome}
       {visibleGroups(session.access).map((g) => {
         const on = activeGroup === g.key;
@@ -132,7 +132,7 @@ function CompactMenu({ accent, active, onSelect, afterHome }: Omit<Props, 'compa
 
   return (
     <div ref={root} style={{ display: 'flex', flexDirection: 'column', gap: 2, alignItems: 'stretch' }}>
-      {(session.access.core || session.access.dep) && <HomeButton active={active === (session.access.core ? 'ホーム' : '減価償却')} accent={accent} onClick={() => onSelect(session.access.core ? 'ホーム' : '減価償却')} compact />}
+      {session.access.core && <HomeButton active={active === 'ホーム'} accent={accent} onClick={() => onSelect('ホーム')} compact />}
       {afterHome}
       {visibleGroups(session.access).map((g) => {
         const on = activeGroup === g.key;

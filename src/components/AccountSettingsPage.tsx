@@ -21,6 +21,8 @@ import { SERVICES, SUMMARIES, displayName } from '../data';
 import { setSession, useSession } from '../store/session';
 import { useUnsaved } from '../store/unsaved';
 import { ColorPicker } from './ColorPicker';
+import { askConfirm } from './ConfirmDialog';
+import { getVouchers } from '../store/journalStore';
 
 /* ---- 小さな表示部品 ---- */
 const Chip = ({ on, onClick, accent, children }: { on: boolean; onClick: () => void; accent: string; children: ReactNode }) => (
@@ -127,6 +129,14 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
   const usedCount = (r: AcctRow) => SERVICES.filter((s) => use[r.name + '|' + s]).length;
   const pick = (key: number | null) => { setSelKey(key); if (key != null) setSelGroup(null); };
   const pickGroup = (name: string | null) => { setSelGroup(name); if (name) setSelKey(null); };
+  /** 科目の削除（確認メモ #602）。伝票で使っている科目は削除できない */
+  const deleteRow = async (r: AcctRow) => {
+    if (getVouchers().some((v) => v.kari === r.name || v.kashi === r.name)) { toast.show(`「${r.dispName}」は伝票で使っているため削除できません`); return; }
+    const ok = await askConfirm({ title: '科目の削除', message: `勘定科目「${r.dispName}」を削除しますか？\n削除した科目は元に戻せません。`, okLabel: '削除する', cancelLabel: 'キャンセル', danger: true });
+    if (!ok) return;
+    setRows((rs) => rs.filter((x) => x.key !== r.key));
+    pick(null); setDraft(null); toast.show(`勘定科目「${r.dispName}」を削除しました`);
+  };
   const deleteGroup = (g: GroupDef) => {
     if (rows.some((r) => r.group === g.name)) { toast.show('配下に科目がある項目は削除できません'); return false; }
     if (GROUPS.some((x) => x.parent === g.name)) { toast.show('配下に項目がある項目は削除できません'); return false; }
@@ -407,6 +417,7 @@ export function AccountSettingsPage({ variant, accent }: { variant: 'form' | 'sh
         <AccountEditPanel draft={draft} accent={accent} funds={funds} parents={draftParents} title={draftTitle} folded={folded} onFold={setFolded} onChange={patchDraft} onKind={changeKind} onParent={changeParent} onSave={saveDraft} onCancel={cancelDraft}
           extra={<>
             {draft.mode === 'edit' && draft.kind === '科目' && sel && <button type="button" data-acct-more onClick={() => setMoreOpen(true)} style={btn('#5b6773', false, true)}>その他の設定</button>}
+            {draft.mode === 'edit' && draft.kind === '科目' && !draft.fund && sel && <button type="button" data-acct-row-del onClick={() => { void deleteRow(sel); }} style={btn('#c0392b', false, true)}>この科目を削除</button>}
             {draft.mode === 'edit' && draft.kind === '項目' && (() => { const g = GROUPS.find((x) => x.name === draft.group); return g?.custom && rows.every((r) => r.group !== g.name) && !GROUPS.some((x) => x.parent === g.name) ? <button type="button" data-acct-del onClick={() => { if (deleteGroup(g)) setDraft(null); }} style={btn('#c0392b', false, true)}>この項目を削除</button> : null; })()}
           </>} />
       )}
